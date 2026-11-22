@@ -91,7 +91,7 @@ export default {
   },
   stats: {
     title: 'Bot statistics',
-    description: 'I gathered the current persistence, cache, and process state in one place.',
+    description: 'I gathered your lists, cache, and current bot status in one place.',
     listsField: 'Lists',
     cacheField: 'Cache',
     botField: 'Bot',
@@ -262,7 +262,7 @@ export default {
       manualSuccess: { title: 'Notification channel cleared', description: 'I cleared **{count}** unpinned messages in <#{channel}> and rebuilt the welcome guide.' },
       manualFailed: {
         title: 'Cleanup did not finish',
-        description: 'Cleanup in <#{channel}> stopped after removing **{count}** messages, so I left the slot incomplete.',
+        description: 'Cleanup in <#{channel}> stopped after removing **{count}** messages, so this cleanup did not finish.',
         tip: 'Run /la-setup config action:notify-cleanup again to finish it',
       },
     },
@@ -295,7 +295,7 @@ export default {
       notifyCleanup: 'Notification cleanup',
       publicLanguage: 'Public language',
       setViaSetup: 'set through /la-setup',
-      fromEnv: 'from environment fallback',
+      fromEnv: 'from default bot config',
       notConfigured: 'Not configured',
       scopeHint: '`/la-list add type:black` defaults to {scope} when scope is omitted',
       notificationsOn: '**Enabled**\nReceives broadcasts from other servers',
@@ -309,7 +309,7 @@ export default {
       notifyCleanupNoChannel: 'No saved notification channel to clean',
       notYet: 'not yet',
       lastUpdated: 'Last updated by {user} · {time}',
-      noPersisted: 'No saved config yet · showing environment values and defaults',
+      noPersisted: 'No custom server settings yet · using default values',
     },
     repin: {
       noChannel: {
@@ -379,7 +379,7 @@ export default {
     },
     legacyGone: {
       title: 'Evidence no longer on Discord',
-      description: 'This screenshot was only ever kept as a Discord image link and never made it into my evidence archive, which started on 11 Apr 2026. Discord no longer has the file, so I cannot show it.',
+      description: 'This screenshot was only ever kept as a Discord image link outside my evidence archive. Discord no longer has the file, so I cannot show it.',
       tip: 'Ask an officer to attach a fresh screenshot to that entry',
     },
   },
@@ -390,7 +390,7 @@ export default {
     ownerServer: 'Owner server',
     noConfig: 'No config yet',
     notSet: 'Not set',
-    evidenceLegacy: 'Not set · images still use legacy URLs that expire',
+    evidenceLegacy: 'Not set · images still use direct URLs that expire',
     fields: {
       globalNotify: 'Global notify', defaultScope: 'Default scope', autoCheck: 'Auto-check', autoCleanup: 'Auto-cleanup', notifyChannel: 'Notify channel', notifyCleanup: 'Notify cleanup',
       lastUpdated: 'Last updated', updatedBy: 'Updated by', evidenceChannel: 'Evidence channel · bot-wide',
@@ -402,7 +402,7 @@ export default {
     channelWrongType: { title: 'That channel will not work', description: '<#{channel}> is not a text channel.' },
     evidenceUpdated: {
       title: 'Evidence channel updated',
-      description: 'New `/la-list add` images will be rehosted to <#{channel}> for stable storage. Existing entries stay unchanged.',
+      description: 'New `/la-list add` images will be saved to <#{channel}> so links stay working. Existing entries stay unchanged.',
       footer: 'Set by {user} · bot-wide setting',
     },
     missingGuild: {
@@ -426,7 +426,7 @@ export default {
     notifyTitle: 'Remote · Notify {state}',
     scopeRequired: { title: 'Scope is required', description: 'Provide `scope:global` or `scope:server` for this action.' },
     scopeUpdatedTitle: 'Remote · Scope updated',
-    changedFooter: 'Changed by {user} · silent operation · target server was not notified',
+    changedFooter: 'Changed by {user} · silent update · target server was not notified',
   },
   broadcast: {
     list: { black: 'Blacklist', white: 'Whitelist', watch: 'Watchlist' },
@@ -525,9 +525,9 @@ export default {
       requestReason: 'Reason in the new request', unchangedValue: 'Keep existing value',
       comparisonFooter: 'Add to history saves this request as the latest note; a new screenshot replaces the evidence. Keep existing skips the request.',
       noEvidence: { title: 'No evidence is available', description: 'This request has no evidence image, or its archived message was removed.' },
-      evidenceFooterLegacy: 'Legacy image · it may have expired because it predates evidence rehosting',
-      evidenceFooterFresh: 'Fresh URL resolved from the evidence archive just now',
-      originalMissing: { title: 'The original entry is gone', description: 'The duplicate entry was removed by another session before this action completed.', tip: 'Run /la-list add again to create a fresh entry' },
+      evidenceFooterLegacy: 'Older link · may have expired before the evidence archive was added',
+      evidenceFooterFresh: 'Fresh link retrieved from the evidence archive just now',
+      originalMissing: { title: 'The original entry is gone', description: 'The duplicate entry was removed elsewhere before this action completed.', tip: 'Run /la-list add again to create a fresh entry' },
       processingTitle: 'Saving the decision',
     },
   },
@@ -554,7 +554,7 @@ export default {
     originalMissing: { title: 'The original entry is gone', description: 'The entry was removed or moved to another list before these changes could be saved.' },
     entryChanged: { title: 'This entry just got a new note', description: 'A note was added to this entry before the edit could be saved, so nothing changed.', tip: 'Run /la-list edit again to edit the latest note' },
     moveBlocked: { title: 'Move blocked', description: '**{name}** already exists in the target list, so I left both lists unchanged.', tip: 'Remove the conflicting target entry first, then submit the edit again' },
-    scopeRaced: { title: 'Scope changed elsewhere', description: 'Another entry with this name claimed the target scope before this edit could be saved.', tip: 'Submit the edit again, or remove the conflicting entry first' },
+    scopeRaced: { title: 'Scope changed elsewhere', description: 'Another entry with this name already claimed that scope before this edit finished.', tip: 'Submit the edit again, or remove the conflicting entry first' },
     success: { titleMoved: '{list} · Edited & moved · {name}', titleEdited: '{list} · Edited · {name}', hero: '**{user}** edited {name} in **{list}**{scope}{summary}.', summaryChanged: ' · changed {fields}', summaryAlts: ' · added **{count}** {altWord}', summaryFields: { logs: 'Logs', evidence: 'Evidence' }, footer: 'Edited by {user}' },
     evidence: { before: 'Before the edit', after: 'After the edit', none: 'No previous image', unavailable: 'Image unavailable', download: '[Download original]({url})' },
     command: {
@@ -593,7 +593,7 @@ export default {
       contentSuggestions: 'No roster found for {name}; {count} similar names suggested.', contentNone: 'No roster found for {name}; no similar names suggested.',
     },
     itemLevel: {
-      title: 'Item level is too low', description: '**{name}** does not meet the minimum item level for list entries.', character: 'Character', itemLevel: 'Item level', minimum: 'Minimum required', targetList: 'Target list', footer: 'The ilvl gate keeps inactive or unleveled alts from becoming noise.', content: '{name} has item level {level}, below 1700.',
+      title: 'Item level is too low', description: '**{name}** does not meet the minimum item level for list entries.', character: 'Character', itemLevel: 'Item level', minimum: 'Minimum required', targetList: 'Target list', footer: 'Keeping the minimum at 1700 stops inactive or unraised alts from cluttering the lists.', content: '{name} has item level {level}, below 1700.',
     },
     duplicate: {
       title: 'Already in {list}', direct: '{icon} {name} is already on the **{list}**. Nothing new was saved.', roster: '{icon} {name} shares a roster with {matched}, who is already on the **{list}**. Nothing new was saved.',
@@ -604,7 +604,7 @@ export default {
       title: '{list} · Added · {name}', hero: '**{user}** added {name} to **{list}**{scope}.',
       fields: { list: 'List', raid: 'Raid', scope: 'Scope', reason: 'Reason', trackedRosters: 'Tracked rosters' },
       evidence: 'Screenshot attached below · [Download original]({url})',
-      sourceVisible: 'visible roster', sourceHidden: 'hidden-roster fallback', footer: 'Added by {user} · {source}', officerFallback: 'an officer',
+      sourceVisible: 'visible roster', sourceHidden: 'typed name only (roster hidden)', footer: 'Added by {user} · {source}', officerFallback: 'an officer',
       content: 'Add approved: **{name}** was added to {list}.',
     },
   },
@@ -626,7 +626,7 @@ export default {
   },
   evidenceCommand: {
     nameRequired: { title: 'A character name is required', description: 'Enter a name, or use autocomplete to choose an existing list entry.' },
-    notListed: { title: 'No visible list entry', description: '**{name}** is not in any list visible to this server.', tip: 'Try /la-search for a fuzzy match across the Bible name index' },
+    notListed: { title: 'No visible list entry', description: '**{name}** is not in any list visible to this server.', tip: 'Try /la-search to look for similar names on lostark.bible' },
     publicRestricted: { title: 'Public evidence is restricted', description: 'Only officers and seniors can post evidence publicly, so I kept this view private.' },
     failed: { title: 'Evidence lookup failed', description: 'I could not load the evidence record.', tip: 'Try again in a few minutes' },
   },
@@ -644,9 +644,9 @@ export default {
     ] },
     removedBy: 'Removed by', removedAt: 'Removed',
     failedSection: 'Could not remove',
-    legacy: '**{list}**: this legacy entry has no owner metadata. Use `/la-list edit` to change it.', ownerOnly: '**{list}**: only the member who added it can remove this entry.',
+    legacy: '**{list}**: this older entry has no recorded creator. Use `/la-list edit` to change it.', ownerOnly: '**{list}**: only the member who added it can remove this entry.',
     more: '+{count} more',
-    footerBlocked: 'Inspect it with `/la-list view`; use `/la-list edit` for legacy entries.',
+    footerBlocked: 'Inspect it with `/la-list view`; use `/la-list edit` for older entries without a creator.',
     pickerTitle: 'Found · {name}', pickerDescription: '**{name}** is in {count} lists. Choose what to remove:', pickerFooter: 'Expires in 30 seconds · only you can use this picker.',
     pickerExpired: { title: 'Picker expired', description: 'Nothing was removed.', tip: 'Run /la-list remove again to choose' },
     failed: { title: 'Removal failed', description: 'I could not remove the entry.', tip: 'Try again in a few minutes' }, unknown: 'unknown',
@@ -663,7 +663,7 @@ export default {
     entryRemoved: { title: 'That one is gone now', description: 'Someone removed this list entry, so there is nothing left for me to show you.' },
     ocrFailed: { title: 'I could not read that image', description: 'My image reader failed on this one, so no names were checked.', tip: 'Post the same screenshot again in a minute' },
     noNames: { title: 'Nothing in there looked like a name', description: 'I read the image fine, but none of it looked like a character name.', tip: 'Send the raid waiting-room screen; it is the easiest one for me to read' },
-    noVerifiedNames: { title: 'No verified characters', description: 'I read {count} candidate name(s), but none matched lostark.bible, a saved roster snapshot, or a visible list record. Unverified names stay hidden and are not offered through Quick Add.', tip: 'Send a clearer screenshot and check again' },
+    noVerifiedNames: { title: 'No verified characters', description: 'I read {count} possible name(s), but none matched lostark.bible, a saved roster, or any visible list entry. Unverified names stay hidden and are not offered in Quick Add.', tip: 'Send a clearer screenshot and check again' },
     details: { title: 'Check result · {list}', headline: '{icon} {name} is on the **{list}**{scope}. Here is everything I have saved about them.' },
     text: {
       empty: { title: 'You forgot the name~', description: 'Type `check <character>` or `check: <character>` here and I will look them up for you.', tip: 'Several at once is fine; separate them with spaces, commas, or new lines' },
@@ -709,7 +709,7 @@ export default {
     limit: { title: 'A scan is already running', description: 'You already have a Stronghold scan running.', tip: 'Wait for it, or press Stop scan on its active card', runningField: '🔄 Running' },
     progress: 'Stronghold scan in progress · {name}', resuming: 'Stronghold scan resuming · {name}', guild: 'Guild **{guild}**', guildMembers: 'Guild **{guild}** ({count} members)', continuePass: 'Continue pass', visibleRoster: 'visible roster', hiddenRoster: 'hidden roster',
     stopped: { title: 'Deep scan stopped · {name}', description: 'Reason: **{reason}**', retry: 'Press Continue again once the issue clears', rosterStillShown: 'The roster card is still available; only the deep scan was incomplete.' },
-    unexpectedError: 'unexpected detector error', failed: { title: 'Deep scan failed · {name}', description: 'The detector failed: `{error}`' },
+    unexpectedError: 'unexpected scan error', failed: { title: 'Deep scan failed · {name}', description: 'The scan stopped with an error: `{error}`' },
     sessionExpired: { title: 'Scan session expired', description: 'This deep-scan session is older than five minutes, so its Continue button no longer works.', tip: 'Run /la-roster deep:true again for a fresh scan' },
     notYourSession: { title: 'This is not your scan', description: 'Only the person who started this scan can continue it.' },
     continueRunning: { title: 'The scan is already running', description: 'A Continue pass is already active for this result. Wait until it finishes.' },
@@ -717,7 +717,7 @@ export default {
     progressUi: { more: '... and {count} more', matches: 'Matches so far ({count}):', started: 'Started {time}', lastError: 'Last error: `{error}`', backoff: 'Backoff {ms}ms', retries: '429 retries {count}', interval: '15s update interval', checked: 'Checked **{checked}** / {total} candidates', attempts: 'Attempts **{count}**', found: 'Found **{count}** match', failed: 'Failed **{count}**' },
     result: {
       states: { completed: 'Scan complete', capHit: 'Scan paused at candidate limit', failureStorm: 'Scan paused because Bible is rejecting profiles', aborted: 'Scan stopped after an issue', stopped: 'Scan stopped early' },
-      kinds: { enrich: 'Enrich result', hidden: 'Hidden roster scan', deep: 'Deep scan result' }, hiddenNotice: 'The target roster is hidden; these alts come from a Stronghold fingerprint match.',
+      kinds: { enrich: 'Enrich result', hidden: 'Hidden roster scan', deep: 'Deep scan result' }, hiddenNotice: 'This roster is hidden, so these alts were matched by comparing Strongholds.',
       stoppedHint: 'Stopped early. **{remaining}** eligible candidates remain; use **Continue scan** to resume.', abortedHint: 'Stopped: **{label}**. {detail} Use **Continue scan** after the issue clears.', issue: 'Issue detected',
       abortReasons: { userStopped: { label: 'Stopped by user' }, discordUpdateFailed: { label: 'Discord update failed', detail: 'I could not update the scan card several times in a row.' }, bibleFailureStorm: { label: 'Bible rejected candidate profiles' } },
       failureHint: 'Bible rejected {failed}/{attempted} profiles ({rate}%), so I paused the scan.{lastError} Continue will retry failed candidates.', lastError: ' Last error: `{error}`.',
@@ -736,7 +736,7 @@ export default {
       invalid: { title: 'Enter exactly one character name', description: 'Use `roster NameOne` or `roster: NameOne`. Multiple names, links and mentions are not accepted.' },
       progress: 'Looking up the roster for **{name}**…',
     },
-    deepRestricted: { title: 'Officer access only', description: '`/la-roster deep:true` runs a long Stronghold scan through the residential worker.', tip: 'Run it without deep:true for the basic roster' },
+    deepRestricted: { title: 'Officer access only', description: '`/la-roster deep:true` runs a longer Stronghold scan in the background.', tip: 'Run it without deep:true for the basic roster' },
     title: '{name} roster · {count} {word}', characterOne: 'character', characterMany: 'characters', server: 'Server', topCharacter: 'Top character: {class} **{name}** · `{ilvl}`',
     trusted: '**{name}** is trusted.',
     fetchFailed: { title: 'Roster fetch failed', description: 'I could not fetch the roster from lostark.bible.' },
@@ -750,12 +750,12 @@ export default {
   enrich: {
     noEntry: { title: 'No list entry', description: '**{name}** is not in any list.', tip: 'Create the entry with /la-list add first; enrich only appends to existing entries' },
     profileMissing: { title: 'Profile not found', description: 'I could not load the lostark.bible profile for **{name}**. The profile may be private, the name may be misspelled, or Bible may be temporarily unavailable.', tip: 'Check the name and try again' },
-    metaMissing: { title: 'Character metadata unavailable', description: 'I could not fetch metadata for **{name}** from lostark.bible. The profile may be hidden or Bible may be temporarily unavailable.', tip: 'Try again in a few minutes' },
+    metaMissing: { title: 'Character details unavailable', description: 'I could not load character details for **{name}** from lostark.bible. The profile may be hidden or Bible may be temporarily unavailable.', tip: 'Try again in a few minutes' },
     noGuild: { title: 'No guild is visible on Bible', description: '**{name}** has no guild listed, so there is no member list for the Stronghold scan.', tip: 'Use /la-list edit additional_names to append known alts manually' },
     guildUnavailable: { title: 'Guild member list unavailable', description: 'I could not fetch a guild member list for **{name}**. Bible may be unavailable or the guild may be empty.', tip: 'Try again in a few minutes' },
     scanStopped: { title: 'Scan stopped · {name}', description: 'Reason: **{reason}**. No list changes were made.', tip: 'Try again after Bible cools down' },
-    scanFailed: { title: 'Scan failed · {name}', description: 'The detector returned no result.', tip: 'Run /la-list enrich again after the 30-second cooldown' },
-    restricted: { title: 'Officer access only', description: '`{command}` runs a long Stronghold scan through the residential worker.', tip: 'Ask an officer or senior to run it' },
+    scanFailed: { title: 'Scan failed · {name}', description: 'The scan did not return a result.', tip: 'Run /la-list enrich again after the 30-second cooldown' },
+    restricted: { title: 'Officer access only', description: '`{command}` runs a longer Stronghold scan in the background.', tip: 'Ask an officer or senior to run it' },
     sessionExpired: { title: 'Enrich session expired', description: 'This preview is older than five minutes, so its buttons no longer work.', tip: 'Run /la-list enrich again for a fresh scan' },
     notYourSession: { title: 'This is not your enrich session', description: 'Only the person who started it can {action}.' },
     actionContinue: 'continue it', actionConfirm: 'confirm it', actionCancel: 'cancel it',
@@ -812,7 +812,7 @@ export default {
     errors: {
       template: { title: 'Template generation failed', description: 'I could not prepare the bulk-add template.' },
       invalidAttachment: 'That attachment will not work', download: 'Download failed',
-      parse: { title: 'The spreadsheet could not be read', description: 'I could not parse the uploaded file.', tip: 'Use the original template in .xlsx format and try again' },
+      parse: { title: 'The spreadsheet could not be read', description: 'I could not read the uploaded file.', tip: 'Use the original template in .xlsx format and try again' },
       noRows: { title: 'No valid rows found', empty: 'The spreadsheet is empty or has no data rows.', tip: 'Fix the rows listed above, then upload the file again' },
     },
     preview: {
@@ -840,7 +840,7 @@ export default {
     summary: {
       title: 'Bulk add complete · {added}/{total}', none: 'No rows were processed.', headline: '**{added}** of **{total}** rows added ({rate}%)',
       footer: 'Submitted by {user} · verify with /la-list view', added: 'Added ({count})', skipped: 'Skipped ({count})', failed: 'Failed ({count})',
-      imageFailed: 'Image rehost failed ({count})', imageLegacy: 'Entries were added, but these images remain legacy URLs and may expire in about 24 hours.', more: '... and {count} more',
+      imageFailed: 'Could not archive image ({count})', imageLegacy: 'Entries were added, but these images stayed as temporary links and may expire after about 24 hours.', more: '... and {count} more',
     },
   },
   syncImages: {
@@ -870,8 +870,8 @@ export default {
       errors: 'Errors ({count})',
     },
     summaryFooter: 'Migration by {user} · safe to run again',
-    nothingFooter: 'Idempotent · safe to run again',
-    startingFooter: 'Each entry: refresh URL → download → rehost · about 1–2s each',
+    nothingFooter: 'Safe to run again any time',
+    startingFooter: 'Each entry: refresh URL -> download -> archive · about 1-2s each',
     moreErrors: '…and {count} more',
   },
 };
