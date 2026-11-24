@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import config from '../bot/config.js';
 import RosterSnapshot from '../bot/models/RosterSnapshot.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
@@ -14,11 +14,11 @@ import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 // cards. Class emoji are bootstrapped at runtime, so the class name stands in.
 let mongo;
 test.before(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri('trust_class_icon'));
+  mongo = await openTestMongo({ dbPrefix: 'trust_class_icon' });
+  await mongoose.connect(mongo.uri);
   await TrustedUser.init();
 });
-test.after(async () => { await disconnectDB(); await mongo?.stop(); });
+test.after(async () => { await mongo?.close({ disconnect: disconnectDB }); });
 
 async function runTrust(t, values, bible = () => { throw new Error('Unexpected lostark.bible call'); }) {
   t.mock.method(mongoose, 'connect', async () => mongoose);

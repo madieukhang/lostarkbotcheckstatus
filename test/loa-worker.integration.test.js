@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 
 import ScrapeJob from '../bot/models/ScrapeJob.js';
 import { createWorkerBibleClient } from '../bot/services/roster/workerBibleClient.js';
@@ -25,13 +25,12 @@ const silentLogger = { log: () => {}, warn: () => {} };
 const MIB = 1024 * 1024;
 
 test.before(async () => {
-  mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  mongod = await openTestMongo({ dbPrefix: 'loa_worker' });
+  await mongoose.connect(mongod.uri);
 });
 
 test.after(async () => {
-  await mongoose.disconnect();
-  if (mongod) await mongod.stop();
+  await mongod?.close();
 });
 
 test.beforeEach(async () => {

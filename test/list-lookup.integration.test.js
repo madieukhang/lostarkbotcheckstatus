@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import Blacklist from '../bot/models/Blacklist.js';
 import Whitelist from '../bot/models/Whitelist.js';
 import Watchlist from '../bot/models/Watchlist.js';
@@ -11,11 +11,11 @@ import { loadListEntries, loadListViewEvidenceEntry } from '../bot/handlers/list
 
 let mongo;
 test.before(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+  mongo = await openTestMongo({ dbPrefix: 'list_lookup' });
+  await mongoose.connect(mongo.uri);
   await Promise.all([Blacklist, Whitelist, Watchlist, TrustedUser].map(model => model.init()));
 });
-test.after(async () => { await mongoose.disconnect(); await mongo?.stop(); });
+test.after(async () => { await mongo?.close(); });
 test.beforeEach(async () => {
   await Promise.all([Blacklist, Whitelist, Watchlist, TrustedUser].map(model => model.deleteMany({})));
 });

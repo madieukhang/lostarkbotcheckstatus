@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import config from '../bot/config.js';
 import Blacklist from '../bot/models/Blacklist.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
@@ -13,9 +13,9 @@ import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 // The real add executor on a disposable database: the duplicate card names
 // who added the entry only when an officer or senior runs the add.
 test('the duplicate card names the reporter for an officer and hides it from a member', async (t) => {
-  const mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri('duplicate_reporter'));
-  t.after(async () => { await disconnectDB(); await mongo.stop(); });
+  const mongo = await openTestMongo({ dbPrefix: 'duplicate_reporter' });
+  await mongoose.connect(mongo.uri);
+  t.after(async () => { await mongo.close({ disconnect: disconnectDB }); });
   t.mock.method(mongoose, 'connect', async () => mongoose);
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected external I/O'); });
   t.mock.method(bibleClient, 'fetch', async () => new Response(

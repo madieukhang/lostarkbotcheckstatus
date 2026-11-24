@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 
 process.env.DISCORD_TOKEN = 'test';
 process.env.CHANNEL_ID = 'test';
@@ -30,8 +30,8 @@ let config;
 let clearNameSuggestionCache;
 
 test.before(async () => {
-  mongod = await MongoMemoryServer.create();
-  process.env.MONGODB_URI = mongod.getUri();
+  mongod = await openTestMongo({ dbPrefix: 'listcheck_canonical' });
+  process.env.MONGODB_URI = mongod.uri;
 
   ({ connectDB } = await import('../bot/db.js'));
   ({
@@ -56,8 +56,7 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await mongoose.disconnect();
-  if (mongod) await mongod.stop();
+  await mongod?.close();
 });
 
 test.beforeEach(async () => {

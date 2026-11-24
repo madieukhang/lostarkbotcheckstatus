@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import Blacklist from '../bot/models/Blacklist.js';
 import Whitelist from '../bot/models/Whitelist.js';
 import Watchlist from '../bot/models/Watchlist.js';
@@ -11,11 +11,11 @@ import { storeEvidenceImage, sweepPendingEvidenceImages, PENDING_EVIDENCE_MAX_AG
 
 let mongo;
 test.before(async () => {
-  mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-  await mongoose.connect(mongo.getUri());
+  mongo = await openTestMongo({ dbPrefix: 'evidence_sweep', replSet: true });
+  await mongoose.connect(mongo.uri);
   await Promise.all([Blacklist.init(), Whitelist.init(), Watchlist.init(), PendingApproval.init(), EvidenceImage.init()]);
 });
-test.after(async () => { await mongoose.disconnect(); await mongo?.stop(); });
+test.after(async () => { await mongo?.close(); });
 test.beforeEach(async () => {
   await Promise.all([Blacklist, Whitelist, Watchlist, PendingApproval, EvidenceImage].map((model) => model.deleteMany({})));
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import PendingApproval from '../bot/models/PendingApproval.js';
 import Blacklist from '../bot/models/Blacklist.js';
 import Whitelist from '../bot/models/Whitelist.js';
@@ -12,11 +12,11 @@ import { handleApprovedEditRequest } from '../bot/handlers/list/add/editApproval
 
 let mongo;
 test.before(async () => {
-  mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-  await mongoose.connect(mongo.getUri());
+  mongo = await openTestMongo({ dbPrefix: 'approval_recovery', replSet: true });
+  await mongoose.connect(mongo.uri);
   await Promise.all([PendingApproval.init(), Blacklist.init(), Whitelist.init()]);
 });
-test.after(async () => { await mongoose.disconnect(); await mongo?.stop(); });
+test.after(async () => { await mongo?.close(); });
 test.beforeEach(async () => {
   await Promise.all([PendingApproval.deleteMany({}), Blacklist.deleteMany({}), Whitelist.deleteMany({})]);
 });
@@ -52,7 +52,7 @@ test('an interrupted approval survives reconnect and can resume after its lease 
   const first = await acquire('approve', now);
   assert.ok(first.payload);
   await mongoose.disconnect();
-  await mongoose.connect(mongo.getUri());
+  await mongoose.connect(mongo.uri);
   assert.ok(await PendingApproval.findOne({ requestId: 'request' }));
   const resumed = await acquire('approve', now + 1001);
   assert.ok(resumed.payload);

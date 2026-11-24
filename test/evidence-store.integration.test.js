@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import Blacklist from '../bot/models/Blacklist.js';
 import Watchlist from '../bot/models/Watchlist.js';
 import EvidenceImage from '../bot/models/EvidenceImage.js';
@@ -15,11 +15,11 @@ import {
 
 let mongo;
 test.before(async () => {
-  mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-  await mongoose.connect(mongo.getUri());
+  mongo = await openTestMongo({ dbPrefix: 'evidence_store', replSet: true });
+  await mongoose.connect(mongo.uri);
   await Promise.all([Blacklist.init(), Watchlist.init(), EvidenceImage.init()]);
 });
-test.after(async () => { await mongoose.disconnect(); await mongo?.stop(); });
+test.after(async () => { await mongo?.close(); });
 test.beforeEach(async () => {
   await Promise.all([Blacklist.deleteMany({}), Watchlist.deleteMany({}), EvidenceImage.deleteMany({})]);
 });

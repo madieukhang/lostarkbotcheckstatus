@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import config from '../bot/config.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
 import { createTrustHandlers } from '../bot/handlers/list/trust/index.js';
@@ -13,11 +13,11 @@ import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 // actually listed; an outage or a hidden roster keeps the confirmed alts.
 let mongo;
 test.before(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri('trust_refresh'));
+  mongo = await openTestMongo({ dbPrefix: 'trust_refresh' });
+  await mongoose.connect(mongo.uri);
   await TrustedUser.init();
 });
-test.after(async () => { await disconnectDB(); await mongo?.stop(); });
+test.after(async () => { await mongo?.close({ disconnect: disconnectDB }); });
 
 async function refreshTrust(t, { name, stored, reason = null, bible }) {
   t.mock.method(mongoose, 'connect', async () => mongoose);

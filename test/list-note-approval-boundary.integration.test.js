@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { openTestMongo } from './helpers/mongo.js';
 import Blacklist from '../bot/models/Blacklist.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
 import PendingApproval from '../bot/models/PendingApproval.js';
@@ -15,9 +15,9 @@ import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 // The real slash handler and add executor on a disposable database: a member's
 // server-scoped add must not reach an approved global entry without an approver.
 test('a member server-scoped add on a global entry is sent for approval and leaves the entry unchanged', async t => {
-  const mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri('note_approval_boundary'));
-  t.after(async () => { await disconnectDB(); await mongo.stop(); });
+  const mongo = await openTestMongo({ dbPrefix: 'note_approval_boundary' });
+  await mongoose.connect(mongo.uri);
+  t.after(async () => { await mongo.close({ disconnect: disconnectDB }); });
   t.mock.method(mongoose, 'connect', async () => mongoose);
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected external I/O'); });
   t.mock.method(bibleClient, 'fetch', async () => new Response(

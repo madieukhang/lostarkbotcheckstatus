@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node bot.js",
     "dev": "node --watch bot.js",
-    "test": "node --test test",
+    "test": "node scripts/run-tests.mjs",
     "benchmark:ocr": "node scripts/ocr-benchmark.js"
   },
   "engines": {
