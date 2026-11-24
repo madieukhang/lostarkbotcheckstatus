@@ -1,5 +1,7 @@
 # Changelog
 
+- Internal (cloud): updated Worker devDependencies (@cloudflare/vitest-plugin 1.9.1, wrangler 4.167.0, vitest 4.1.12, msw 3.0.7) to clear 7 npm audit advisories.
+
 - Check and `/la-search` cards show how many notes a listed entry has once it has more than one: `2 📝` after the item level and CP, and `Name · 2 notes` in the check card's details menu. The bulk lookup still loads no note text; it reads only the length of the history.
 - The Quick Add menu ends with **Select none**, like the details menu. Closing the add form used to leave the name picked, and picking the same name again sent nothing, so the form could not be reopened. The menu now lists at most 24 names so Select none fits under Discord's 25-option cap.
 

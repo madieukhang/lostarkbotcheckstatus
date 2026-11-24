@@ -7,10 +7,10 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.4.0",
+    "@cloudflare/vitest-plugin": "1.9.1",
     "@msw/cloudflare": "0.2.0",
-    "msw": "3.0.3",
-    "vitest": "4.1.11",
-    "wrangler": "4.149.0"
+    "msw": "3.0.7",
+    "vitest": "4.1.12",
+    "wrangler": "4.167.0"
   }
 }
