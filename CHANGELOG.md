@@ -1,5 +1,6 @@
 # Changelog
 
+- Internal: updated mongoose to 9.13.0, jsdom to 31.0.1, and mongodb-memory-server to 11.4.0 (no runtime or config changes).
 - Internal (cloud): updated Worker devDependencies (@cloudflare/vitest-plugin 1.9.1, wrangler 4.167.0, vitest 4.1.12, msw 3.0.7) to clear 7 npm audit advisories.
 
 - Check and `/la-search` cards show how many notes a listed entry has once it has more than one: `2 📝` after the item level and CP, and `Name · 2 notes` in the check card's details menu. The bulk lookup still loads no note text; it reads only the length of the history.
