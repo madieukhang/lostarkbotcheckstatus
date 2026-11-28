@@ -38,6 +38,7 @@ import {
   postListNotifySetupWelcome,
   reportMissingChannelPermissions,
   reportMissingSetupOption,
+  requireChannelPermissions,
   requireSetupGuildTextChannel,
   resolveGuildTextChannel,
   resolveListNotifyWelcomePinContext,
@@ -184,12 +185,10 @@ async function handleSetupAutoChannel(interaction, lang) {
   const cleanupEnabled = resolveAutoCheckCleanupEnabled(existing);
 
   // Check bot permissions before saving
-  const { ok, missing } = checkBotPermissions(channel, interaction.guild, {
+  if (!(await requireChannelPermissions(interaction, channel, {
     cleanup: cleanupEnabled,
     welcomePin: true,
-  });
-  if (!ok) {
-    await reportMissingChannelPermissions(interaction, lang, channel.id, missing);
+  }, lang))) {
     return;
   }
 
@@ -243,12 +242,10 @@ async function handleSetupNotifyChannel(interaction, lang) {
   // Setup posts a pinned guide, so pin access is part of a successful setup.
   // Manage Messages is only required when this guild explicitly enabled
   // notify cleanup.
-  const { ok, missing } = checkBotPermissions(channel, interaction.guild, {
+  if (!(await requireChannelPermissions(interaction, channel, {
     cleanup: cleanupEnabled,
     welcomePin: true,
-  });
-  if (!ok) {
-    await reportMissingChannelPermissions(interaction, lang, channel.id, missing);
+  }, lang))) {
     return;
   }
 
@@ -333,15 +330,11 @@ async function handleSetupCleanup(interaction, lang, enabled) {
     return;
   }
 
-  if (enabled) {
-    const { ok, missing } = checkBotPermissions(channel, interaction.guild, {
-      cleanup: true,
-      welcomePin: true,
-    });
-    if (!ok) {
-      await reportMissingChannelPermissions(interaction, lang, channel.id, missing);
-      return;
-    }
+  if (enabled && !(await requireChannelPermissions(interaction, channel, {
+    cleanup: true,
+    welcomePin: true,
+  }, lang))) {
+    return;
   }
 
   const configSet = {
@@ -468,12 +461,10 @@ async function handleSetupListNotifyCleanupNow(interaction, lang) {
     return;
   }
 
-  const { ok, missing } = checkBotPermissions(channel, interaction.guild, {
+  if (!(await requireChannelPermissions(interaction, channel, {
     cleanup: true,
     welcomePin: true,
-  });
-  if (!ok) {
-    await reportMissingChannelPermissions(interaction, lang, channel.id, missing);
+  }, lang))) {
     return;
   }
 

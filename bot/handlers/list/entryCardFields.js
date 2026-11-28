@@ -205,3 +205,22 @@ export function buildListEntryRostersField({
     newNames,
   });
 }
+
+/**
+ * Attach a freshly resolved evidence image and its download heading to a
+ * list-entry success embed when a display URL is available.
+ * @param {import('discord.js').EmbedBuilder} embed
+ * @param {string} displayUrl - freshly signed CDN URL, or empty when absent
+ * @param {string} [lang='en'] - locale
+ * @returns {boolean} true when the image field was attached
+ */
+export function attachListEntryEvidenceImage(embed, displayUrl, lang = 'en') {
+  if (!displayUrl) return false;
+  embed.addFields({
+    name: t('listView.evidence.attached', lang),
+    value: t('dialogue.listAdd.success.evidence', lang, { url: displayUrl }),
+    inline: false,
+  });
+  embed.setImage(displayUrl);
+  return true;
+}

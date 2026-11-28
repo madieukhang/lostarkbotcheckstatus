@@ -24,6 +24,7 @@ import { formatLinkedCharacter, renderTrackedAltsField } from './trackedAltsRend
 import { buildBroadcastEvidenceButton } from './evidence/broadcastButton.js';
 import { buildNoteCountLine } from './notes/entryNotes.js';
 import {
+  attachListEntryEvidenceImage,
   buildListEntryInlineFields,
   buildListEntryReasonField,
   buildListEntryRostersField,
@@ -317,14 +318,7 @@ export function buildListEditSuccessEmbed(entry, options = {}) {
     footer: `${ICONS.shield} ${t('dialogue.listEdit.success.footer', lang, { user: editorName })}`,
   });
 
-  if (freshDisplayUrl) {
-    embed.addFields({
-      name: t('listView.evidence.attached', lang),
-      value: t('dialogue.listAdd.success.evidence', lang, { url: freshDisplayUrl }),
-      inline: false,
-    });
-    embed.setImage(freshDisplayUrl);
-  }
+  attachListEntryEvidenceImage(embed, freshDisplayUrl, lang);
 
   return embed;
 }

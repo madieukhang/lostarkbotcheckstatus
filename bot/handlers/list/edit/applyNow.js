@@ -48,14 +48,7 @@ export function resolveMoveImageFields(existing, newImageUrl, newImageRehost) {
       ...(existing.imageSha256 ? { imageSha256: existing.imageSha256 } : {}),
     };
   }
-  if (newImageRehost) {
-    return {
-      imageUrl: '',
-      imageMessageId: newImageRehost.messageId,
-      imageChannelId: newImageRehost.channelId,
-    };
-  }
-  return { imageUrl: newImageUrl, imageMessageId: '', imageChannelId: '' };
+  return resolveUpdatedImageFields(newImageUrl, newImageRehost);
 }
 
 function resolveMoveScopeFields({ targetType, newScope, existing, editGuildDefaultScope, editGuildId }) {

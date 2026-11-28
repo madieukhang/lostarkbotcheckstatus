@@ -41,6 +41,7 @@ import {
   statMapFromRosterCharacters,
 } from '../trackedAltsRender.js';
 import {
+  attachListEntryEvidenceImage,
   buildListEntryInlineFields,
   buildListEntryReasonField,
   buildListEntryRostersField,
@@ -532,16 +533,7 @@ async function buildSuccessfulAddResult({
     lang,
   });
   const freshDisplayUrl = await resolveDisplayImageUrl(entry, client);
-  if (freshDisplayUrl) {
-    // Heading and download link for the embedded image. The link is the
-    // same freshly signed CDN URL as the image, not a permanent one.
-    embed.addFields({
-      name: t('listView.evidence.attached', lang),
-      value: t('dialogue.listAdd.success.evidence', lang, { url: freshDisplayUrl }),
-      inline: false,
-    });
-    embed.setImage(freshDisplayUrl);
-  }
+  attachListEntryEvidenceImage(embed, freshDisplayUrl, lang);
   dispatchListAddBroadcast({
     payload,
     entry,

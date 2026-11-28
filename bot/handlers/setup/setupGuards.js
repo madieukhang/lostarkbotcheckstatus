@@ -76,6 +76,29 @@ export async function reportMissingChannelPermissions(
   });
 }
 
+/**
+ * Check bot permissions on a channel and reply with the missing-permissions
+ * guard notice when any required permission is absent.
+ * @param {import('discord.js').ChatInputCommandInteraction} interaction
+ * @param {import('discord.js').GuildTextBasedChannel} channel
+ * @param {object} permissionOptions - forwarded to checkBotPermissions
+ * @param {string} lang - reply language
+ * @param {{checkPermissionsFn?: Function, editAlertFn?: Function}} [deps]
+ * @returns {Promise<boolean>} true when all required permissions are present
+ */
+export async function requireChannelPermissions(
+  interaction,
+  channel,
+  permissionOptions,
+  lang,
+  { checkPermissionsFn = checkBotPermissions, editAlertFn = editAlert } = {},
+) {
+  const { ok, missing } = checkPermissionsFn(channel, interaction.guild, permissionOptions);
+  if (ok) return true;
+  await reportMissingChannelPermissions(interaction, lang, channel.id, missing, { editAlertFn });
+  return false;
+}
+
 export async function resolveGuildTextChannel(interaction, channelId) {
   if (!channelId) return null;
   let channel = interaction.guild?.channels?.cache?.get(channelId) || null;

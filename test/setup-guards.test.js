@@ -8,6 +8,7 @@ import {
   postListNotifySetupWelcome,
   postSetupWelcome,
   reportMissingChannelPermissions,
+  requireChannelPermissions,
   requireSetupGuildTextChannel,
   resolveGuildTextChannel,
   resolveListNotifyWelcomePinContext,
@@ -62,6 +63,57 @@ test('setup permission guard keeps the shared localized missing-permission paylo
       fields: [{
         name: t('dialogue.common.missingField', 'jp'),
         value: '• Send Messages\n• Embed Links',
+        inline: false,
+      }],
+    },
+  ]);
+});
+
+test('requireChannelPermissions returns true silently when ok and replies with guard notice when missing', async () => {
+  const alerts = [];
+  const calls = [];
+  const interaction = { id: 'interaction-2', guild: { id: 'guild-1' } };
+  const channel = { id: 'channel-9' };
+
+  const allowed = await requireChannelPermissions(
+    interaction,
+    channel,
+    { cleanup: true, welcomePin: true },
+    'vi',
+    {
+      checkPermissionsFn: (...args) => {
+        calls.push(args);
+        return { ok: true, missing: [] };
+      },
+      editAlertFn: async (...args) => alerts.push(args),
+    },
+  );
+
+  assert.equal(allowed, true);
+  assert.equal(alerts.length, 0);
+  assert.deepEqual(calls[0], [channel, interaction.guild, { cleanup: true, welcomePin: true }]);
+
+  const denied = await requireChannelPermissions(
+    interaction,
+    channel,
+    { cleanup: false, welcomePin: true },
+    'vi',
+    {
+      checkPermissionsFn: () => ({ ok: false, missing: ['Manage Messages'] }),
+      editAlertFn: async (...args) => alerts.push(args),
+    },
+  );
+
+  assert.equal(denied, false);
+  assert.equal(alerts.length, 1);
+  assert.deepEqual(alerts[0], [
+    interaction,
+    {
+      kind: NoticeKind.GUARD,
+      ...t('dialogue.common.missingPermissions', 'vi', { channel: 'channel-9' }),
+      fields: [{
+        name: t('dialogue.common.missingField', 'vi'),
+        value: '• Manage Messages',
         inline: false,
       }],
     },
