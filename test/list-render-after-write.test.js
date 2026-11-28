@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
 
 process.env.DISCORD_TOKEN ||= 'test';
 process.env.CHANNEL_ID ||= 'test';
@@ -10,12 +9,11 @@ process.env.OFFICER_APPROVER_IDS = 'officer-1';
 const { default: Blacklist } = await import('../bot/models/Blacklist.js');
 const { default: Whitelist } = await import('../bot/models/Whitelist.js');
 const { default: RosterSnapshot } = await import('../bot/models/RosterSnapshot.js');
-const { default: UserPreference } = await import('../bot/models/UserPreference.js');
-const { disconnectDB } = await import('../bot/db.js');
-const { clearUserLanguageCache, t: translate } = await import('../bot/services/i18n/index.js');
+const { t: translate } = await import('../bot/services/i18n/index.js');
 const { applyListEditNow } = await import('../bot/handlers/list/edit/applyNow.js');
 const { createListAddCommandHandler } = await import('../bot/handlers/list/add/command.js');
 const { quickAddFields, quickAddSubmit } = await import('./helpers/quick-add-submit.js');
+const { stubEnglishViewer: stubEnglishViewerBase } = await import('./helpers/english-viewer.js');
 const { submitListMutation } = await import('../bot/handlers/list/services/mutationFlow.js');
 
 // The first reply, the success card, is rejected. The only later reply this
@@ -37,14 +35,7 @@ function assertNotice(payload, key) {
   assert.ok(payload.embeds[0].toJSON().title.includes(translate(`${key}.title`, 'en')), key);
 }
 
-function stubEnglishViewer(t) {
-  t.mock.method(mongoose, 'connect', async () => mongoose);
-  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
-  t.mock.method(console, 'warn', () => {});
-  t.mock.method(console, 'error', () => {});
-  clearUserLanguageCache();
-  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
-}
+const stubEnglishViewer = (t) => stubEnglishViewerBase(t, { silenceConsole: true });
 
 for (const [isMove, noticeRejected] of [[false, false], [true, false], [false, true], [true, true]]) {
   test(`a failed edit success card after the write still broadcasts and gets the saved notice (${isMove ? 'move' : 'in-place'}, notice ${noticeRejected ? 'rejected' : 'delivered'})`, async (t) => {

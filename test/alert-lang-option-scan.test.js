@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
+import { listJsFiles } from './helpers/list-js-files.js';
 
 // The alert builders read a fixed set of option keys, so a `lang` option at
 // these calls does nothing. The language reaches the text through t();
@@ -23,15 +25,6 @@ const CALLEES = [
 const CALL = new RegExp(`(?<![\\w$])(${CALLEES.join('|')})\\s*\\(`, 'g');
 const REGEX_AFTER_PUNCTUATION = /[(,=:[!&|?{};+\-*%<>~^]$/;
 const REGEX_AFTER_KEYWORD = /(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)$/;
-
-function listJsFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) listJsFiles(path, out);
-    else if (entry.endsWith('.js')) out.push(path);
-  }
-  return out;
-}
 
 // Blank comments, string and regex contents and template text, keeping `${ }`
 // expressions, so a brace or comma that is only text never reaches the call

@@ -1,27 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-function listJsFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    const stat = statSync(path);
-    if (stat.isDirectory()) {
-      if (entry === 'locales') continue;
-      listJsFiles(path, out);
-    } else if (entry.endsWith('.js')) {
-      out.push(path);
-    }
-  }
-  return out;
-}
+import { listJsFiles } from './helpers/list-js-files.js';
 
 test('interactive component labels and placeholders are locale-routed', () => {
   const botDir = join(process.cwd(), 'bot');
   const offenders = [];
 
-  for (const file of listJsFiles(botDir)) {
+  for (const file of listJsFiles(botDir, { skipDirs: ['locales'] })) {
     const lines = readFileSync(file, 'utf8').split(/\r?\n/);
     lines.forEach((line, index) => {
       const match = line.match(/\.(setLabel|setPlaceholder)\(\s*(['"`])/);

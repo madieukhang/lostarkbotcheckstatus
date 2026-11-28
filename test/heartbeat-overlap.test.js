@@ -2,14 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { startHeartbeat } from '../bot/services/worker/heartbeat.js';
-
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './helpers/deferred.js';
 
 test('heartbeat skips interval fires while the previous Mongo write is pending', async () => {
   const first = deferred();

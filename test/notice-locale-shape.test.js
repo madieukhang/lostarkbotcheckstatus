@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
+import { listJsFiles } from './helpers/list-js-files.js';
 
 import { TRANSLATIONS } from '../bot/locales/index.js';
 
@@ -17,15 +19,6 @@ function walkObjects(node, path, visit) {
   if (!node || typeof node !== 'object' || Array.isArray(node)) return;
   visit(node, path);
   for (const [key, child] of Object.entries(node)) walkObjects(child, path ? `${path}.${key}` : key, visit);
-}
-
-function listJsFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) listJsFiles(path, out);
-    else if (entry.endsWith('.js')) out.push(path);
-  }
-  return out;
 }
 
 const hasText = (value) => typeof value === 'string' && value.trim().length > 0;

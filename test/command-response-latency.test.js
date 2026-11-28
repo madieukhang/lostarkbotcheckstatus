@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 
+import { deferred } from './helpers/deferred.js';
+
 process.env.DISCORD_TOKEN = 'test';
 process.env.CHANNEL_ID = 'test';
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/test';
@@ -21,11 +23,6 @@ const { default: Whitelist } = await import('../bot/models/Whitelist.js');
 const { default: Watchlist } = await import('../bot/models/Watchlist.js');
 const { default: TrustedUser } = await import('../bot/models/TrustedUser.js');
 
-function deferred() {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
-  return { promise, resolve };
-}
 const turn = () => new Promise(resolve => setImmediate(resolve));
 function query(load) {
   return { collation() { return this; }, lean: load };

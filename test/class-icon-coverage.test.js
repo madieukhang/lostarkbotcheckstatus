@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
 import PendingApproval from '../bot/models/PendingApproval.js';
 import RosterSnapshot from '../bot/models/RosterSnapshot.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
-import UserPreference from '../bot/models/UserPreference.js';
 import { CLASS_EMOJI_MAP } from '../bot/models/Class.js';
 import { createAddHandlers } from '../bot/handlers/list/add/index.js';
 import { handleApprovedEditRequest } from '../bot/handlers/list/add/editApproval.js';
@@ -14,9 +12,8 @@ import { buildTrustedBlockEmbed } from '../bot/handlers/list/helpers.js';
 import { buildItemLevelRejection, createListAddExecutor } from '../bot/handlers/list/services/addExecutor.js';
 import { formatSuggestionLines } from '../bot/services/roster/search.js';
 import { normalizeNameKey } from '../bot/utils/names.js';
-import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
-import { disconnectDB } from '../bot/db.js';
 import { mockPendingApprovalModel } from './helpers/pending-approval-model.js';
+import { stubEnglishViewer } from './helpers/english-viewer.js';
 
 // Class emoji are bootstrapped from the application at runtime, so in tests
 // the class name stands in for the icon.
@@ -33,13 +30,6 @@ const SNAPSHOTS = [
   { name: 'Newmain', classId: 'berserker' },
   { name: 'Original', classId: 'berserker_female' },
 ];
-
-function stubEnglishViewer(t) {
-  t.mock.method(mongoose, 'connect', async () => mongoose);
-  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
-  clearUserLanguageCache();
-  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
-}
 
 function assertDuplicateCardClasses(embed) {
   assert.ok(embed.description.includes('Berserker **[Newmain]('), embed.description);

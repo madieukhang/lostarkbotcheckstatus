@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
 import Blacklist from '../bot/models/Blacklist.js';
 import PendingApproval from '../bot/models/PendingApproval.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
-import UserPreference from '../bot/models/UserPreference.js';
 import { createAddHandlers } from '../bot/handlers/list/add/index.js';
 import { createListAddCommandHandler } from '../bot/handlers/list/add/command.js';
 import { handleApprovedEditRequest } from '../bot/handlers/list/add/editApproval.js';
@@ -12,9 +10,8 @@ import { createListAddOverwriteButtonHandler } from '../bot/handlers/list/add/ov
 import GuildConfig from '../bot/models/GuildConfig.js';
 import { quickAddFields, quickAddSubmit } from './helpers/quick-add-submit.js';
 import { createApprovalServices } from '../bot/handlers/list/services/approvals.js';
-import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
-import { disconnectDB } from '../bot/db.js';
 import { mockPendingApprovalModel } from './helpers/pending-approval-model.js';
+import { stubEnglishViewer } from './helpers/english-viewer.js';
 
 // Class emoji are bootstrapped from the application at runtime, so in tests
 // the class name stands in for the icon.
@@ -129,13 +126,6 @@ test('a requested name with stray spaces or decomposed accents still finds its r
   assert.equal(result.snapshot?.classId, 'bard');
   assert.ok(sent[0].embeds[0].toJSON().description.includes('Bard **['), sent[0].embeds[0].toJSON().description);
 });
-
-function stubEnglishViewer(t) {
-  t.mock.method(mongoose, 'connect', async () => mongoose);
-  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
-  clearUserLanguageCache();
-  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
-}
 
 function recordLookups() {
   const lookups = [];

@@ -2,12 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import GuildConfig from '../bot/models/GuildConfig.js';
 import { getGuildConfig, invalidateGuildConfig } from '../bot/utils/scope.js';
-
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => { resolve = done; });
-  return { promise, resolve };
-}
+import { deferred } from './helpers/deferred.js';
 
 test('overlapping guild config reads share one Mongo query and cache its result', async (t) => {
   const gate = deferred();

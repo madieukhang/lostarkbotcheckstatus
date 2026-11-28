@@ -1,22 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
 
-import UserPreference from '../bot/models/UserPreference.js';
-import { disconnectDB } from '../bot/db.js';
-import { clearUserLanguageCache, t as translate } from '../bot/services/i18n/index.js';
+import { t as translate } from '../bot/services/i18n/index.js';
 import { buildCommands } from '../bot/commands/index.js';
 import { createCommandRoutes, createModalRoutes, findCustomIdRoute } from '../bot/app/interaction-router.js';
 import { LIST_FORM_IDS } from '../bot/handlers/list/form/fields.js';
 import { createListFormHandlers } from '../bot/handlers/list/form/index.js';
 import { modalSubmitFields } from './helpers/modal-submit.js';
-
-function stubEnglishViewer(t) {
-  clearUserLanguageCache();
-  t.mock.method(mongoose, 'connect', async () => mongoose);
-  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
-  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
-}
+import { stubEnglishViewer } from './helpers/english-viewer.js';
 
 // A form command; `name` is the value of edit-form's optional name option.
 function commandInteraction({ guild = { id: 'form-guild' }, name = null } = {}) {

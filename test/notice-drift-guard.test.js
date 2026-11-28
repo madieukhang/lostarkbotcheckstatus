@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
+import { listJsFiles } from './helpers/list-js-files.js';
 
 import { NoticeKind } from '../bot/utils/alertEmbed.js';
 
@@ -30,15 +32,6 @@ const BUILDER_FILE = 'bot/utils/alertEmbed.js';
 const REMOVED_NOTICE_HELPERS = /\b(?:buildNoticeEmbed|replyNotice|editNotice|updateNotice|editNoticeAfterSavedWrite)\b/;
 // `severity: x` or the shorthand `{ severity }` / `, severity,`.
 const SEVERITY_OPTION = /\bseverity\s*:|[{,]\s*severity\s*[,}]/;
-
-function listJsFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) listJsFiles(path, out);
-    else if (entry.endsWith('.js')) out.push(path);
-  }
-  return out;
-}
 
 function sourceFiles(root) {
   return listJsFiles(join(process.cwd(), root)).map((file) => ({

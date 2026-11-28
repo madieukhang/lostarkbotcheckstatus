@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+
+import { listJsFiles } from './helpers/list-js-files.js';
 
 const ROOTS = [
   'bot/app',
@@ -18,16 +20,6 @@ const EXCLUDED_FILES = new Set([
   'bot/utils/alertEmbed.js',
   'bot/utils/artistVoice.js',
 ]);
-
-function listJsFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    const stat = statSync(path);
-    if (stat.isDirectory()) listJsFiles(path, out);
-    else if (entry.endsWith('.js')) out.push(path);
-  }
-  return out;
-}
 
 function isAllowedLiteral(line) {
   if (line.includes('t(')) return true;

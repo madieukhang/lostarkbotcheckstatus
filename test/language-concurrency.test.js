@@ -4,12 +4,8 @@ import {
   getUserLanguage, setUserLanguage, clearUserLanguageCache,
   getGuildLanguage, setGuildLanguage, clearGuildLanguageCache,
 } from '../bot/services/i18n/index.js';
+import { deferred } from './helpers/deferred.js';
 
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
-}
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const scopes = [
   { name: 'user', get: (id, Model) => getUserLanguage(id, { UserPreferenceModel: Model }), set: (id, lang, Model) => setUserLanguage(id, lang, { UserPreferenceModel: Model }), clear: clearUserLanguageCache },
