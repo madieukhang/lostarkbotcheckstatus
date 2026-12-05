@@ -29,6 +29,14 @@ test('a page of unclosed stronghold objects parses in linear time', () => {
   assert.ok(elapsed < 200, `parsed in ${elapsed.toFixed(0)} ms`);
 });
 
+test('an unclosed header object parses in linear time', () => {
+  const html = `header:{${'{'.repeat(20_000)}`;
+  const started = performance.now();
+  parseCharacterMetaFromHtml(html);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 200, `parsed in ${elapsed.toFixed(0)} ms`);
+});
+
 test('a real stronghold still parses', () => {
   const meta = parseCharacterMetaFromHtml('rosterLevel:300,stronghold:{level:70,name:"AinsHome"},guild:{name:"G",grade:"Member"}');
   assert.equal(meta.strongholdName, 'AinsHome');

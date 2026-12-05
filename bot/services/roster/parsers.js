@@ -31,6 +31,58 @@ export function normalizeCombatScore(value) {
   return text && text !== '?' ? text : '';
 }
 
+const HEADER_BLOCK_MARKER = 'header:{';
+const MAX_HEADER_BLOCK_CHARS = 65_536;
+const BIBLE_TITLE_NAME_RE = /^(.+?)\s*\([A-Z]{2,3}\)\s*\|\s*lostark\.bible$/i;
+
+// Slice the balanced `header:{...}` literal in linear time so header-only
+// fields (ilvl, class, combatPower) never bleed across into `roster:[...]`.
+function extractHeaderBlock(html) {
+  const start = html.indexOf(HEADER_BLOCK_MARKER);
+  if (start < 0) return '';
+  const openBrace = start + HEADER_BLOCK_MARKER.length - 1;
+  const limit = Math.min(html.length, openBrace + MAX_HEADER_BLOCK_CHARS);
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = openBrace; i < limit; i++) {
+    const ch = html[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    if (ch === '}' && --depth === 0) return html.slice(openBrace, i + 1);
+  }
+  return '';
+}
+
+function extractPageCharacterName(document) {
+  const heading = document?.querySelector?.('h1');
+  if (heading) {
+    const h1Name = [...heading.childNodes]
+      .filter((node) => node.nodeType === 3)
+      .map((node) => node.textContent.trim())
+      .find((text) => text.length > 0);
+    if (h1Name) return h1Name;
+  }
+  const titleText = document?.querySelector?.('title')?.textContent?.trim() || '';
+  const match = titleText.match(BIBLE_TITLE_NAME_RE);
+  return match ? match[1].trim() : '';
+}
+
 export function extractCharacterItemLevelFromHtml(html) {
   const patterns = [
     /itemLevel:(\d+(?:\.\d+)?)/,
@@ -47,7 +99,9 @@ export function extractCharacterItemLevelFromHtml(html) {
     if (itemLevel !== null) return itemLevel;
   }
 
-  return null;
+  const headerBlock = extractHeaderBlock(html);
+  const headerIlvl = headerBlock.match(/\bilvl:(\d+(?:\.\d+)?)/);
+  return headerIlvl ? parseItemLevelValue(headerIlvl[1]) : null;
 }
 
 function extractRosterClassMapFromHtml(html) {
@@ -96,13 +150,54 @@ function extractRosterPayloadFromHtml(html) {
   }));
 }
 
+// Recover the queried character from the page's own `header:{...}` payload when
+// lostark.bible renders a visible roster that omits the queried character itself.
+function extractPageHeaderCharacter(html, document) {
+  const name = extractPageCharacterName(document);
+  if (!isValidCharacterName(name)) return null;
+  const headerBlock = extractHeaderBlock(html);
+  if (!headerBlock) return null;
+
+  const classId = headerBlock.match(/\bclass:"([^"]+)"/)?.[1] || '';
+  const ilvlMatch = headerBlock.match(/\bilvl:([\d.]+)/);
+  const ilvl = ilvlMatch ? parseItemLevelValue(ilvlMatch[1]) : null;
+  if (!classId && !(ilvl > 0)) return null;
+
+  const scoreMatch =
+    headerBlock.match(/\bmaxCombatPower:\{id:\d+,score:([\d.]+)\}/) ||
+    headerBlock.match(/\bcombatPower:\{id:\d+,score:([\d.]+)\}/);
+  const isEstimate = /\bestimatedMaxCombatPower:\{/.test(headerBlock);
+  const combatScore = scoreMatch
+    ? `${isEstimate ? '≈' : ''}${formatPayloadNumber(scoreMatch[1])}`
+    : '?';
+
+  return {
+    name,
+    itemLevel: ilvl > 0 ? formatPayloadNumber(ilvl) : '?',
+    combatScore,
+    classId,
+    className: getClassName(classId),
+  };
+}
+
+function insertCharacterByItemLevel(characters, listed, record) {
+  const key = normalizeNameKey(record?.name);
+  if (!key || listed.has(key) || !isValidCharacterName(record.name)) return;
+  listed.add(key);
+  const itemLevel = parseItemLevelValue(record.itemLevel);
+  // A card without an item level keeps its place instead of reading as 0.
+  const at = characters.findIndex((character) => {
+    const cardItemLevel = parseItemLevelValue(character.itemLevel);
+    return Number.isFinite(cardItemLevel) && Number.isFinite(itemLevel) && cardItemLevel < itemLevel;
+  });
+  characters.splice(at < 0 ? characters.length : at, 0, record);
+}
+
 /**
  * Read a roster page's characters: the rendered character cards, plus the
- * characters only the page's data payload lists. lostark.bible renders a
- * card only for characters it updated recently, so an alt not refreshed for
- * a few weeks is in the payload alone; it is inserted by item level, where
- * its card would have been. A page with no cards (a hidden or missing
- * roster) stays empty.
+ * characters only the page's data payload lists, plus the page's own header
+ * character if lostark.bible omitted it from the visible roster list. A page
+ * with no cards (a hidden or missing roster) stays empty.
  * @param {string} html - the roster page
  * @param {Document} document - the same page parsed into a DOM
  * @returns {Promise<Array<{name: string, itemLevel: string, combatScore: string, classId: string, className: string}>>}
@@ -142,16 +237,11 @@ export async function parseRosterCharactersFromHtml(html, document) {
 
   const listed = new Set(characters.map((character) => normalizeNameKey(character.name)));
   for (const record of extractRosterPayloadFromHtml(html)) {
-    const key = normalizeNameKey(record.name);
-    if (listed.has(key) || !isValidCharacterName(record.name)) continue;
-    listed.add(key);
-    const itemLevel = parseItemLevelValue(record.itemLevel);
-    // A card without an item level keeps its place instead of reading as 0.
-    const at = characters.findIndex((character) => {
-      const cardItemLevel = parseItemLevelValue(character.itemLevel);
-      return Number.isFinite(cardItemLevel) && cardItemLevel < itemLevel;
-    });
-    characters.splice(at < 0 ? characters.length : at, 0, record);
+    insertCharacterByItemLevel(characters, listed, record);
+  }
+  const headerCharacter = extractPageHeaderCharacter(html, document);
+  if (headerCharacter) {
+    insertCharacterByItemLevel(characters, listed, headerCharacter);
   }
 
   return characters;
@@ -167,8 +257,9 @@ export function parseCharacterMetaFromHtml(html) {
   // only carries the region (NA / CE), which is a coarser thing.
   const worldMatch = html.match(/world:"([^"]+)"/);
   const itemLevel = extractCharacterItemLevelFromHtml(html);
-  let classId = '';
-  if (rlMatch) {
+  const headerBlock = extractHeaderBlock(html);
+  let classId = headerBlock.match(/\bclass:"([^"]+)"/)?.[1] || '';
+  if (!classId && rlMatch) {
     const beforeRL = html.substring(Math.max(0, rlMatch.index - 500), rlMatch.index);
     const classMatch = beforeRL.match(/class:"([^"]+)"/);
     if (classMatch) classId = classMatch[1];

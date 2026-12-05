@@ -1,15 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { normalizeCombatScore, parseRosterCharactersFromHtml } from '../bot/services/roster/parsers.js';
+import {
+  extractCharacterItemLevelFromHtml,
+  normalizeCombatScore,
+  parseCharacterMetaFromHtml,
+  parseRosterCharactersFromHtml,
+} from '../bot/services/roster/parsers.js';
 
 // lostark.bible renders a card only for characters it updated recently,
 // while the page's data payload lists the whole roster.
-function rosterPage({ cards, payload }) {
+function rosterPage({ cards, payload, heading = '', title = '', header = '' }) {
+  const headHtml = title ? `<head><title>${title}</title></head>` : '';
+  const headingHtml = heading ? `<h1>${heading}</h1>` : '';
   const cardHtml = cards.map(({ name, ilvl, cp }) =>
     `<a href="/character/NA/${name}"><div class="flex flex-row items-center gap-1 text-lg font-semibold">${name} `
     + `${ilvl ? `<span class="rounded-full">${ilvl}</span> <span class="inline-flex">${cp}</span>` : ''}</div></a>`).join('');
-  return `<html><body>${cardHtml}<script>data:{roster:[${payload.join(',')}]}</script></body></html>`;
+  const headerPart = header ? `header:${header},` : '';
+  return `<html>${headHtml}<body>${headingHtml}${cardHtml}<script>data:{${headerPart}roster:[${payload.join(',')}]}</script></body></html>`;
 }
 
 async function parse(html) {
@@ -79,6 +87,71 @@ test('a payload in a shape the parser does not know falls back to the cards and 
 
 test('a page with no character cards still reads as no roster', async () => {
   assert.deepEqual(await parse(rosterPage({ cards: [], payload: [ALPHA, BETA] })), []);
+});
+
+const VIBE_HEADER = '{id:154142614,sn:"200000078345568",rid:49956,ilvl:1770,combatPower:{id:2,score:4626.86},maxCombatPower:{id:2,score:4626.86},estimatedMaxCombatPower:{id:2,score:4626.86},combatPowerHistory:[],world:"Vairgrys",class:"yinyangshi",level:70,rosterLevel:318,stronghold:{badges:[101],level:70,name:"2312"}}';
+const SONGKANG = '{id:264316128,name:"Songkäng",class:"dimension_master",ilvl:1700,combatPower:{id:1,score:1083.2},combatPowerIsEstimate:true,lastUpdate:1796491542}';
+
+test('a queried character omitted from roster cards and payload is recovered from the page header', async () => {
+  const html = rosterPage({
+    heading: 'Vibeinfinita <!--[-1--><!--]-->',
+    title: 'Vibeinfinita (NA) | lostark.bible',
+    header: VIBE_HEADER,
+    cards: [{ name: 'Songkäng', ilvl: '1700', cp: '≈1083.2' }],
+    payload: [SONGKANG],
+  });
+
+  const characters = await parse(html);
+
+  assert.deepEqual(characters.map(c => c.name), ['Vibeinfinita', 'Songkäng']);
+  assert.deepEqual(characters[0], {
+    name: 'Vibeinfinita',
+    itemLevel: '1770',
+    combatScore: '≈4626.86',
+    classId: 'yinyangshi',
+    className: 'Artist',
+  });
+});
+
+test('a header character already present in the roster is not duplicated', async () => {
+  const html = rosterPage({
+    heading: 'Alpha',
+    header: '{id:1,ilvl:1740.8334,combatPower:{id:1,score:3264.49},maxCombatPower:{id:1,score:3264.49},estimatedMaxCombatPower:{id:1,score:3264.49},world:"Vairgrys",class:"blade",rosterLevel:300,stronghold:{level:70,name:"Home"}}',
+    cards: [{ name: 'Alpha', ilvl: '1740.83', cp: '≈3264.49' }],
+    payload: [ALPHA],
+  });
+
+  const characters = await parse(html);
+  assert.deepEqual(characters.map(c => c.name), ['Alpha']);
+});
+
+test('a hidden-roster page with a header but no character cards still reads as no roster', async () => {
+  const html = rosterPage({
+    heading: 'Vibeinfinita',
+    title: 'Vibeinfinita (NA) | lostark.bible',
+    header: VIBE_HEADER,
+    cards: [],
+    payload: [],
+  });
+
+  assert.deepEqual(await parse(html), []);
+});
+
+test('extractCharacterItemLevelFromHtml and parseCharacterMetaFromHtml read header ilvl without picking roster alts', () => {
+  const html = rosterPage({
+    heading: 'Vibeinfinita',
+    header: VIBE_HEADER,
+    cards: [{ name: 'Songkäng', ilvl: '1700', cp: '≈1083.2' }],
+    payload: [SONGKANG],
+  });
+
+  assert.equal(extractCharacterItemLevelFromHtml(html), 1770);
+  const meta = parseCharacterMetaFromHtml(html);
+  assert.equal(meta?.itemLevel, 1770);
+  assert.equal(meta?.classId, 'yinyangshi');
+  assert.equal(meta?.world, 'Vairgrys');
+  // Without a header block, an alt's ilvl inside roster:[...] must not be misread.
+  assert.equal(extractCharacterItemLevelFromHtml(`data:{roster:[${SONGKANG}]}`), null);
 });
 
 test('normalizeCombatScore drops empty placeholders and trims valid values', () => {
