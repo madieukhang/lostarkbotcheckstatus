@@ -1,5 +1,6 @@
 # Changelog
 
+- Internal (cloud): updated Worker devDependencies (@cloudflare/vitest-plugin 1.10.3, wrangler 4.171.0, msw 3.0.9) to fix ws advisory (GHSA-37g9-w4hg-h9qr).
 - Internal: updated ws to 8.23.1 (fixes GHSA-37g9-w4hg-h9qr) and mongoose to 9.13.2 (no runtime or config changes).
 - Internal (cloud): updated Worker devDependencies (@cloudflare/vitest-plugin 1.10.1, wrangler 4.169.1, msw 3.0.8).
 - Internal: updated mongoose to 9.13.1 (no runtime or config changes).
