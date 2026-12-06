@@ -29,7 +29,7 @@ import { getUserLanguage, t } from '../../services/i18n/index.js';
 import { SUPPORT_SPECS_BY_CLASS } from '../../services/whitelist-sup-auto/evaluator.js';
 import {
   getWhitelistSupAutoConfig,
-  isDefaultThresholdRow,
+
   resetWhitelistSupAutoThresholds,
   setSupportClassThresholds,
   setWhitelistSupAutoEnabled,
@@ -65,12 +65,15 @@ export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
 const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 
 // Thresholds only one class has. Bard's Major Chord (Z2) is measured apart
-// from Serenade of Courage (Z1), so its value follows the shared columns on
-// Bard's row with its own icon, and Bard's form edits it as a fourth input.
+// from Serenade of Courage (Z1), so it is a column of its own after the shared
+// ones, filled on Bard's row only, and Bard's form edits it as a fourth input.
 const CLASS_EXTRA_THRESHOLDS = Object.freeze({
   Bard: Object.freeze([{ key: 'identityZ2', iconKey: 'identity_z2', fallback: '🎵' }]),
 });
 const Z2_ICON = CLASS_EXTRA_THRESHOLDS.Bard[0];
+// The table's columns after the shared ones, each with the class that has it.
+const EXTRA_COLUMNS = Object.freeze(Object.entries(CLASS_EXTRA_THRESHOLDS)
+  .flatMap(([className, extras]) => extras.map((extra) => ({ ...extra, className }))));
 
 // The name a class gives a shared threshold, where it differs from the column
 // name: Bard's identity column is Z1, told apart from Z2.
@@ -122,28 +125,35 @@ const ACTION_ARGUMENTS = Object.freeze({
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
 
-// The buffs in the order the table's columns show them.
+// The buffs in the order the table's columns show them; a column only one
+// class has is named with its class.
 function buffOrder(lang) {
-  return THRESHOLD_KEYS.map((key) => text(`fields.${key}`, lang)).join(' · ');
+  return [
+    ...THRESHOLD_KEYS.map((key) => text(`fields.${key}`, lang)),
+    ...EXTRA_COLUMNS.map(({ key, className }) => `${text(`fields.${key}`, lang)} (${className})`),
+  ].join(' · ');
 }
 
-// The table's header line: a corner cell, then one icon per buff column.
+// The table's header line: a corner cell, then one icon per column, each
+// padded on both sides to sit above its values.
 function thresholdHeader(widths) {
-  const cells = THRESHOLD_KEYS.map((key) => {
-    const { iconKey, fallback } = THRESHOLD_ICON[key];
-    const pad = HEADER_PAD_STEP.repeat(widths[key] - 1);
-    return `${pad}${iconOf({ iconKey, fallback })}${pad}`;
+  const columns = [...THRESHOLD_KEYS.map((key) => ({ key, ...THRESHOLD_ICON[key] })), ...EXTRA_COLUMNS];
+  const cells = columns.map((column) => {
+    const pad = HEADER_PAD_STEP.repeat(widths[column.key] - 1);
+    return `${pad}${iconOf(column)}${pad}`;
   });
   return [HEADER_CORNER, ...cells].join(' · ');
 }
 
-// The digit count of the widest value in each buff column. A column pads its
-// narrower values to it, so a table whose values are all as wide has no pad.
+// The digit count of the widest value in each column, over the classes that
+// have it. A column pads its narrower values to it, so a table whose values
+// are all as wide has no pad.
 function columnWidths(thresholds) {
-  return Object.fromEntries(THRESHOLD_KEYS.map((key) => [
-    key,
-    Math.max(...SUPPORT_CLASSES.map((className) => String(thresholds[className][key]).length)),
-  ]));
+  const widest = (key, classNames) => Math.max(...classNames.map((className) => String(thresholds[className][key]).length));
+  return Object.fromEntries([
+    ...THRESHOLD_KEYS.map((key) => [key, widest(key, SUPPORT_CLASSES)]),
+    ...EXTRA_COLUMNS.map(({ key, className }) => [key, widest(key, [className])]),
+  ]);
 }
 
 // The thresholds of a row named buff by buff, for text that has no table
@@ -160,16 +170,14 @@ function defaultsText(lang) {
   return [thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang), ...extras].join(' · ');
 }
 
-// A table row: the class icon, then the three values under the header icons,
-// then any threshold only this class has, each with its own icon. The class
-// name stands in while the class icon is not uploaded.
-function classLine(className, row, widths, lang) {
+// A table row: the class icon, then its values under the header icons. A row
+// fills the shared columns and the columns only its class has. The class name
+// stands in while the class icon is not uploaded.
+function classLine(className, row, widths) {
   const label = getClassEmoji(className) || `**${className}**`;
   // A code span keeps no-break spaces, so a padded value stays right-aligned.
-  const cells = THRESHOLD_KEYS.map((key) => `\`${String(row[key]).padStart(widths[key], '\u00a0')}%\``);
-  const extras = extraThresholdsOf(className).map((extra) => `${iconOf(extra)} \`${row[extra.key]}%\``);
-  const edited = isDefaultThresholdRow(row, className) ? '' : ` · *${text('panel.edited', lang)}*`;
-  return `${[label, ...cells, ...extras].join(' · ')}${edited}`;
+  const cells = formKeysOf(className).map((key) => `\`${String(row[key]).padStart(widths[key], '\u00a0')}%\``);
+  return [label, ...cells].join(' · ');
 }
 
 // The support build of each class with its icon, or the class icon while the
@@ -238,12 +246,17 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
       name: `📊 ${text('panel.thresholds', lang)}`,
       value: [
         thresholdHeader(widths),
-        ...SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], widths, lang)),
+        ...SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], widths)),
       ].join('\n'),
     },
     {
       name: `📌 ${text('panel.notes.name', lang)}`,
-      value: text('panel.notes.value', lang, { order: buffOrder(lang), builds: supportBuildList(), z2: iconOf(Z2_ICON) }),
+      value: text('panel.notes.value', lang, {
+        order: buffOrder(lang),
+        builds: supportBuildList(),
+        z1: iconOf(THRESHOLD_ICON.identity),
+        z2: iconOf(Z2_ICON),
+      }),
     },
     { name: `🕒 ${text('panel.lastChange', lang)}`, value: lastChange },
     {

@@ -112,18 +112,17 @@ test('/la-whitelist-sup-auto is registered and listed in help only for the owner
   }
 });
 
-test('the panel lists each support class with its three thresholds and marks only edited rows', () => {
+test('the panel lists each support class with its thresholds, and a row ends at its last value', () => {
   const config = makeConfig();
   config.thresholds.Paladin = { brand: 92, buffAtk: 88, identity: 80 };
   const payload = buildWhitelistSupAutoPanel(config, 'en');
   const lines = thresholdLines(payload);
-  const edited = t('dialogue.whitelistSupAuto.panel.edited', 'en');
 
   assert.equal(lines.length, 4);
   assert.deepEqual(lines.map((line) => line.match(/\*\*(\w+)\*\*/)[1]), ['Bard', 'Paladin', 'Artist', 'Valkyrie']);
   assert.deepEqual(lines[0].match(/\d+(?=%`)/g), ['90', '90', '60', '60']);
   assert.deepEqual(lines[1].match(/\d+(?=%`)/g), ['92', '88', '80']);
-  assert.deepEqual(lines.map((line) => line.includes(edited)), [false, true, false, false]);
+  for (const line of lines) assert.ok(line.endsWith('%`'), `an edited row carries no marker: ${line}`);
 });
 
 test('the panel offers one edit button per class, a switch naming its target state, and a reset', () => {
@@ -332,7 +331,7 @@ test('the threshold table has a header of the three buffs and rows of percentage
   }
   const cellCounts = rows.map((row) => row.split(' · ').length);
   const headerCells = header.split(' · ').length;
-  assert.deepEqual(cellCounts, [headerCells + 1, headerCells, headerCells, headerCells], 'only Bard adds its Z2 cell');
+  assert.deepEqual(cellCounts, [headerCells, headerCells - 1, headerCells - 1, headerCells - 1], 'only Bard fills the Z2 column');
 
   const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
   assert.ok(embedOf(reset).fields.at(-1).value.includes('Brand `90%` · Atk `90%` · Identity `60%`'));
@@ -416,21 +415,28 @@ test('a header icon is padded in step with the width of its column', () => {
   assert.equal(padOf(wide, 2), padOf(base, 2), 'the other columns keep their pad');
 });
 
-test('Bard shows its Z2 threshold after the shared columns with its own icon', () => {
-  const config = makeConfig();
-  const [bard, ...others] = thresholdLines(buildWhitelistSupAutoPanel(config, 'en'));
-  assert.ok(bard.endsWith('🎵 `60%`'), 'the Z2 cell carries its fallback icon while none is uploaded');
-  for (const row of others) assert.equal(row.includes('🎵'), false);
+test('Bard\'s Z2 is a fourth header column, with Bard\'s value under it', () => {
+  const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+  const headerCells = headerLine(panel).split(' · ');
+  assert.equal(headerCells.length, 5, 'a corner and four columns');
+  assert.ok(headerCells[4].includes('🎵'), 'the Z2 column carries its fallback icon while none is uploaded');
 
-  config.thresholds.Bard = { ...config.thresholds.Bard, identityZ2: 70 };
-  const edited = t('dialogue.whitelistSupAuto.panel.edited', 'en');
-  assert.ok(thresholdLines(buildWhitelistSupAutoPanel(config, 'en'))[0].includes(edited), 'a Z2 change alone marks the row edited');
+  const [bard, ...others] = thresholdLines(panel);
+  assert.ok(bard.endsWith(' · `60%`'), 'Bard ends with its Z2 value');
+  for (const row of [bard, ...others]) assert.equal(row.includes('🎵'), false, 'the Z2 icon sits in the header only');
+  for (const row of others) assert.equal(row.split(' · ').length, 4, 'the other classes stop after Identity');
+
+  const config = makeConfig();
+  config.thresholds.Bard = { ...config.thresholds.Bard, identityZ2: 100 };
+  const wide = buildWhitelistSupAutoPanel(config, 'en');
+  const padOf = (payload) => headerLine(payload).split(' · ')[4].match(/^\u2005*/)[0].length;
+  assert.equal(padOf(wide), padOf(panel) + 1, 'the Z2 header icon pads in step with its value');
 
   SUPPORT_ICON_EMOJI_MAP.identity_z2 = '<:identity_z2:7>';
   try {
-    const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
-    assert.ok(thresholdLines(panel)[0].endsWith('<:identity_z2:7> `60%`'));
-    assert.ok(embedOf(panel).fields[1].value.includes('<:identity_z2:7>'), 'the notes show the same icon');
+    const uploaded = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+    assert.ok(headerLine(uploaded).split(' · ')[4].includes('<:identity_z2:7>'));
+    assert.ok(embedOf(uploaded).fields[1].value.includes('<:identity_z2:7>'), 'the notes show the same icon');
   } finally {
     delete SUPPORT_ICON_EMOJI_MAP.identity_z2;
   }
@@ -439,7 +445,8 @@ test('Bard shows its Z2 threshold after the shared columns with its own icon', (
 test('the notes explain Bard Z1 and Z2 in every language, and the reset note names the Z2 default', () => {
   for (const { code } of SUPPORTED_LANGUAGES) {
     const notes = embedOf(buildWhitelistSupAutoPanel(makeConfig(), code)).fields[1].value;
-    for (const word of ['Serenade of Courage', 'Major Chord', '🎵']) assert.ok(notes.includes(word), `${code} names ${word}`);
+    for (const word of ['Serenade of Courage', 'Major Chord', '🎵', '✨']) assert.ok(notes.includes(word), `${code} names ${word}`);
+    assert.ok(notes.includes(`· ${t('dialogue.whitelistSupAuto.fields.identityZ2', code)} (Bard)`), `${code} names the Z2 column in the order`);
   }
   const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
   assert.ok(embedOf(reset).fields.at(-1).value.includes('Bard Identity Z2 `60%`'));
