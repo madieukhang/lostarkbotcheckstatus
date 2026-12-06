@@ -61,21 +61,16 @@ const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
 
-// Support icon keys by class. Brand art differs by class and Valkyrie shares
-// the Paladin art; each support build has its own icon.
-const BRAND_ICON_KEY = Object.freeze({
-  Bard: 'brand_bard', Paladin: 'brand_paladin', Artist: 'brand_artist', Valkyrie: 'brand_paladin',
-});
-const BUILD_ICON_KEY = Object.freeze({
-  Bard: 'build_bard', Paladin: 'build_paladin', Artist: 'build_artist', Valkyrie: 'build_valkyrie',
-});
+// Valkyrie's brand is the same game buff as Paladin's, so it borrows that
+// icon while it has no file of its own.
+const ICON_LENDER = Object.freeze({ brand: Object.freeze({ Valkyrie: 'Paladin' }) });
 
-// The icon of each buff: the uploaded game icon when the bot has one, else
-// the plain emoji. Atk and Identity use one icon for every class.
+// The icon of each buff: the class's uploaded game icon when the bot has one,
+// else the plain emoji.
 const THRESHOLD_ICON = Object.freeze({
-  brand: { fallback: '🎯', iconKey: (className) => BRAND_ICON_KEY[className] },
-  buffAtk: { fallback: '⚔️', iconKey: () => 'buff_atk' },
-  identity: { fallback: '✨', iconKey: () => 'buff_identity' },
+  brand: { kind: 'brand', fallback: '🎯' },
+  buffAtk: { kind: 'atk', fallback: '⚔️' },
+  identity: { kind: 'identity', fallback: '✨' },
 });
 
 const STATE_STYLE = Object.freeze({
@@ -101,25 +96,33 @@ const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, va
 
 // With a class, each buff carries its icon. The class-neutral form (the reset
 // note) stays plain, since brand art belongs to a class.
+// The uploaded game icon of one kind for a class, its own or a borrowed one.
+function supportIcon(kind, className) {
+  const lender = ICON_LENDER[kind]?.[className];
+  return getSupportIconEmoji(kind, className) || (lender ? getSupportIconEmoji(kind, lender) : '');
+}
+
 function thresholdText(row, lang, className = '') {
   return THRESHOLD_KEYS.map((key) => {
-    const { fallback, iconKey } = THRESHOLD_ICON[key];
-    const icon = className ? `${getSupportIconEmoji(iconKey(className)) || fallback} ` : '';
+    const { kind, fallback } = THRESHOLD_ICON[key];
+    const icon = className ? `${supportIcon(kind, className) || fallback} ` : '';
     return `${icon}${text(`fields.${key}`, lang)} \`${row[key]}\``;
   }).join(' · ');
 }
 
+// The class icon alone names the row; the class name stands in while the
+// icon is not uploaded.
 function classLine(className, row, lang) {
-  const emoji = getClassEmoji(className);
+  const label = getClassEmoji(className) || `**${className}**`;
   const edited = isDefaultThresholdRow(row) ? '' : ` · *${text('panel.edited', lang)}*`;
-  return `${emoji ? `${emoji} ` : ''}**${className}** · ${thresholdText(row, lang, className)}${edited}`;
+  return `${label} · ${thresholdText(row, lang, className)}${edited}`;
 }
 
 // The support build of each class with its icon, or the class icon while the
 // build icon is not uploaded.
 function supportBuildList() {
   return SUPPORT_CLASSES.map((className) => {
-    const icon = getSupportIconEmoji(BUILD_ICON_KEY[className]) || getClassEmoji(className);
+    const icon = supportIcon('build', className) || getClassEmoji(className);
     return `${icon ? `${icon} ` : ''}${SUPPORT_SPECS_BY_CLASS[className].join(' / ')}`;
   }).join(', ');
 }

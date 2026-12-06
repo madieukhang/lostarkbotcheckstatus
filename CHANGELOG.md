@@ -1,6 +1,6 @@
 # Changelog
 
-- `/la-whitelist-sup-auto` panel icons: the switch, reset and cancel buttons and the field titles carry an icon; each buff shows the game icon the bot uploads from `assets/support-icons/` (brand by class, with Valkyrie sharing the Paladin art) and each support build shows its build icon. A buff or build whose file is not in the folder falls back to a plain emoji or the class icon; the Atk, Identity and Liberator files are not in the folder yet.
+- `/la-whitelist-sup-auto` panel icons: the switch, reset and cancel buttons and the field titles carry an icon; a threshold row names its class by the class icon alone, and each buff and support build shows the class's own game icon, uploaded from `assets/support-icons/` (`<kind>_<class>.png`, kinds `brand`, `atk`, `identity`, `build`). Valkyrie borrows the Paladin brand art; a buff or build whose file is not in the folder falls back to a plain emoji or the class icon, which today is Valkyrie's Atk, Identity and build.
 
 - Support auto-whitelist proposals: with `INTERNAL_API_SECRET` set, the bot opens an internal HTTP bridge that receives support buff figures from RaidManage's Local Reader. A support whose 3-DPS party average meets the Brand / Atk / Identity thresholds on every gate of one Hard or Nightmare clear becomes a normal approval card naming the reporting member; a rejection holds that support back for 14 days, and each reporter is capped per day. Only the support build of each class counts. Off by default, and the bridge does not start without the secret.
 

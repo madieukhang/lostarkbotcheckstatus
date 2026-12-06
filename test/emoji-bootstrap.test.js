@@ -68,8 +68,8 @@ test('every support icon file is a known key and is uploaded into the support ic
   try {
     const result = await bootstrapSupportEmoji(client, { mutationDelayMs: 0 });
     assert.equal(result.uploaded, fileBases.length);
-    assert.match(getSupportIconEmoji('brand_bard'), /^<:brand_bard_[0-9a-f]{6}:emoji-[0-9]+>$/);
-    assert.equal(getSupportIconEmoji('not_a_key'), '');
+    assert.match(getSupportIconEmoji('brand', 'Bard'), /^<:brand_bard_[0-9a-f]{6}:emoji-[0-9]+>$/);
+    assert.equal(getSupportIconEmoji('brand', 'Sorceress'), '');
   } finally {
     for (const key of Object.keys(SUPPORT_ICON_EMOJI_MAP)) delete SUPPORT_ICON_EMOJI_MAP[key];
   }

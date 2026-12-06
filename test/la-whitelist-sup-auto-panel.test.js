@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { SUPPORTED_LANGUAGES } from '../bot/locales/index.js';
 import { buildCommands, buildOwnerCommands } from '../bot/commands/index.js';
 import { t } from '../bot/services/i18n/index.js';
+import { CLASS_EMOJI_MAP } from '../bot/models/Class.js';
 import { SUPPORT_ICON_EMOJI_MAP } from '../bot/models/SupportIcon.js';
 import {
   createButtonRoutes,
@@ -331,22 +332,39 @@ test('controls and field titles carry an icon, and each buff falls back to a pla
   for (const control of controls) assert.ok(control.emoji?.name, `${control.custom_id} has an icon`);
 });
 
-test('uploaded game icons replace the fallbacks: brand by class, shared Atk and Identity, and builds', () => {
+test('a threshold row names its class by icon alone once the class icon is uploaded', () => {
+  const previous = CLASS_EMOJI_MAP.Bard;
+  CLASS_EMOJI_MAP.Bard = '<:bard:9>';
+  try {
+    const [bard, paladin] = thresholdLines(buildWhitelistSupAutoPanel(makeConfig(), 'en'));
+    assert.ok(bard.startsWith('<:bard:9> · '));
+    assert.equal(bard.includes('Bard'), false);
+    assert.ok(paladin.startsWith('**Paladin** · '), 'a class without an uploaded icon keeps its name');
+  } finally {
+    CLASS_EMOJI_MAP.Bard = previous;
+    if (previous === undefined) delete CLASS_EMOJI_MAP.Bard;
+  }
+});
+
+test('uploaded game icons replace the fallbacks class by class, and only the brand art is shared', () => {
   const uploaded = {
     brand_bard: '<:brand_bard:1>',
     brand_paladin: '<:brand_paladin:2>',
-    buff_atk: '<:buff_atk:3>',
-    build_bard: '<:build_bard:4>',
+    atk_bard: '<:atk_bard:3>',
+    identity_paladin: '<:identity_paladin:4>',
+    build_bard: '<:build_bard:5>',
   };
   Object.assign(SUPPORT_ICON_EMOJI_MAP, uploaded);
   try {
     const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
     const [bard, paladin, artist, valkyrie] = thresholdLines(panel);
-    assert.ok(bard.includes(uploaded.brand_bard) && bard.includes(uploaded.buff_atk));
+    assert.ok(bard.includes(uploaded.brand_bard) && bard.includes(uploaded.atk_bard));
     assert.equal(bard.includes('🎯') || bard.includes('⚔️'), false);
     assert.ok(bard.includes('✨'), 'Identity keeps its fallback while its icon is not uploaded');
-    assert.ok(paladin.includes(uploaded.brand_paladin));
+    assert.ok(paladin.includes(uploaded.brand_paladin) && paladin.includes(uploaded.identity_paladin));
+    assert.ok(paladin.includes('⚔️'), 'the Bard Atk icon does not stand in for Paladin');
     assert.ok(valkyrie.includes(uploaded.brand_paladin), 'Valkyrie shares the Paladin brand art');
+    assert.equal(valkyrie.includes(uploaded.identity_paladin), false, 'Valkyrie borrows the brand art only');
     assert.ok(artist.includes('🎯'), 'a class without an uploaded brand icon keeps the fallback');
     assert.ok(embedOf(panel).fields[1].value.includes(`${uploaded.build_bard} Desperate Salvation`));
 
