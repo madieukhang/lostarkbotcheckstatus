@@ -282,6 +282,15 @@ const config = {
    */
   bibleBaseUrl: (process.env.BIBLE_BASE_URL || 'https://lostark.bible/character/NA/').trim().replace(/\/+$/, ''),
 
+  /** Optional shared Bearer secret (>= 16 chars) enabling the internal auto-whitelist HTTP bridge. */
+  internalApiSecret: (process.env.INTERNAL_API_SECRET || '').trim(),
+
+  /** Listen port for the optional internal HTTP bridge (Railway injects PORT automatically). */
+  internalApiPort: parsePositiveIntEnv('INTERNAL_API_PORT', parsePositiveIntEnv('PORT', 3000)),
+
+  /** Bind host for the optional internal HTTP bridge (0.0.0.0 for Railway load balancer). */
+  internalApiHost: (process.env.INTERNAL_API_HOST || '0.0.0.0').trim() || '0.0.0.0',
+
   /** Lost Ark server status page URL */
   statusUrl: 'https://www.playlostark.com/en-gb/support/server-status',
 

@@ -30,12 +30,20 @@ const client = new Client({
   rest: { agent: createDiscordRestAgent() },
 });
 
-const terminate = createProcessTerminator({ client });
+let bridgeHandle = null;
+const terminate = createProcessTerminator({
+  client,
+  stopHttpServer: () => bridgeHandle?.stop?.(),
+});
 installProcessLifecycle({ terminate });
 installDiscordGatewayDiagnostics(client, { terminate });
 
 client.once(Events.ClientReady, () => {
-  void createReadyHandler(client)().catch((error) => terminate({
+  void createReadyHandler(client, {
+    onBridgeHandle: (handle) => {
+      bridgeHandle = handle;
+    },
+  })().catch((error) => terminate({
     label: 'Ready bootstrap failed',
     error,
     exitCode: 1,

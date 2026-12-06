@@ -19,6 +19,72 @@ import TrustedUser from '../models/TrustedUser.js';
 import ServerMonitorState from '../models/ServerMonitorState.js';
 import { backfillTrustedRosterLinks } from '../services/maintenance/trustedBackfill.js';
 import { registerCommands } from './command-registration.js';
+import config from '../config.js';
+import { getWhitelistSupAutoConfig } from '../services/whitelist-sup-auto/store.js';
+import { createAutoWhitelistSubmitter } from '../services/whitelist-sup-auto/submitter.js';
+import { startWhitelistSupAutoHttpServer } from '../services/whitelist-sup-auto/httpServer.js';
+
+const MIN_INTERNAL_API_SECRET_LENGTH = 16;
+
+/**
+ * Start the optional internal auto-whitelist HTTP bridge when
+ * INTERNAL_API_SECRET (>= 16 chars) is configured. Stays off otherwise and
+ * logs one startup line reporting the chosen state.
+ * @param {import('discord.js').Client} client
+ * @param {object} [options]
+ * @returns {object | null}
+ */
+export function startWhitelistSupAutoBridge(client, {
+  secret = config.internalApiSecret,
+  port = config.internalApiPort,
+  host = config.internalApiHost,
+  ownerGuildId = config.ownerGuildId,
+  logger = console,
+  getConfigFn = getWhitelistSupAutoConfig,
+  createSubmitterFn = createAutoWhitelistSubmitter,
+  startHttpServerFn = startWhitelistSupAutoHttpServer,
+} = {}) {
+  const trimmed = String(secret || '').trim();
+  if (!trimmed) {
+    logger.log('[whitelist-sup-auto] INTERNAL_API_SECRET not set; internal HTTP bridge disabled.');
+    return null;
+  }
+  if (trimmed.length < MIN_INTERNAL_API_SECRET_LENGTH) {
+    logger.warn(
+      `[whitelist-sup-auto] INTERNAL_API_SECRET shorter than ${MIN_INTERNAL_API_SECRET_LENGTH} chars; internal HTTP bridge disabled.`,
+    );
+    return null;
+  }
+
+  try {
+    const submitter = createSubmitterFn({ client, ownerGuildId });
+    const handle = startHttpServerFn({
+      secret: trimmed,
+      port,
+      host,
+      getConfig: getConfigFn,
+      evaluateCandidates: submitter.evaluateCandidates,
+      log: logger,
+    });
+    if (!handle) {
+      logger.warn('[whitelist-sup-auto] internal HTTP bridge did not start.');
+      return null;
+    }
+    void handle.ready?.catch((err) => {
+      logger.error(
+        '[whitelist-sup-auto] HTTP server failed to start (continuing without bridge):',
+        err?.message || err,
+      );
+    });
+    return handle;
+  } catch (err) {
+    logger.error(
+      '[whitelist-sup-auto] HTTP server failed to initialize (continuing without bridge):',
+      err?.message || err,
+    );
+    return null;
+  }
+}
 
 export function startReadyBackgroundServices(client, {
   startMonitorFn = startMonitor,
@@ -41,7 +107,7 @@ export function startReadyBackgroundServices(client, {
  * @param {import('discord.js').Client} client
  * @returns {() => Promise<void>}
  */
-export function createReadyHandler(client) {
+export function createReadyHandler(client, { onBridgeHandle = null } = {}) {
   return async () => {
     console.log(`[bot] Logged in as ${client.user.tag}`);
     await connectDB();
@@ -59,6 +125,11 @@ export function createReadyHandler(client) {
 
     await registerCommands(client);
     startReadyBackgroundServices(client);
+
+    const bridgeHandle = startWhitelistSupAutoBridge(client);
+    if (bridgeHandle && typeof onBridgeHandle === 'function') {
+      onBridgeHandle(bridgeHandle);
+    }
 
     backfillTrustedRosterLinks().catch((err) =>
       console.warn('[bot] trusted roster backfill rejected (non-fatal):', err?.message || err),

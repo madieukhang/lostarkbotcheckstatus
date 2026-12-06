@@ -22,6 +22,7 @@ import {
   formatRequesterValue,
 } from '../bot/handlers/list/helpers.js';
 import { createAutoWhitelistSubmitter } from '../bot/services/whitelist-sup-auto/submitter.js';
+import { startWhitelistSupAutoBridge } from '../bot/app/lifecycle.js';
 
 let mongo;
 const noopConnect = async () => {};
@@ -225,4 +226,36 @@ test('approval card handles null guild safely and formats reporting user snowfla
   assert.ok(embedWithNullGuild.description.includes('Auto-whitelist (Local log)'));
   const requesterField = embedWithNullGuild.fields.find((f) => f.value.includes('<@123456789012345678>'));
   assert.ok(requesterField);
+});
+
+test('startWhitelistSupAutoBridge stays off when secret is missing or short and starts cleanly when valid', async () => {
+  const logs = [];
+  const warns = [];
+  const logger = {
+    log: (...args) => logs.push(args.join(' ')),
+    warn: (...args) => warns.push(args.join(' ')),
+    error: () => {},
+  };
+
+  assert.equal(startWhitelistSupAutoBridge({}, { secret: '', logger }), null);
+  assert.ok(logs.some((line) => line.includes('INTERNAL_API_SECRET not set')));
+
+  assert.equal(startWhitelistSupAutoBridge({}, { secret: 'short-secret', logger }), null);
+  assert.ok(warns.some((line) => line.includes('shorter than 16 chars')));
+
+  const handle = startWhitelistSupAutoBridge({}, {
+    secret: 'valid-secret-for-bridge-test-1234',
+    port: 0,
+    host: '127.0.0.1',
+    logger,
+    getConfigFn: async () => ({ enabled: false }),
+    createSubmitterFn: () => ({ evaluateCandidates: async () => ({ enabled: false, results: [] }) }),
+  });
+  assert.ok(handle);
+  try {
+    const info = await handle.ready;
+    assert.ok(info.port > 0);
+  } finally {
+    await handle.stop();
+  }
 });

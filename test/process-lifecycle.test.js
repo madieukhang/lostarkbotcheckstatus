@@ -44,3 +44,31 @@ test('SIGTERM is registered as a graceful zero-exit lifecycle event', async () =
     exitCode: 0,
   }]);
 });
+
+test('termination stops internal HTTP server before Discord and Mongo, and continues if HTTP stop fails', async () => {
+  const order = [];
+  const terminate = createProcessTerminator({
+    stopHttpServer: async () => order.push('http'),
+    client: { destroy: async () => order.push('discord') },
+    disconnect: async () => order.push('mongo'),
+    exit: (code) => order.push(`exit:${code}`),
+    logger: { error: () => {}, warn: () => {}, log: () => order.push('log') },
+  });
+
+  await terminate({ label: 'SIGTERM received', exitCode: 0 });
+  assert.deepEqual(order, ['log', 'http', 'discord', 'mongo', 'exit:0']);
+
+  const failOrder = [];
+  const terminateOnHttpError = createProcessTerminator({
+    stopHttpServer: async () => {
+      failOrder.push('http-throw');
+      throw new Error('close failed');
+    },
+    client: { destroy: async () => failOrder.push('discord') },
+    disconnect: async () => failOrder.push('mongo'),
+    exit: (code) => failOrder.push(`exit:${code}`),
+    logger: { error: () => {}, warn: () => failOrder.push('warn'), log: () => {} },
+  });
+  await terminateOnHttpError({ label: 'SIGTERM received', exitCode: 0 });
+  assert.deepEqual(failOrder, ['http-throw', 'warn', 'discord', 'mongo', 'exit:0']);
+});
