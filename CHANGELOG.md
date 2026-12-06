@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-whitelist-sup-auto` Bard Identity Z2: Bard's Serenade of Courage (Z1) and Major Chord (Z2) are judged apart, each as effective 3-bar uptime (1/3 of 1-bar + 2/3 of 2-bar + 3-bar), against Bard's Identity threshold and a new Identity Z2 threshold (default 60); a Bard log without the bar breakdown is not proposed. The panel shows Z2 at the end of Bard's row with its own icon, Bard's form gains a fourth input, the notes explain Z1 and Z2, the reset note names the Z2 default, and proposal cards show Bard's 1/2/3-bar split.
+
 - `/la-whitelist-sup-auto` wording: tightened and naturalized the panel, notices, modal, help line, and command copy in English, Vietnamese, and Japanese while preserving the buff order, build list, and no-rounding note.
 
 - `/la-whitelist-sup-auto` panel icons and table: the switch, reset and cancel buttons and the field titles carry an icon. The thresholds read as a table: a header line with one game icon per buff column (Brand, Atk, Identity, shared by every support class), then one row per class with the class icon and three percentages; a column pads its values only when one of them is wider, so the default table has no gaps. Each support build in the notes shows its own build icon. Icons are uploaded from `assets/support-icons/` (`brand`, `atk`, `identity`, `build_<class>`); a missing file falls back to a plain emoji or the class icon.

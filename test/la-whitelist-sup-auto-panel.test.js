@@ -27,7 +27,7 @@ function makeConfig(overrides = {}) {
   return {
     enabled: false,
     thresholds: {
-      Bard: { ...DEFAULT_ROW },
+      Bard: { ...DEFAULT_ROW, identityZ2: 60 },
       Paladin: { ...DEFAULT_ROW },
       Artist: { ...DEFAULT_ROW },
       Valkyrie: { ...DEFAULT_ROW },
@@ -121,7 +121,7 @@ test('the panel lists each support class with its three thresholds and marks onl
 
   assert.equal(lines.length, 4);
   assert.deepEqual(lines.map((line) => line.match(/\*\*(\w+)\*\*/)[1]), ['Bard', 'Paladin', 'Artist', 'Valkyrie']);
-  assert.deepEqual(lines[0].match(/\d+(?=%`)/g), ['90', '90', '60']);
+  assert.deepEqual(lines[0].match(/\d+(?=%`)/g), ['90', '90', '60', '60']);
   assert.deepEqual(lines[1].match(/\d+(?=%`)/g), ['92', '88', '80']);
   assert.deepEqual(lines.map((line) => line.includes(edited)), [false, true, false, false]);
 });
@@ -231,7 +231,7 @@ test('a form with a value that is not a whole number from 0 to 100 saves nothing
   const { inputs } = WHITELIST_SUP_AUTO_IDS;
   const interaction = makeInteraction({
     customId: 'wlsupauto-modal:Bard',
-    inputs: { [inputs.brand]: '89.6', [inputs.buffAtk]: '90', [inputs.identity]: '60' },
+    inputs: { [inputs.brand]: '89.6', [inputs.buffAtk]: '90', [inputs.identity]: '60', [inputs.identityZ2]: '60' },
   });
   await makeHandlers(store).handleModal(interaction);
 
@@ -244,7 +244,7 @@ test('a form with a value that is not a whole number from 0 to 100 saves nothing
 
 test('reset asks first, restores the defaults on confirm, and keeps them on cancel', async () => {
   const config = makeConfig({ enabled: true });
-  config.thresholds.Bard = { brand: 99, buffAtk: 99, identity: 99 };
+  config.thresholds.Bard = { brand: 99, buffAtk: 99, identity: 99, identityZ2: 99 };
   const store = makeStore(config);
   const handlers = makeHandlers(store);
 
@@ -261,7 +261,7 @@ test('reset asks first, restores the defaults on confirm, and keeps them on canc
   const confirm = makeInteraction({ customId: 'wlsupauto:reset-confirm' });
   await handlers.handleButton(confirm);
   assert.deepEqual(store.state.writes, [['reset', { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
-  assert.deepEqual(thresholdLines(lastCall(confirm)[1])[0].match(/\d+(?=%`)/g), ['90', '90', '60']);
+  assert.deepEqual(thresholdLines(lastCall(confirm)[1])[0].match(/\d+(?=%`)/g), ['90', '90', '60', '60']);
   assert.equal(idsOf(lastCall(confirm)[1])[1][0], 'wlsupauto:toggle:off');
 });
 
@@ -328,9 +328,11 @@ test('the threshold table has a header of the three buffs and rows of percentage
   const rows = thresholdLines(panel);
   assert.equal(rows.length, 4);
   for (const row of rows) {
-    assert.equal(/Brand|Atk|Identity|🎯|⚔️|✨|<:/u.test(row), false, 'a row carries no buff name or icon');
-    assert.equal(row.split(' · ').length, header.split(' · ').length, 'a row has as many cells as the header');
+    assert.equal(/Brand|Atk|Identity|🎯|⚔️|✨|<:/u.test(row), false, 'a row carries no buff name or shared icon');
   }
+  const cellCounts = rows.map((row) => row.split(' · ').length);
+  const headerCells = header.split(' · ').length;
+  assert.deepEqual(cellCounts, [headerCells + 1, headerCells, headerCells, headerCells], 'only Bard adds its Z2 cell');
 
   const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
   assert.ok(embedOf(reset).fields.at(-1).value.includes('Brand `90%` · Atk `90%` · Identity `60%`'));
@@ -394,13 +396,13 @@ test('uploaded game icons replace the fallbacks: shared buff icons in the header
 test('a column pads its values only when one of them is wider, so the default table has no gaps', () => {
   const cellsOf = (payload) => thresholdLines(payload).map((line) => line.match(/`[^`]+`/g));
   for (const cells of cellsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en'))) {
-    assert.deepEqual(cells, ['`90%`', '`90%`', '`60%`']);
+    assert.deepEqual(cells.slice(0, 3), ['`90%`', '`90%`', '`60%`']);
   }
 
   const config = makeConfig();
-  config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 5 };
+  config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 5, identityZ2: 60 };
   const [bard, paladin] = cellsOf(buildWhitelistSupAutoPanel(config, 'en'));
-  assert.deepEqual(bard, ['`100%`', '`90%`', '`\u00a05%`']);
+  assert.deepEqual(bard, ['`100%`', '`90%`', '`\u00a05%`', '`60%`']);
   assert.deepEqual(paladin, ['`\u00a090%`', '`90%`', '`60%`'], 'only the brand column widens');
 });
 
@@ -408,8 +410,79 @@ test('a header icon is padded in step with the width of its column', () => {
   const padOf = (payload, index) => headerLine(payload).split(' · ')[index].match(/^\u2005*/)[0].length;
   const base = buildWhitelistSupAutoPanel(makeConfig(), 'en');
   const config = makeConfig();
-  config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 60 };
+  config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 60, identityZ2: 60 };
   const wide = buildWhitelistSupAutoPanel(config, 'en');
   assert.equal(padOf(wide, 1), padOf(base, 1) + 1, 'a wider brand column pads its icon more');
   assert.equal(padOf(wide, 2), padOf(base, 2), 'the other columns keep their pad');
+});
+
+test('Bard shows its Z2 threshold after the shared columns with its own icon', () => {
+  const config = makeConfig();
+  const [bard, ...others] = thresholdLines(buildWhitelistSupAutoPanel(config, 'en'));
+  assert.ok(bard.endsWith('🎵 `60%`'), 'the Z2 cell carries its fallback icon while none is uploaded');
+  for (const row of others) assert.equal(row.includes('🎵'), false);
+
+  config.thresholds.Bard = { ...config.thresholds.Bard, identityZ2: 70 };
+  const edited = t('dialogue.whitelistSupAuto.panel.edited', 'en');
+  assert.ok(thresholdLines(buildWhitelistSupAutoPanel(config, 'en'))[0].includes(edited), 'a Z2 change alone marks the row edited');
+
+  SUPPORT_ICON_EMOJI_MAP.identity_z2 = '<:identity_z2:7>';
+  try {
+    const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+    assert.ok(thresholdLines(panel)[0].endsWith('<:identity_z2:7> `60%`'));
+    assert.ok(embedOf(panel).fields[1].value.includes('<:identity_z2:7>'), 'the notes show the same icon');
+  } finally {
+    delete SUPPORT_ICON_EMOJI_MAP.identity_z2;
+  }
+});
+
+test('the notes explain Bard Z1 and Z2 in every language, and the reset note names the Z2 default', () => {
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    const notes = embedOf(buildWhitelistSupAutoPanel(makeConfig(), code)).fields[1].value;
+    for (const word of ['Serenade of Courage', 'Major Chord', '🎵']) assert.ok(notes.includes(word), `${code} names ${word}`);
+  }
+  const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
+  assert.ok(embedOf(reset).fields.at(-1).value.includes('Bard Identity Z2 `60%`'));
+});
+
+test('the Bard form edits four thresholds and names Z1 and Z2; other classes keep three', () => {
+  const { inputs } = WHITELIST_SUP_AUTO_IDS;
+  const bard = buildThresholdModal('Bard', { brand: 90, buffAtk: 90, identity: 60, identityZ2: 65 }, 'en').toJSON();
+  assert.deepEqual(
+    modalInputs({ toJSON: () => bard }).map(({ custom_id, value }) => [custom_id, value]),
+    [[inputs.brand, '90'], [inputs.buffAtk, '90'], [inputs.identity, '60'], [inputs.identityZ2, '65']],
+  );
+  const labels = bard.components.map(({ label }) => label);
+  assert.equal(labels[2], t('dialogue.whitelistSupAuto.modal.labels.identityZ1', 'en'));
+  assert.equal(labels[3], t('dialogue.whitelistSupAuto.modal.labels.identityZ2', 'en'));
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    for (const label of buildThresholdModal('Bard', makeConfig().thresholds.Bard, code).toJSON().components.map(({ label: text }) => text)) {
+      assert.ok(label.length <= 45, `${code} label fits Discord's 45 characters: ${label}`);
+    }
+  }
+  assert.equal(modalInputs(buildThresholdModal('Paladin', DEFAULT_ROW, 'en')).length, 3);
+});
+
+test('a Bard form saves Z2 with the other three, and a bad Z2 is named and saves nothing', async () => {
+  const { inputs } = WHITELIST_SUP_AUTO_IDS;
+  const store = makeStore();
+  const save = makeInteraction({
+    customId: 'wlsupauto-modal:Bard',
+    inputs: { [inputs.brand]: '91', [inputs.buffAtk]: '92', [inputs.identity]: '61', [inputs.identityZ2]: '66' },
+  });
+  await makeHandlers(store).handleModal(save);
+  assert.deepEqual(store.state.writes, [
+    ['thresholds', 'Bard', { brand: 91, buffAtk: 92, identity: 61, identityZ2: 66 }, { userId: OFFICER, userTag: `${OFFICER}#0` }],
+  ]);
+
+  const badStore = makeStore();
+  const bad = makeInteraction({
+    customId: 'wlsupauto-modal:Bard',
+    inputs: { [inputs.brand]: '90', [inputs.buffAtk]: '90', [inputs.identity]: '60', [inputs.identityZ2]: '61.5' },
+  });
+  await makeHandlers(badStore).handleModal(bad);
+  assert.deepEqual(badStore.state.writes, []);
+  const description = embedOf(lastCall(bad)[1]).description;
+  assert.ok(description.includes(t('dialogue.whitelistSupAuto.fields.identityZ2', 'en')));
+  assert.equal(description.includes(t('dialogue.whitelistSupAuto.fields.identityZ1', 'en')), false);
 });

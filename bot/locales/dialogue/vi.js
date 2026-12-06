@@ -682,7 +682,7 @@ export default {
     ownerServerOnly: { title: 'Chỉ dùng ở owner server', description: 'Bảng cài đặt này chỉ mở được trong owner server thôi nhé.' },
     approverOnly: { title: 'Chỉ Officer hoặc Senior', description: 'Chỉ Officer và Senior mới chỉnh được cấu hình tự đề xuất whitelist cho support.' },
     invalidInput: { title: 'Nhập số nguyên từ 0 đến 100 nhé', description: 'Giá trị ở **{fields}** chưa hợp lệ (chỉ nhận số nguyên 0-100). Tớ chưa lưu thay đổi nào.' },
-    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity' },
+    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity', identityZ1: 'Identity Z1', identityZ2: 'Identity Z2' },
     panel: {
       title: 'Tự đề xuất Whitelist Support',
       on: 'Đang bật',
@@ -690,11 +690,11 @@ export default {
       summary: 'Khi bật, support đạt đủ 3 ngưỡng ở mọi gate của một lần clear Hard hoặc Nightmare sẽ được gửi qua approver duyệt vào whitelist. Không tự thêm nếu chưa có người duyệt.',
       thresholds: 'Ngưỡng buff (đạt đủ cả 3)',
       edited: 'đã chỉnh',
-      notes: { name: 'Lưu ý', value: '• Thứ tự cột: {order}.\n• Tính trung bình 3 DPS cùng party, không làm tròn lên (89.9% không đạt 90%).\n• Chỉ tính nhánh support: {builds}.' },
+      notes: { name: 'Lưu ý', value: '• Thứ tự cột: {order}.\n• Tính trung bình 3 DPS cùng party, không làm tròn lên (89.9% không đạt 90%).\n• Chỉ tính nhánh support: {builds}.\n• Bard: cột Identity là Z1 (Serenade of Courage), còn {z2} là Z2 (Major Chord) với ngưỡng riêng. Cả hai tính theo uptime 3-bar quy đổi: 1/3 thời gian 1-bar + 2/3 thời gian 2-bar + thời gian 3-bar.' },
       lastChange: 'Cập nhật gần nhất',
     },
     buttons: { turnOn: 'Bật', turnOff: 'Tắt', reset: 'Về mặc định', resetConfirm: 'Xác nhận đặt lại', resetCancel: 'Hủy' },
     reset: { title: 'Đặt lại ngưỡng về mặc định?', description: 'Cả 4 class sẽ quay về {defaults}. Trạng thái bật/tắt vẫn giữ nguyên nhé.' },
-    modal: { title: 'Chỉnh ngưỡng {class}', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)' } },
+    modal: { title: 'Chỉnh ngưỡng {class}', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)', identityZ1: 'Identity Z1 % (0-100)', identityZ2: 'Identity Z2 % (0-100)' } },
   },
 };

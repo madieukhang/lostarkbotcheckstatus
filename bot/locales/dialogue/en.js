@@ -878,7 +878,7 @@ export default {
     ownerServerOnly: { title: 'Owner server only', description: 'This panel is only available in the owner server.' },
     approverOnly: { title: 'Officers & Seniors only', description: 'Only Officers and Seniors can change auto-whitelist settings.' },
     invalidInput: { title: 'Enter whole numbers from 0 to 100', description: 'Invalid value for **{fields}** (whole numbers 0-100 only). Nothing was saved.' },
-    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity' },
+    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity', identityZ1: 'Identity Z1', identityZ2: 'Identity Z2' },
     panel: {
       title: 'Support Auto-Whitelist',
       on: 'On',
@@ -886,11 +886,11 @@ export default {
       summary: 'When on, any support hitting all three thresholds across every gate of a Hard or Nightmare clear is sent to approvers for whitelist review. Nothing is added without approval.',
       thresholds: 'Thresholds (all 3 required)',
       edited: 'edited',
-      notes: { name: 'Notes', value: '• Column order: {order}.\n• 3-DPS party average, never rounded up (89.9% does not pass 90%).\n• Support builds only: {builds}.' },
+      notes: { name: 'Notes', value: '• Column order: {order}.\n• 3-DPS party average, never rounded up (89.9% does not pass 90%).\n• Support builds only: {builds}.\n• Bard: Identity is Z1 (Serenade of Courage) and {z2} is Z2 (Major Chord), with its own threshold. Both count effective 3-bar uptime: 1/3 of 1-bar + 2/3 of 2-bar + 3-bar.' },
       lastChange: 'Last updated',
     },
     buttons: { turnOn: 'Turn on', turnOff: 'Turn off', reset: 'Reset defaults', resetConfirm: 'Confirm reset', resetCancel: 'Cancel' },
     reset: { title: 'Reset thresholds to defaults?', description: 'All 4 classes will reset to {defaults}. The on/off switch stays unchanged.' },
-    modal: { title: 'Edit {class} thresholds', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)' } },
+    modal: { title: 'Edit {class} thresholds', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)', identityZ1: 'Identity Z1 % (0-100)', identityZ2: 'Identity Z2 % (0-100)' } },
   },
 };

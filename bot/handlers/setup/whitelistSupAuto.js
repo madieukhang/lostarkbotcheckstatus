@@ -20,7 +20,11 @@ import config from '../../config.js';
 import { getClassEmoji } from '../../models/Class.js';
 import UserPreference from '../../models/UserPreference.js';
 import { getSupportIconEmoji } from '../../models/SupportIcon.js';
-import { DEFAULT_SUPPORT_THRESHOLDS, SUPPORT_CLASSES } from '../../models/WhitelistSupAutoConfig.js';
+import {
+  DEFAULT_SUPPORT_THRESHOLDS,
+  SUPPORT_CLASSES,
+  buildDefaultSupportThresholds,
+} from '../../models/WhitelistSupAutoConfig.js';
 import { getUserLanguage, t } from '../../services/i18n/index.js';
 import { SUPPORT_SPECS_BY_CLASS } from '../../services/whitelist-sup-auto/evaluator.js';
 import {
@@ -53,11 +57,31 @@ export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
     brand: 'wlsupauto_brand',
     buffAtk: 'wlsupauto_atk',
     identity: 'wlsupauto_identity',
+    identityZ2: 'wlsupauto_identity_z2',
   }),
 });
 
-// Display and form order of the three thresholds.
+// Display and form order of the three thresholds every support class has.
 const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
+
+// Thresholds only one class has. Bard's Major Chord (Z2) is measured apart
+// from Serenade of Courage (Z1), so its value follows the shared columns on
+// Bard's row with its own icon, and Bard's form edits it as a fourth input.
+const CLASS_EXTRA_THRESHOLDS = Object.freeze({
+  Bard: Object.freeze([{ key: 'identityZ2', iconKey: 'identity_z2', fallback: '🎵' }]),
+});
+const Z2_ICON = CLASS_EXTRA_THRESHOLDS.Bard[0];
+
+// The name a class gives a shared threshold, where it differs from the column
+// name: Bard's identity column is Z1, told apart from Z2.
+const FIELD_NAME_KEY = Object.freeze({ Bard: Object.freeze({ identity: 'identityZ1' }) });
+
+const CLASS_DEFAULTS = buildDefaultSupportThresholds();
+
+const extraThresholdsOf = (className) => CLASS_EXTRA_THRESHOLDS[className] ?? [];
+const formKeysOf = (className) => [...THRESHOLD_KEYS, ...extraThresholdsOf(className).map(({ key }) => key)];
+const fieldKeyOf = (className, key) => FIELD_NAME_KEY[className]?.[key] ?? key;
+const iconOf = ({ iconKey, fallback }) => getSupportIconEmoji(iconKey) || fallback;
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
 
@@ -108,7 +132,7 @@ function thresholdHeader(widths) {
   const cells = THRESHOLD_KEYS.map((key) => {
     const { iconKey, fallback } = THRESHOLD_ICON[key];
     const pad = HEADER_PAD_STEP.repeat(widths[key] - 1);
-    return `${pad}${getSupportIconEmoji(iconKey) || fallback}${pad}`;
+    return `${pad}${iconOf({ iconKey, fallback })}${pad}`;
   });
   return [HEADER_CORNER, ...cells].join(' · ');
 }
@@ -128,14 +152,24 @@ function thresholdText(row, lang) {
   return THRESHOLD_KEYS.map((key) => `${text(`fields.${key}`, lang)} \`${row[key]}%\``).join(' · ');
 }
 
-// A table row: the class icon, then the three values under the header icons.
-// The class name stands in while the class icon is not uploaded.
+// Every default the reset restores: the shared columns, then each class's own
+// extra thresholds named with their class.
+function defaultsText(lang) {
+  const extras = Object.entries(CLASS_EXTRA_THRESHOLDS).flatMap(([className, extraThresholds]) => extraThresholds
+    .map(({ key }) => `${className} ${text(`fields.${key}`, lang)} \`${CLASS_DEFAULTS[className][key]}%\``));
+  return [thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang), ...extras].join(' · ');
+}
+
+// A table row: the class icon, then the three values under the header icons,
+// then any threshold only this class has, each with its own icon. The class
+// name stands in while the class icon is not uploaded.
 function classLine(className, row, widths, lang) {
   const label = getClassEmoji(className) || `**${className}**`;
   // A code span keeps no-break spaces, so a padded value stays right-aligned.
   const cells = THRESHOLD_KEYS.map((key) => `\`${String(row[key]).padStart(widths[key], '\u00a0')}%\``);
-  const edited = isDefaultThresholdRow(row) ? '' : ` · *${text('panel.edited', lang)}*`;
-  return `${[label, ...cells].join(' · ')}${edited}`;
+  const extras = extraThresholdsOf(className).map((extra) => `${iconOf(extra)} \`${row[extra.key]}%\``);
+  const edited = isDefaultThresholdRow(row, className) ? '' : ` · *${text('panel.edited', lang)}*`;
+  return `${[label, ...cells, ...extras].join(' · ')}${edited}`;
 }
 
 // The support build of each class with its icon, or the class icon while the
@@ -209,12 +243,12 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
     },
     {
       name: `📌 ${text('panel.notes.name', lang)}`,
-      value: text('panel.notes.value', lang, { order: buffOrder(lang), builds: supportBuildList() }),
+      value: text('panel.notes.value', lang, { order: buffOrder(lang), builds: supportBuildList(), z2: iconOf(Z2_ICON) }),
     },
     { name: `🕒 ${text('panel.lastChange', lang)}`, value: lastChange },
     {
       name: `⚠️ ${text('reset.title', lang)}`,
-      value: confirmReset ? text('reset.description', lang, { defaults: thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang) }) : '',
+      value: confirmReset ? text('reset.description', lang, { defaults: defaultsText(lang) }) : '',
     },
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
@@ -229,9 +263,10 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
 }
 
 /**
- * The form that edits the three thresholds of one support class.
+ * The form that edits the thresholds of one support class: the three shared
+ * ones, plus any the class alone has (Bard's Identity Z2).
  * @param {string} className - support class the form saves to
- * @param {{brand: number, buffAtk: number, identity: number}} row - current thresholds, filled in
+ * @param {{brand: number, buffAtk: number, identity: number, identityZ2?: number}} row - current thresholds, filled in
  * @param {string} lang - viewer language
  * @returns {ModalBuilder}
  */
@@ -239,8 +274,8 @@ export function buildThresholdModal(className, row, lang) {
   return new ModalBuilder()
     .setCustomId(`${MODAL_PREFIX}${className}`)
     .setTitle(text('modal.title', lang, { class: className }))
-    .addLabelComponents(THRESHOLD_KEYS.map((key) => new LabelBuilder()
-      .setLabel(text(`modal.labels.${key}`, lang))
+    .addLabelComponents(formKeysOf(className).map((key) => new LabelBuilder()
+      .setLabel(text(`modal.labels.${fieldKeyOf(className, key)}`, lang))
       .setTextInputComponent(new TextInputBuilder()
         .setCustomId(WHITELIST_SUP_AUTO_IDS.inputs[key])
         .setStyle(TextInputStyle.Short)
@@ -256,14 +291,15 @@ function parseThreshold(raw) {
 }
 
 /**
- * Read the three submitted thresholds. A threshold is a whole number from 0
- * to 100; the comparison against a log never rounds, so a decimal here would
- * promise a precision the form does not offer.
- * @param {{brand: string, buffAtk: string, identity: string}} raw - submitted text per threshold
- * @returns {{thresholds: {brand: number|null, buffAtk: number|null, identity: number|null}, invalid: string[]}} parsed values, and the keys that did not parse
+ * Read the submitted thresholds. A threshold is a whole number from 0 to 100;
+ * the comparison against a log never rounds, so a decimal here would promise a
+ * precision the form does not offer.
+ * @param {Record<string, string>} raw - submitted text per threshold key
+ * @param {readonly string[]} [keys] - the keys the form holds; the three shared ones by default
+ * @returns {{thresholds: Record<string, number|null>, invalid: string[]}} parsed values, and the keys that did not parse
  */
-export function parseThresholdInputs(raw) {
-  const parsed = THRESHOLD_KEYS.map((key) => [key, parseThreshold(raw[key])]);
+export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
+  const parsed = keys.map((key) => [key, parseThreshold(raw[key])]);
   return {
     thresholds: Object.fromEntries(parsed),
     invalid: parsed.filter(([, value]) => value === null).map(([key]) => key),
@@ -360,14 +396,13 @@ export function createWhitelistSupAutoHandlers({
     if (!SUPPORT_CLASSES.includes(className)) return;
     const lang = await admit(interaction, replyAlert);
     if (!lang) return;
+    const keys = formKeysOf(className);
     const { thresholds, invalid } = parseThresholdInputs(Object.fromEntries(
-      THRESHOLD_KEYS.map((key) => [key, interaction.fields.getTextInputValue(WHITELIST_SUP_AUTO_IDS.inputs[key])]),
-    ));
+      keys.map((key) => [key, interaction.fields.getTextInputValue(WHITELIST_SUP_AUTO_IDS.inputs[key])]),
+    ), keys);
     if (invalid.length) {
-      await replyAlert(interaction, {
-        kind: NoticeKind.INPUT,
-        ...text('invalidInput', lang, { fields: invalid.map((key) => text(`fields.${key}`, lang)).join(', ') }),
-      });
+      const fields = invalid.map((key) => text(`fields.${fieldKeyOf(className, key)}`, lang)).join(', ');
+      await replyAlert(interaction, { kind: NoticeKind.INPUT, ...text('invalidInput', lang, { fields }) });
       return;
     }
     await saveAndRedraw(interaction, lang, (audit) => setThresholds(className, thresholds, audit));

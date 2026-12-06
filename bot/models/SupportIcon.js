@@ -6,12 +6,13 @@
  * and fills the map, and a key without a file stays unmapped.
  */
 
-// One icon per buff column, shared by every support class, and one icon per
-// support build.
+// One icon per buff column, shared by every support class, Bard's own Identity
+// Z2 (Major Chord) icon, and one icon per support build.
 export const SUPPORT_ICON_KEYS = new Set([
   'brand',
   'atk',
   'identity',
+  'identity_z2',
   'build_bard',
   'build_paladin',
   'build_artist',
