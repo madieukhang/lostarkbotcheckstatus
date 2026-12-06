@@ -19,8 +19,10 @@ import {
 import config from '../../config.js';
 import { getClassEmoji } from '../../models/Class.js';
 import UserPreference from '../../models/UserPreference.js';
+import { getSupportIconEmoji } from '../../models/SupportIcon.js';
 import { DEFAULT_SUPPORT_THRESHOLDS, SUPPORT_CLASSES } from '../../models/WhitelistSupAutoConfig.js';
 import { getUserLanguage, t } from '../../services/i18n/index.js';
+import { SUPPORT_SPECS_BY_CLASS } from '../../services/whitelist-sup-auto/evaluator.js';
 import {
   getWhitelistSupAutoConfig,
   isDefaultThresholdRow,
@@ -59,6 +61,23 @@ const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
 
+// Support icon keys by class. Brand art differs by class and Valkyrie shares
+// the Paladin art; each support build has its own icon.
+const BRAND_ICON_KEY = Object.freeze({
+  Bard: 'brand_bard', Paladin: 'brand_paladin', Artist: 'brand_artist', Valkyrie: 'brand_paladin',
+});
+const BUILD_ICON_KEY = Object.freeze({
+  Bard: 'build_bard', Paladin: 'build_paladin', Artist: 'build_artist', Valkyrie: 'build_valkyrie',
+});
+
+// The icon of each buff: the uploaded game icon when the bot has one, else
+// the plain emoji. Atk and Identity use one icon for every class.
+const THRESHOLD_ICON = Object.freeze({
+  brand: { fallback: '🎯', iconKey: (className) => BRAND_ICON_KEY[className] },
+  buffAtk: { fallback: '⚔️', iconKey: () => 'buff_atk' },
+  identity: { fallback: '✨', iconKey: () => 'buff_identity' },
+});
+
 const STATE_STYLE = Object.freeze({
   on: { icon: '🟢', color: COLORS.success },
   off: { icon: '⚪', color: COLORS.muted },
@@ -67,8 +86,8 @@ const STATE_STYLE = Object.freeze({
 // The switch names the state a click saves, so a click on a stale panel
 // cannot flip the feature the wrong way.
 const TOGGLE_BUTTON = Object.freeze({
-  on: { labelKey: 'turnOn', style: ButtonStyle.Success },
-  off: { labelKey: 'turnOff', style: ButtonStyle.Secondary },
+  on: { labelKey: 'turnOn', style: ButtonStyle.Success, emoji: '▶️' },
+  off: { labelKey: 'turnOff', style: ButtonStyle.Secondary, emoji: '⏸️' },
 });
 
 // The arguments a button action takes. An id outside them is ignored, and so
@@ -80,14 +99,29 @@ const ACTION_ARGUMENTS = Object.freeze({
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
 
-function thresholdText(row, lang) {
-  return THRESHOLD_KEYS.map((key) => `${text(`fields.${key}`, lang)} \`${row[key]}\``).join(' · ');
+// With a class, each buff carries its icon. The class-neutral form (the reset
+// note) stays plain, since brand art belongs to a class.
+function thresholdText(row, lang, className = '') {
+  return THRESHOLD_KEYS.map((key) => {
+    const { fallback, iconKey } = THRESHOLD_ICON[key];
+    const icon = className ? `${getSupportIconEmoji(iconKey(className)) || fallback} ` : '';
+    return `${icon}${text(`fields.${key}`, lang)} \`${row[key]}\``;
+  }).join(' · ');
 }
 
 function classLine(className, row, lang) {
   const emoji = getClassEmoji(className);
   const edited = isDefaultThresholdRow(row) ? '' : ` · *${text('panel.edited', lang)}*`;
-  return `${emoji ? `${emoji} ` : ''}**${className}** · ${thresholdText(row, lang)}${edited}`;
+  return `${emoji ? `${emoji} ` : ''}**${className}** · ${thresholdText(row, lang, className)}${edited}`;
+}
+
+// The support build of each class with its icon, or the class icon while the
+// build icon is not uploaded.
+function supportBuildList() {
+  return SUPPORT_CLASSES.map((className) => {
+    const icon = getSupportIconEmoji(BUILD_ICON_KEY[className]) || getClassEmoji(className);
+    return `${icon ? `${icon} ` : ''}${SUPPORT_SPECS_BY_CLASS[className].join(' / ')}`;
+  }).join(', ');
 }
 
 function classButton(className) {
@@ -99,10 +133,11 @@ function classButton(className) {
   return emoji ? button.setEmoji(emoji) : button;
 }
 
-function actionButton(action, labelKey, style, lang) {
+function actionButton(action, labelKey, style, emoji, lang) {
   return new ButtonBuilder()
     .setCustomId(`${BUTTON_PREFIX}${action}`)
     .setLabel(text(`buttons.${labelKey}`, lang))
+    .setEmoji(emoji)
     .setStyle(style);
 }
 
@@ -112,8 +147,8 @@ function panelRows(enabled, lang) {
   return [
     new ActionRowBuilder().addComponents(SUPPORT_CLASSES.map(classButton)),
     new ActionRowBuilder().addComponents(
-      actionButton(`toggle:${target}`, toggle.labelKey, toggle.style, lang),
-      actionButton('reset', 'reset', ButtonStyle.Secondary, lang),
+      actionButton(`toggle:${target}`, toggle.labelKey, toggle.style, toggle.emoji, lang),
+      actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
     ),
   ];
 }
@@ -121,8 +156,8 @@ function panelRows(enabled, lang) {
 function resetConfirmRows(lang) {
   return [
     new ActionRowBuilder().addComponents(
-      actionButton('reset-confirm', 'resetConfirm', ButtonStyle.Danger, lang),
-      actionButton('reset-cancel', 'resetCancel', ButtonStyle.Secondary, lang),
+      actionButton('reset-confirm', 'resetConfirm', ButtonStyle.Danger, '🔄', lang),
+      actionButton('reset-cancel', 'resetCancel', ButtonStyle.Secondary, '↩️', lang),
     ),
   ];
 }
@@ -142,11 +177,14 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
     : '';
   const fields = [
     {
-      name: text('panel.thresholds', lang),
+      name: `📊 ${text('panel.thresholds', lang)}`,
       value: SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], lang)).join('\n'),
     },
-    { name: text('panel.measured.name', lang), value: text('panel.measured.value', lang) },
-    { name: text('panel.lastChange', lang), value: lastChange },
+    {
+      name: `📐 ${text('panel.measured.name', lang)}`,
+      value: text('panel.measured.value', lang, { builds: supportBuildList() }),
+    },
+    { name: `🕒 ${text('panel.lastChange', lang)}`, value: lastChange },
     {
       name: `⚠️ ${text('reset.title', lang)}`,
       value: confirmReset ? text('reset.description', lang, { defaults: thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang) }) : '',

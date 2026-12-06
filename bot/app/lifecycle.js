@@ -9,7 +9,7 @@
 
 import { startMonitor } from '../monitor/monitor.js';
 import { setupAutoCheck } from '../handlers/list/auto-check.js';
-import { bootstrapClassEmoji } from '../services/discord/emoji-bootstrap.js';
+import { bootstrapClassEmoji, bootstrapSupportEmoji } from '../services/discord/emoji-bootstrap.js';
 import { startAutoCheckCleanup } from '../services/setup/autoCheckCleanup.js';
 import { startListNotifyCleanup } from '../services/setup/listNotifyCleanup.js';
 import { startEvidenceSweep } from '../services/setup/evidenceSweep.js';
@@ -135,8 +135,11 @@ export function createReadyHandler(client, { onBridgeHandle = null } = {}) {
       console.warn('[bot] trusted roster backfill rejected (non-fatal):', err?.message || err),
     );
 
-    bootstrapClassEmoji(client).catch((err) =>
-      console.warn('[bot] class-emoji bootstrap rejected (non-fatal):', err?.message || err),
-    );
+    // One after the other: both list and upload on the same application
+    // emoji route, and running them together would share its rate limit.
+    bootstrapClassEmoji(client)
+      .catch((err) => console.warn('[bot] class-emoji bootstrap rejected (non-fatal):', err?.message || err))
+      .then(() => bootstrapSupportEmoji(client))
+      .catch((err) => console.warn('[bot] support-emoji bootstrap rejected (non-fatal):', err?.message || err));
   };
 }

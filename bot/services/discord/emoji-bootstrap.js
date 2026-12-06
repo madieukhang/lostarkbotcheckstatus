@@ -41,6 +41,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { CLASS_NAMES, CLASS_EMOJI_MAP } from '../../models/Class.js';
+import { SUPPORT_ICON_EMOJI_MAP, SUPPORT_ICON_KEYS } from '../../models/SupportIcon.js';
 import { sleep as delay } from '../../utils/async.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -50,6 +51,7 @@ const __dirname = path.dirname(__filename);
 // A wrong depth makes icon discovery find no files, and the bootstrap then
 // only reuses the emoji slots already on Discord.
 const CLASS_ICONS_DIR = path.resolve(__dirname, '..', '..', '..', 'assets', 'class-icons');
+const SUPPORT_ICONS_DIR = path.resolve(__dirname, '..', '..', '..', 'assets', 'support-icons');
 
 // Class IDs that share art use one uploaded emoji and map both display names
 // to the same ID, reducing application emoji slot usage.
@@ -407,6 +409,25 @@ export async function bootstrapClassEmoji(client) {
   });
 }
 
+/**
+ * Bootstrap support buff and build emoji: mirrors `assets/support-icons/`
+ * -> SUPPORT_ICON_EMOJI_MAP keyed by file base name. A file whose base is
+ * not a SUPPORT_ICON_KEYS entry is skipped.
+ *
+ * @param {import('discord.js').Client} client
+ * @param {{mutationDelayMs?: number}} [options] - pause between uploads
+ * @returns {Promise<{uploaded: number, reused: number, refreshed: number, aliasResolved: number, aliasCleanedUp: number, orphans: number, skipped: number, failed: number, total: number}>}
+ */
+export async function bootstrapSupportEmoji(client, { mutationDelayMs } = {}) {
+  return bootstrapEmojiFolder(client, {
+    namespace: 'support-emoji',
+    iconsDir: SUPPORT_ICONS_DIR,
+    emojiMap: SUPPORT_ICON_EMOJI_MAP,
+    resolveDisplayKey: (fileBase) => (SUPPORT_ICON_KEYS.has(fileBase) ? fileBase : null),
+    mutationDelayMs,
+  });
+}
+
 export function getEmojiAssetDirs() {
-  return { classIconsDir: CLASS_ICONS_DIR };
+  return { classIconsDir: CLASS_ICONS_DIR, supportIconsDir: SUPPORT_ICONS_DIR };
 }

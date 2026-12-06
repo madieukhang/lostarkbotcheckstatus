@@ -690,7 +690,7 @@ export default {
       summary: 'Khi đang bật, support nào đạt cả ba ngưỡng ở mọi gate của một lần clear raid Hard hoặc Nightmare sẽ được gửi cho approver dưới dạng đề xuất whitelist. Không ai được thêm khi chưa có người duyệt.',
       thresholds: 'Ngưỡng · phải đạt cả ba',
       edited: 'đã sửa',
-      measured: { name: 'Cách tớ đo', value: 'Mỗi chỉ số là trung bình của 3 DPS cùng party với support, so mà không làm tròn lên: 89.9 không qua được ngưỡng 90. Chỉ tính bản support của mỗi class: Desperate Salvation, Blessed Aura, Full Bloom và Liberator.' },
+      measured: { name: 'Cách tớ đo', value: 'Mỗi chỉ số là trung bình của 3 DPS cùng party với support, so mà không làm tròn lên: 89.9 không qua được ngưỡng 90. Chỉ tính bản support của mỗi class: {builds}.' },
       lastChange: 'Lần đổi gần nhất',
     },
     buttons: { turnOn: 'Bật', turnOff: 'Tắt', reset: 'Về mặc định', resetConfirm: 'Đặt lại ngưỡng', resetCancel: 'Hủy' },

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { SUPPORTED_LANGUAGES } from '../bot/locales/index.js';
 import { buildCommands, buildOwnerCommands } from '../bot/commands/index.js';
 import { t } from '../bot/services/i18n/index.js';
+import { SUPPORT_ICON_EMOJI_MAP } from '../bot/models/SupportIcon.js';
 import {
   createButtonRoutes,
   createModalRoutes,
@@ -311,5 +312,47 @@ test('the panel names the support build of each class in every language', () => 
     for (const build of ['Desperate Salvation', 'Blessed Aura', 'Full Bloom', 'Liberator']) {
       assert.ok(measured.includes(build), `${code} names ${build}`);
     }
+  }
+});
+
+test('controls and field titles carry an icon, and each buff falls back to a plain icon', () => {
+  const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+  for (const line of thresholdLines(panel)) {
+    assert.deepEqual(['🎯', '⚔️', '✨'].map((icon) => line.includes(icon)), [true, true, true]);
+  }
+  for (const { name } of embedOf(panel).fields) assert.match(name, /^\p{Extended_Pictographic}/u);
+
+  const controls = [
+    ...rowsOf(panel)[1],
+    ...rowsOf(buildWhitelistSupAutoPanel(makeConfig({ enabled: true }), 'en'))[1].slice(0, 1),
+    ...rowsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true }))[0],
+  ];
+  assert.equal(controls.length, 5);
+  for (const control of controls) assert.ok(control.emoji?.name, `${control.custom_id} has an icon`);
+});
+
+test('uploaded game icons replace the fallbacks: brand by class, shared Atk and Identity, and builds', () => {
+  const uploaded = {
+    brand_bard: '<:brand_bard:1>',
+    brand_paladin: '<:brand_paladin:2>',
+    buff_atk: '<:buff_atk:3>',
+    build_bard: '<:build_bard:4>',
+  };
+  Object.assign(SUPPORT_ICON_EMOJI_MAP, uploaded);
+  try {
+    const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+    const [bard, paladin, artist, valkyrie] = thresholdLines(panel);
+    assert.ok(bard.includes(uploaded.brand_bard) && bard.includes(uploaded.buff_atk));
+    assert.equal(bard.includes('🎯') || bard.includes('⚔️'), false);
+    assert.ok(bard.includes('✨'), 'Identity keeps its fallback while its icon is not uploaded');
+    assert.ok(paladin.includes(uploaded.brand_paladin));
+    assert.ok(valkyrie.includes(uploaded.brand_paladin), 'Valkyrie shares the Paladin brand art');
+    assert.ok(artist.includes('🎯'), 'a class without an uploaded brand icon keeps the fallback');
+    assert.ok(embedOf(panel).fields[1].value.includes(`${uploaded.build_bard} Desperate Salvation`));
+
+    const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
+    assert.equal(embedOf(reset).fields.at(-1).value.includes('<:'), false, 'the class-neutral reset note carries no class icon');
+  } finally {
+    for (const key of Object.keys(uploaded)) delete SUPPORT_ICON_EMOJI_MAP[key];
   }
 });
