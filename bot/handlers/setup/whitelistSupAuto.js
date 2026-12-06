@@ -71,6 +71,13 @@ const TOGGLE_BUTTON = Object.freeze({
   off: { labelKey: 'turnOff', style: ButtonStyle.Secondary },
 });
 
+// The arguments a button action takes. An id outside them is ignored, and so
+// is a form naming another class, since a form id comes from the client.
+const ACTION_ARGUMENTS = Object.freeze({
+  edit: SUPPORT_CLASSES,
+  toggle: Object.freeze(['on', 'off']),
+});
+
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
 
 function thresholdText(row, lang) {
@@ -274,17 +281,20 @@ export function createWhitelistSupAutoHandlers({
 
   /** Run the panel button named by the custom id after the access check. */
   async function handleButton(interaction) {
+    const [action, argument] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
+    const accepted = ACTION_ARGUMENTS[action];
+    if (!Object.hasOwn(BUTTON_ACTIONS, action) || (accepted && !accepted.includes(argument))) return;
     const lang = await admit(interaction, replyAlert);
     if (!lang) return;
-    const [action, argument] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
-    await BUTTON_ACTIONS[action]?.(interaction, lang, argument);
+    await BUTTON_ACTIONS[action](interaction, lang, argument);
   }
 
   /** Save a submitted threshold form, or name the fields that did not parse. */
   async function handleModal(interaction) {
+    const className = interaction.customId.slice(MODAL_PREFIX.length);
+    if (!SUPPORT_CLASSES.includes(className)) return;
     const lang = await admit(interaction, replyAlert);
     if (!lang) return;
-    const className = interaction.customId.slice(MODAL_PREFIX.length);
     const { thresholds, invalid } = parseThresholdInputs(Object.fromEntries(
       THRESHOLD_KEYS.map((key) => [key, interaction.fields.getTextInputValue(WHITELIST_SUP_AUTO_IDS.inputs[key])]),
     ));

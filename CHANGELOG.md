@@ -1,6 +1,6 @@
 # Changelog
 
-- New owner-server command `/la-whitelist-sup-auto`: a private panel where officers and seniors switch support auto-whitelist proposals on or off and edit the Brand / Atk / Identity thresholds of each support class (whole numbers 0-100, default 90 / 90 / 60, off by default), with a confirmed reset. The panel only holds the settings; no log source feeds proposals yet.
+- New owner-server command `/la-whitelist-sup-auto`: a private panel where officers and seniors switch support auto-whitelist proposals on or off and edit the Brand / Atk / Identity thresholds of each support class (whole numbers 0-100, default 90 / 90 / 60, off by default), with a confirmed reset. The panel names the support build of each class that counts, and ignores a button or form id that is not its own. It only holds the settings; no log source feeds proposals yet.
 
 - Roster lookups (`/la-list add`, `/la-roster`, and list enrichment) now recover the queried character's class icon, item level, and combat power from the page's `header` payload when `lostark.bible` renders a visible roster that omits the queried character itself, and HTML meta parsing reads `header.ilvl`.
 - Internal (cloud): updated Worker devDependencies (@cloudflare/vitest-plugin 1.10.3, wrangler 4.171.0, msw 3.0.9) to fix ws advisory (GHSA-37g9-w4hg-h9qr).

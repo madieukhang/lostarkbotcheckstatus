@@ -886,7 +886,7 @@ export default {
       summary: 'While this is on, a support who meets all three thresholds on every gate of one Hard or Nightmare raid clear is sent to the approvers as a whitelist proposal. Nothing is added without an approval.',
       thresholds: 'Thresholds · all three must be met',
       edited: 'edited',
-      measured: { name: 'How I measure', value: 'Each number is the average over the 3 DPS in the support\'s party, compared without rounding up: 89.9 does not pass 90.' },
+      measured: { name: 'How I measure', value: 'Each number is the average over the 3 DPS in the support\'s party, compared without rounding up: 89.9 does not pass 90. Only the support build of each class counts: Desperate Salvation, Blessed Aura, Full Bloom and Liberator.' },
       lastChange: 'Last change',
     },
     buttons: { turnOn: 'Turn on', turnOff: 'Turn off', reset: 'Reset to defaults', resetConfirm: 'Reset thresholds', resetCancel: 'Cancel' },

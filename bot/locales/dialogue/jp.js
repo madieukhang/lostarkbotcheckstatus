@@ -661,7 +661,7 @@ export default {
       summary: 'オンの間、Hard または Nightmare のレイドを 1 回クリアし、すべてのゲートで 3 つのしきい値を満たしたサポートを、ホワイトリスト提案として承認者に送りますの。承認なしで追加されることはありませんの。',
       thresholds: 'しきい値 · 3 つすべて必要',
       edited: '変更済み',
-      measured: { name: '計測方法', value: '各数値はサポートと同じパーティの DPS 3 人の平均で、切り上げずに比較しますの: 89.9 は 90 を満たしませんの。' },
+      measured: { name: '計測方法', value: '各数値はサポートと同じパーティの DPS 3 人の平均で、切り上げずに比較しますの: 89.9 は 90 を満たしませんの。対象は各クラスのサポートビルドのみですの: Desperate Salvation、Blessed Aura、Full Bloom、Liberator。' },
       lastChange: '最終変更',
     },
     buttons: { turnOn: 'オンにする', turnOff: 'オフにする', reset: 'デフォルトに戻す', resetConfirm: 'しきい値をリセット', resetCancel: 'キャンセル' },

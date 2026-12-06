@@ -287,3 +287,29 @@ test('the router sends the panel buttons and the form to the panel handlers', ()
   assert.ok(findCustomIdRoute(createModalRoutes(listHandlers), 'wlsupauto-modal:Bard'));
   assert.equal(findCustomIdRoute(createModalRoutes(listHandlers), 'wlsupauto:toggle:on'), undefined);
 });
+
+test('a button or form id outside the panel\'s own writes nothing and answers nothing', async () => {
+  const store = makeStore();
+  const handlers = makeHandlers(store);
+  const { inputs } = WHITELIST_SUP_AUTO_IDS;
+  const clicks = ['wlsupauto:edit:Berserker', 'wlsupauto:toggle:maybe', 'wlsupauto:constructor']
+    .map((customId) => makeInteraction({ customId }));
+  const form = makeInteraction({
+    customId: 'wlsupauto-modal:Berserker',
+    inputs: { [inputs.brand]: '1', [inputs.buffAtk]: '1', [inputs.identity]: '1' },
+  });
+  for (const click of clicks) await handlers.handleButton(click);
+  await handlers.handleModal(form);
+
+  assert.deepEqual(store.state.writes, []);
+  for (const interaction of [...clicks, form]) assert.deepEqual(interaction.calls, []);
+});
+
+test('the panel names the support build of each class in every language', () => {
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    const measured = embedOf(buildWhitelistSupAutoPanel(makeConfig(), code)).fields[1].value;
+    for (const build of ['Desperate Salvation', 'Blessed Aura', 'Full Bloom', 'Liberator']) {
+      assert.ok(measured.includes(build), `${code} names ${build}`);
+    }
+  }
+});
