@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-whitelist-sup-auto` wording: tightened and naturalized the panel, notices, modal, help line, and command copy in English, Vietnamese, and Japanese while preserving the buff order, build list, and no-rounding note.
+
 - `/la-whitelist-sup-auto` panel icons: the switch, reset and cancel buttons and the field titles carry an icon; a threshold row reads as a table line: the class icon, then each buff as the class's own game icon and a percentage padded to one width, with no class or buff names. Icons are uploaded from `assets/support-icons/` (`<kind>_<class>.png`, kinds `brand`, `atk`, `identity`, `build`); Valkyrie borrows the Paladin buff icons, and a buff or build without a file falls back to a plain emoji or the class icon. The "How I measure" field is now a short "Notes" list: the buff order of a row, the no-rounding rule and the support builds.
 
 - Support auto-whitelist proposals: with `INTERNAL_API_SECRET` set, the bot opens an internal HTTP bridge that receives support buff figures from RaidManage's Local Reader. A support whose 3-DPS party average meets the Brand / Atk / Identity thresholds on every gate of one Hard or Nightmare clear becomes a normal approval card naming the reporting member; a rejection holds that support back for 14 days, and each reporter is capped per day. Only the support build of each class counts. Off by default, and the bridge does not start without the secret.

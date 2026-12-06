@@ -206,7 +206,7 @@ const jp = {
           '`/la-remote action:evidencechannel channel:#...` - 証拠画像の保管チャンネルを設定（リンク切れを防ぐためここに画像を保存しますの）',
           '`/la-remote action:syncimages` - 古い直接リンクの画像を証拠保管庫へ移しますの。詳細はドロップダウンへ。',
           '`/la-remote action:leave guild:<server>` - Bot owner: 確認のあとサーバーから bot を退出。保存データは残り、owner サーバーは保護',
-          '`/la-whitelist-sup-auto` - Officer/Senior: サポート自動ホワイトリスト提案のオン/オフと Brand / Atk / Identity のしきい値',
+          '`/la-whitelist-sup-auto` - Officer/Senior: サポート自動ホワイトリストのオン/オフと Brand / Atk / Identity しきい値設定',
         ],
       },
     },

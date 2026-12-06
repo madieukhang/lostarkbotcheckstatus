@@ -178,7 +178,7 @@ const en = {
       description: 'Show bot usage statistics',
     },
     whitelistSupAuto: {
-      description: 'Officer/Senior: support auto-whitelist switch and thresholds (silent)',
+      description: 'Officer/Senior: configure support auto-whitelist thresholds (silent)',
     },
     remote: {
       description: 'Senior: view/control bot config for any server (silent)',
@@ -360,7 +360,7 @@ const en = {
           '`/la-remote action:evidencechannel channel:#...` - Set the evidence archive channel (I store screenshots here so links do not expire)',
           '`/la-remote action:syncimages` - Move old direct-link screenshots into the evidence archive. See the dropdown for details.',
           '`/la-remote action:leave guild:<server>` - Bot owner: remove the bot from a server after a confirmation; saved data stays, the owner server is protected',
-          '`/la-whitelist-sup-auto` - Officer/Senior: switch and Brand / Atk / Identity thresholds for support auto-whitelist proposals',
+          '`/la-whitelist-sup-auto` - Officer/Senior: configure support auto-whitelist switch and Brand / Atk / Identity thresholds',
         ],
       },
     },
