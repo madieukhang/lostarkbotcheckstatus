@@ -391,11 +391,25 @@ test('uploaded game icons replace the fallbacks: shared buff icons in the header
   }
 });
 
-test('threshold values share one width, so the rows line up as a table', () => {
+test('a column pads its values only when one of them is wider, so the default table has no gaps', () => {
+  const cellsOf = (payload) => thresholdLines(payload).map((line) => line.match(/`[^`]+`/g));
+  for (const cells of cellsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en'))) {
+    assert.deepEqual(cells, ['`90%`', '`90%`', '`60%`']);
+  }
+
   const config = makeConfig();
   config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 5 };
-  const spans = thresholdLines(buildWhitelistSupAutoPanel(config, 'en')).flatMap((line) => line.match(/`[^`]+`/g));
-  assert.equal(spans.length, 12);
-  assert.deepEqual([...new Set(spans.map((span) => span.length))], ['`100%`'.length]);
-  assert.ok(spans.includes('`100%`'));
+  const [bard, paladin] = cellsOf(buildWhitelistSupAutoPanel(config, 'en'));
+  assert.deepEqual(bard, ['`100%`', '`90%`', '`\u00a05%`']);
+  assert.deepEqual(paladin, ['`\u00a090%`', '`90%`', '`60%`'], 'only the brand column widens');
+});
+
+test('a header icon is padded in step with the width of its column', () => {
+  const padOf = (payload, index) => headerLine(payload).split(' · ')[index].match(/^\u2005*/)[0].length;
+  const base = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+  const config = makeConfig();
+  config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 60 };
+  const wide = buildWhitelistSupAutoPanel(config, 'en');
+  assert.equal(padOf(wide, 1), padOf(base, 1) + 1, 'a wider brand column pads its icon more');
+  assert.equal(padOf(wide, 2), padOf(base, 2), 'the other columns keep their pad');
 });

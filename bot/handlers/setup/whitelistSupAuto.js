@@ -60,9 +60,6 @@ export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
 const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
-// Table rows pad every value to the widest one with no-break spaces, which a
-// code span keeps, so the values line up as columns.
-const VALUE_WIDTH = String(THRESHOLD_MAX).length;
 
 // The header icon of each buff column, shared by every support class: the
 // uploaded game icon when the bot has one, else the plain emoji.
@@ -73,9 +70,10 @@ const THRESHOLD_ICON = Object.freeze({
 });
 
 // An icon is narrower than a value cell, so the header pads each icon on both
-// sides to sit above its column. The width is chosen from an estimate of
-// Discord's desktop sizes, not measured.
-const HEADER_PAD = '\u2005\u2005';
+// sides to sit above its column: one thin space per digit past the first of
+// the column's widest value. The step is chosen from a Discord desktop
+// screenshot, not measured.
+const HEADER_PAD_STEP = '\u2005';
 // The header cell above the class column: an emoji as wide as a class icon.
 const HEADER_CORNER = '▪️';
 
@@ -106,12 +104,22 @@ function buffOrder(lang) {
 }
 
 // The table's header line: a corner cell, then one icon per buff column.
-function thresholdHeader() {
+function thresholdHeader(widths) {
   const cells = THRESHOLD_KEYS.map((key) => {
     const { iconKey, fallback } = THRESHOLD_ICON[key];
-    return `${HEADER_PAD}${getSupportIconEmoji(iconKey) || fallback}${HEADER_PAD}`;
+    const pad = HEADER_PAD_STEP.repeat(widths[key] - 1);
+    return `${pad}${getSupportIconEmoji(iconKey) || fallback}${pad}`;
   });
   return [HEADER_CORNER, ...cells].join(' · ');
+}
+
+// The digit count of the widest value in each buff column. A column pads its
+// narrower values to it, so a table whose values are all as wide has no pad.
+function columnWidths(thresholds) {
+  return Object.fromEntries(THRESHOLD_KEYS.map((key) => [
+    key,
+    Math.max(...SUPPORT_CLASSES.map((className) => String(thresholds[className][key]).length)),
+  ]));
 }
 
 // The thresholds of a row named buff by buff, for text that has no table
@@ -122,9 +130,10 @@ function thresholdText(row, lang) {
 
 // A table row: the class icon, then the three values under the header icons.
 // The class name stands in while the class icon is not uploaded.
-function classLine(className, row, lang) {
+function classLine(className, row, widths, lang) {
   const label = getClassEmoji(className) || `**${className}**`;
-  const cells = THRESHOLD_KEYS.map((key) => `\`${String(row[key]).padStart(VALUE_WIDTH, '\u00a0')}%\``);
+  // A code span keeps no-break spaces, so a padded value stays right-aligned.
+  const cells = THRESHOLD_KEYS.map((key) => `\`${String(row[key]).padStart(widths[key], '\u00a0')}%\``);
   const edited = isDefaultThresholdRow(row) ? '' : ` · *${text('panel.edited', lang)}*`;
   return `${[label, ...cells].join(' · ')}${edited}`;
 }
@@ -189,12 +198,13 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   const lastChange = panelConfig.updatedByUserId
     ? `<@${panelConfig.updatedByUserId}> ${relativeTime(panelConfig.updatedAt)}`.trim()
     : '';
+  const widths = columnWidths(panelConfig.thresholds);
   const fields = [
     {
       name: `📊 ${text('panel.thresholds', lang)}`,
       value: [
-        thresholdHeader(),
-        ...SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], lang)),
+        thresholdHeader(widths),
+        ...SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], widths, lang)),
       ].join('\n'),
     },
     {
