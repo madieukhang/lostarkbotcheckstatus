@@ -136,7 +136,7 @@ export function createAutoWhitelistSubmitter({
   }
 
   async function processSingleCandidate(candidate, sharedConfig, batchContext) {
-    const { source, weekKey, now } = batchContext;
+    const { source, weekKey, reportedByDiscordId, now } = batchContext;
     const evaluation = evaluateSupportCandidate(candidate, sharedConfig, { aggregationMode });
     if (!evaluation.ok) {
       return {
@@ -231,6 +231,7 @@ export function createAutoWhitelistSubmitter({
       const logsUrl = raidGates.map((entry) => entry.logsUrl).find(Boolean) || '';
       const requestId = randomUUID();
       const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
+      const requesterId = /^\d{15,22}$/.test(reportedByDiscordId) ? reportedByDiscordId : 'auto-whitelist';
       const payload = {
         requestId,
         guildId: ownerGuildId || '',
@@ -246,14 +247,14 @@ export function createAutoWhitelistSubmitter({
         scope: 'global',
         action: 'add',
         source: source === 'public' ? 'auto-whitelist-public' : 'auto-whitelist-local',
-        requestedByUserId: 'auto-whitelist',
+        requestedByUserId: requesterId,
         requestedByTag: `Auto-whitelist (${sourceLabel})`,
         requestedByName: 'Auto-whitelist',
         requestedByDisplayName: `Auto-whitelist (${sourceLabel})`,
         createdAt: now,
       };
 
-      const ownerGuild = await resolveOwnerGuild();
+      const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
       const delivery = await sendListAddApprovalToApprovers(ownerGuild, payload);
       if (!delivery?.success) {
         await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } });
@@ -307,11 +308,17 @@ export function createAutoWhitelistSubmitter({
     const now = nowFn();
     const source = batch.source === 'public' ? 'public' : 'local';
     const weekKey = String(batch.weekKey || '').trim() || defaultWeekKey(now);
+    const reportedByDiscordId = String(batch.reportedByDiscordId || '').trim();
     const candidates = Array.isArray(batch.candidates) ? batch.candidates : [];
 
     const results = [];
     for (const candidate of candidates) {
-      results.push(await processSingleCandidate(candidate, sharedConfig, { source, weekKey, now }));
+      results.push(await processSingleCandidate(candidate, sharedConfig, {
+        source,
+        weekKey,
+        reportedByDiscordId,
+        now,
+      }));
     }
     return { enabled: true, results };
   }

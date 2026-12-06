@@ -17,6 +17,10 @@ import {
   setWhitelistSupAutoEnabled,
   stampSupportAutoRejectionCooldown,
 } from '../bot/services/whitelist-sup-auto/store.js';
+import {
+  buildListAddApprovalEmbed,
+  formatRequesterValue,
+} from '../bot/handlers/list/helpers.js';
 import { createAutoWhitelistSubmitter } from '../bot/services/whitelist-sup-auto/submitter.js';
 
 let mongo;
@@ -201,4 +205,24 @@ test('skips TrustedUser, Blacklist, Watchlist, Whitelist (including alts) and ac
     ],
   );
   assert.equal(dmCount, 0);
+});
+
+test('approval card handles null guild safely and formats reporting user snowflake without broken <@auto-whitelist>', async () => {
+  assert.equal(formatRequesterValue('Auto-whitelist (Local log)', '123456789012345678'), 'Auto-whitelist (Local log) (<@123456789012345678>)');
+  assert.equal(formatRequesterValue('Auto-whitelist (Local log)', 'auto-whitelist'), 'Auto-whitelist (Local log)');
+
+  const embedWithNullGuild = buildListAddApprovalEmbed(null, {
+    requestId: 'req-auto-1',
+    type: 'white',
+    scope: 'global',
+    action: 'add',
+    name: 'Aurelia',
+    raid: 'Kazeros Hard',
+    reason: 'Auto-whitelist (Local log)',
+    requestedByUserId: '123456789012345678',
+    requestedByDisplayName: 'Auto-whitelist (Local log)',
+  }, { lang: 'en' }).toJSON();
+  assert.ok(embedWithNullGuild.description.includes('Auto-whitelist (Local log)'));
+  const requesterField = embedWithNullGuild.fields.find((f) => f.value.includes('<@123456789012345678>'));
+  assert.ok(requesterField);
 });

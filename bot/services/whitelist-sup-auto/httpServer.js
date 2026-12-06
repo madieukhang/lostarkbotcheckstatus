@@ -13,6 +13,8 @@ const MIN_SECRET_LENGTH = 16;
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_CANDIDATES_PER_BATCH = 64;
 const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
+const DEFAULT_HEADERS_TIMEOUT_MS = 10_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 const BASE_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
@@ -168,6 +170,7 @@ export function startWhitelistSupAutoHttpServer({
         const outcome = await evaluateCandidates({
           source: body.source,
           weekKey: body.weekKey,
+          reportedByDiscordId: body.reportedByDiscordId,
           candidates: body.candidates,
         });
         sendJson(res, 200, { ok: true, ...outcome });
@@ -182,6 +185,9 @@ export function startWhitelistSupAutoHttpServer({
       }
     }
   });
+
+  server.headersTimeout = DEFAULT_HEADERS_TIMEOUT_MS;
+  server.requestTimeout = DEFAULT_REQUEST_TIMEOUT_MS;
 
   let settled = false;
   let resolveReady;

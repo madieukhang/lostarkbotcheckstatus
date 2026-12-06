@@ -66,8 +66,13 @@ export function isListType(type) {
  * @param {string} [fallback=''] - shown when there is no name
  * @returns {string} field value
  */
+const DISCORD_SNOWFLAKE_RE = /^\d{15,22}$/;
+
 export function formatRequesterValue(name, userId, fallback = '') {
-  return `${escapeEmbedText(name || fallback)} (<@${userId}>)`;
+  const label = escapeEmbedText(name || fallback);
+  return DISCORD_SNOWFLAKE_RE.test(String(userId || ''))
+    ? `${label} (<@${userId}>)`
+    : label;
 }
 
 export function listTypeIcon(type) {
@@ -369,7 +374,7 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
       name: escapeLinkBrackets(payload.name),
     }),
     hero: ({ isEdit, guild, payload, snapshot, listLabel, scopeTag, lang }) => t(`dialogue.approval.${isEdit ? 'heroEdit' : 'heroAdd'}`, lang, {
-      guild: escapeEmbedText(guild.name),
+      guild: escapeEmbedText(guild?.name || payload.requestedByDisplayName || 'Auto-whitelist'),
       name: formatLinkedCharacter(payload.name, snapshot),
       list: listLabel,
       scope: scopeTag,
@@ -544,7 +549,8 @@ const DECIDED_APPROVAL_STYLES = Object.freeze({
  */
 function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result = '', snapshot = null, lang }) {
   const { icon, color } = DECIDED_APPROVAL_STYLES[outcome];
-  const guild = client.guilds.cache.get(payload.guildId) ?? { name: payload.guildId };
+  const guild = client.guilds.cache.get(payload.guildId)
+    ?? { name: payload.guildId || payload.requestedByDisplayName || 'Auto-whitelist' };
   const title = t('dialogue.approval.decided.title', lang, {
     title: t(`dialogue.approval.${payload.action === 'edit' ? 'titleEdit' : 'titleAdd'}`, lang, { icon, name: escapeLinkBrackets(payload.name) }),
     outcome: t(`dialogue.approval.decided.outcomes.${outcome}`, lang),
