@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  AGGREGATION_MODE,
+  evaluateSupportBuffs,
+  evaluateSupportCandidate,
+  formatAutoWhitelistReason,
+  formatTenthsPercent,
+  isRealCharacterName,
+  resolveEligibleRaid,
+  validateSupportSpec,
+} from '../bot/services/whitelist-sup-auto/evaluator.js';
+import { buildDefaultSupportThresholds } from '../bot/models/WhitelistSupAutoConfig.js';
+
+const ENABLED_CONFIG = {
+  enabled: true,
+  thresholds: buildDefaultSupportThresholds(),
+};
+
+function makeDpsRows(percents, totals = [10_000, 10_000, 10_000]) {
+  return totals.map((total, idx) => ({
+    totalDmg: total,
+    brandDmg: Math.round((total * percents.brand[idx]) / 100),
+    buffAtkDmg: Math.round((total * percents.buffAtk[idx]) / 100),
+    identityDmg: Math.round((total * percents.identity[idx]) / 100),
+  }));
+}
+
+test('exact BigInt evaluation never rounds 89.96% up to 90% and never truncates true 90.0% to 89.9%', () => {
+  // 89.96% across all 3 DPS: must FAIL threshold 90 and display 89.9%, never 90.0%.
+  const nearMiss = evaluateSupportBuffs(
+    [
+      { totalDmg: 10_000, brandDmg: 8_996, buffAtkDmg: 9_500, identityDmg: 7_000 },
+      { totalDmg: 10_000, brandDmg: 8_996, buffAtkDmg: 9_500, identityDmg: 7_000 },
+      { totalDmg: 10_000, brandDmg: 8_996, buffAtkDmg: 9_500, identityDmg: 7_000 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.equal(nearMiss.ok, true);
+  assert.equal(nearMiss.passed, false);
+  assert.equal(nearMiss.metrics.brandTenths, 899);
+  assert.equal(nearMiss.formatted.brand, '89.9%');
+
+  // Exact 90.0% across awkward denominators (3, 7, 13) where IEEE-754 floats drift.
+  const exactBoundary = evaluateSupportBuffs(
+    [
+      { totalDmg: 300_000_000n, brandDmg: 270_000_000n, buffAtkDmg: 270_000_000n, identityDmg: 180_000_000n },
+      { totalDmg: 700_000_000n, brandDmg: 630_000_000n, buffAtkDmg: 630_000_000n, identityDmg: 420_000_000n },
+      { totalDmg: 1_300_000_000n, brandDmg: 1_170_000_000n, buffAtkDmg: 1_170_000_000n, identityDmg: 780_000_000n },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.equal(exactBoundary.ok, true);
+  assert.equal(exactBoundary.passed, true);
+  assert.equal(exactBoundary.formatted.brand, '90.0%');
+  assert.equal(exactBoundary.formatted.buffAtk, '90.0%');
+  assert.equal(exactBoundary.formatted.identity, '60.0%');
+});
+
+test('real Belgardin G2 Hard figures evaluate accurately in [Brand, Atk, Identity] order', () => {
+  const dpsRows = makeDpsRows({
+    brand: [97.4, 97.6, 94.6],
+    buffAtk: [99.9, 99.7, 100.0],
+    identity: [73.3, 71.5, 73.1],
+  });
+  const result = evaluateSupportBuffs(dpsRows, { brand: 90, buffAtk: 90, identity: 60 });
+  assert.equal(result.ok, true);
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.formatted, {
+    brand: '96.5%',
+    buffAtk: '99.8%',
+    identity: '72.6%',
+  });
+});
+
+test('unweighted vs weighted aggregation behave deterministically on skewed DPS damage', () => {
+  // Two strong DPS (100M each, 95% brand) + one low DPS (10M, 60% brand):
+  // Unweighted mean = (95 + 95 + 60) / 3 = 83.33% -> fails 90
+  // Weighted mean = (95 + 95 + 6) / 210 = 93.33% -> passes 90
+  const rows = [
+    { totalDmg: 100_000_000, brandDmg: 95_000_000, buffAtkDmg: 95_000_000, identityDmg: 70_000_000 },
+    { totalDmg: 100_000_000, brandDmg: 95_000_000, buffAtkDmg: 95_000_000, identityDmg: 70_000_000 },
+    { totalDmg: 10_000_000, brandDmg: 6_000_000, buffAtkDmg: 9_500_000, identityDmg: 7_000_000 },
+  ];
+  const unweighted = evaluateSupportBuffs(rows, { brand: 90, buffAtk: 90, identity: 60 }, {
+    aggregationMode: AGGREGATION_MODE.UNWEIGHTED,
+  });
+  assert.equal(unweighted.passed, false);
+  assert.equal(unweighted.formatted.brand, '83.3%');
+
+  const weighted = evaluateSupportBuffs(rows, { brand: 90, buffAtk: 90, identity: 60 }, {
+    aggregationMode: AGGREGATION_MODE.WEIGHTED,
+  });
+  assert.equal(weighted.passed, true);
+  assert.equal(weighted.formatted.brand, '93.3%');
+});
+
+test('zero-damage DPS, wrong party size, and non-integer thresholds fail closed', () => {
+  const zeroDmg = evaluateSupportBuffs(
+    [
+      { totalDmg: 1000, brandDmg: 950, buffAtkDmg: 950, identityDmg: 700 },
+      { totalDmg: 1000, brandDmg: 950, buffAtkDmg: 950, identityDmg: 700 },
+      { totalDmg: 0, brandDmg: 0, buffAtkDmg: 0, identityDmg: 0 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.deepEqual(zeroDmg, { ok: false, reason: 'invalid_dps_damage' });
+
+  const twoDps = evaluateSupportBuffs(
+    [
+      { totalDmg: 1000, brandDmg: 950, buffAtkDmg: 950, identityDmg: 700 },
+      { totalDmg: 1000, brandDmg: 950, buffAtkDmg: 950, identityDmg: 700 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.deepEqual(twoDps, { ok: false, reason: 'invalid_party_size' });
+
+  const decimalThreshold = evaluateSupportBuffs(
+    makeDpsRows({ brand: [95, 95, 95], buffAtk: [95, 95, 95], identity: [70, 70, 70] }),
+    { brand: 92.5, buffAtk: 90, identity: 60 },
+  );
+  assert.deepEqual(decimalThreshold, { ok: false, reason: 'invalid_thresholds' });
+});
+
+test('support class, Valkyrie support-spec guard, anonymous names, and raid filter', () => {
+  assert.equal(isRealCharacterName('Holyshield'), true);
+  assert.equal(isRealCharacterName('Paladin #1'), false);
+  assert.equal(isRealCharacterName(''), false);
+
+  assert.equal(validateSupportSpec({ className: 'Valkyrie', spec: 'Liberator' }).ok, true);
+  assert.equal(validateSupportSpec({ className: 'Valkyrie', isSupportSpec: true }).ok, true);
+  assert.deepEqual(validateSupportSpec({ className: 'Valkyrie', spec: 'Shining Knight' }), {
+    ok: false,
+    reason: 'dps_spec',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Valkyrie', spec: '' }), {
+    ok: false,
+    reason: 'valkyrie_spec_unconfirmed',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Paladin', spec: 'Judgment' }), {
+    ok: false,
+    reason: 'dps_spec',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Deathblade' }), {
+    ok: false,
+    reason: 'not_support_class',
+  });
+
+  assert.deepEqual(resolveEligibleRaid('belgardin', 'Hard'), { label: 'Belgardin Hard', gates: ['G1', 'G2'] });
+  assert.deepEqual(resolveEligibleRaid('serca', 'Nightmare'), { label: 'Serca NM', gates: ['G1', 'G2'] });
+  assert.deepEqual(resolveEligibleRaid('horizon', 'Level 3'), { label: 'Horizon Lv3', gates: ['G1', 'G2'] });
+  assert.equal(resolveEligibleRaid('belgardin', 'Normal'), null);
+  assert.equal(resolveEligibleRaid('belgardin', 'Solo'), null);
+  assert.equal(resolveEligibleRaid('horizon', 'Level 2'), null);
+  assert.equal(resolveEligibleRaid('guardian', 'Hard'), null);
+});
+
+test('evaluateSupportCandidate rejects disabled config and bus logs, and formats reason clearly', () => {
+  const dpsRows = makeDpsRows({ brand: [95, 95, 95], buffAtk: [96, 96, 96], identity: [70, 70, 70] });
+  const baseCandidate = {
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    isBus: false,
+    support: { name: 'Aurelia', className: 'Paladin', spec: 'Blessed Aura' },
+    dpsRows,
+  };
+
+  assert.deepEqual(
+    evaluateSupportCandidate(baseCandidate, { ...ENABLED_CONFIG, enabled: false }),
+    { ok: false, reason: 'disabled' },
+  );
+  assert.deepEqual(
+    evaluateSupportCandidate({ ...baseCandidate, isBus: true }, ENABLED_CONFIG),
+    { ok: false, reason: 'bus_log' },
+  );
+
+  const ok = evaluateSupportCandidate(baseCandidate, ENABLED_CONFIG);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.raidLabel, 'Kazeros Hard');
+  assert.equal(formatTenthsPercent(ok.metrics.brandTenths), '95.0%');
+
+  const reason = formatAutoWhitelistReason({
+    raidLabel: 'Kazeros Hard',
+    gates: [
+      { gate: 'G2', brandTenths: 942, buffAtkTenths: 961, identityTenths: 685 },
+      { gate: 'G1', brandTenths: 950, buffAtkTenths: 960, identityTenths: 700 },
+    ],
+    source: 'local',
+  });
+  assert.equal(
+    reason,
+    'Auto-whitelist (Local log) · Brand/Atk/Identity avg 3 DPS · Kazeros Hard: G1 95.0%/96.0%/70.0% · G2 94.2%/96.1%/68.5%',
+  );
+});

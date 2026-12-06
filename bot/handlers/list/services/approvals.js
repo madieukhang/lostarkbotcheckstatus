@@ -358,6 +358,9 @@ export function createApprovalServices({
    * @param {boolean} rejected Whether the officer declined to apply the request.
    */
   async function notifyRequesterAboutDecision(payload, result, rejected = false) {
+    // Auto-whitelist proposals originate outside a Discord channel, so there is
+    // no origin message to reply to; approver DMs and list broadcasts still run.
+    if (!payload?.guildId || !payload?.channelId) return;
     try {
       const guild = await client.guilds.fetch(payload.guildId);
       const channel = await guild.channels.fetch(payload.channelId);

@@ -21,6 +21,7 @@ import { createApprovalMessageUpdater } from '../services/approvals.js';
 import { buildDuplicateApprovalEmbed } from '../duplicate-ui.js';
 import { buildNoteHistoryButton } from '../notes/entryNotes.js';
 import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
+import { stampSupportAutoRejectionCooldown } from '../../../services/whitelist-sup-auto/store.js';
 
 /**
  * Build the Approve / Reject handler for single add and edit requests.
@@ -34,6 +35,8 @@ import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
  * @param {Function} [deps.findRosterSnapshot] - roster snapshot by name, for
  *   the class icons on the duplicate and decided cards; without it they
  *   have none
+ * @param {Function} [deps.onAutoWhitelistRejected] - stamps rejection cooldown
+ *   when an approver rejects an auto-whitelist support proposal
  * @returns {Function} handleListAddApprovalButton(interaction)
  */
 export function createListAddApprovalButtonHandler({
@@ -42,6 +45,7 @@ export function createListAddApprovalButtonHandler({
   broadcastListChange,
   notifyRequesterAboutDecision,
   findRosterSnapshot = async () => null,
+  onAutoWhitelistRejected = stampSupportAutoRejectionCooldown,
 }) {
   return createApprovalDecisionHandler(async ({ interaction, action, requestId, lang, payload, claim }) => {
     const isApproveAction = action === 'listadd_approve';
@@ -68,6 +72,11 @@ export function createListAddApprovalButtonHandler({
 
     if (!isApproveAction) {
       await claim.complete();
+      if (String(payload.source || '').startsWith('auto-whitelist-')) {
+        await Promise.resolve(onAutoWhitelistRejected(payload.name)).catch((err) => {
+          console.warn('[whitelist-sup-auto] Failed to stamp rejection cooldown:', err?.message || err);
+        });
+      }
 
       const snapshot = await findRosterSnapshot(payload.name);
       const buildRejectedPayload = (targetLang) => buildDecidedApprovalPayload({

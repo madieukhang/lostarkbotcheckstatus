@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { startWhitelistSupAutoHttpServer } from '../bot/services/whitelist-sup-auto/httpServer.js';
+
+const TEST_SECRET = 'super-secret-bridge-token-123456';
+
+test('fails closed when secret is missing or too short', () => {
+  assert.equal(startWhitelistSupAutoHttpServer({
+    secret: '',
+    getConfig: async () => ({}),
+    evaluateCandidates: async () => ({}),
+  }), null);
+  assert.equal(startWhitelistSupAutoHttpServer({
+    secret: 'too-short',
+    getConfig: async () => ({}),
+    evaluateCandidates: async () => ({}),
+  }), null);
+});
+
+test('enforces Bearer auth, serves health/config/evaluate, and rejects oversized or invalid payloads', async () => {
+  const received = [];
+  const handle = startWhitelistSupAutoHttpServer({
+    secret: TEST_SECRET,
+    port: 0,
+    host: '127.0.0.1',
+    log: { log() {}, error() {} },
+    getConfig: async () => ({ enabled: true, thresholds: { Paladin: { brand: 90, buffAtk: 90, identity: 60 } } }),
+    evaluateCandidates: async (batch) => {
+      received.push(batch);
+      return { enabled: true, results: [{ status: 'gate_recorded' }] };
+    },
+  });
+  const { port } = await handle.ready;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    assert.equal(await health.text(), 'ok');
+
+    const unauth = await fetch(`${base}/internal/whitelist-sup-auto/config`);
+    assert.equal(unauth.status, 401);
+
+    const wrongAuth = await fetch(`${base}/internal/whitelist-sup-auto/config`, {
+      headers: { Authorization: 'Bearer wrong-token-value-123456' },
+    });
+    assert.equal(wrongAuth.status, 401);
+
+    const cfgRes = await fetch(`${base}/internal/whitelist-sup-auto/config`, {
+      headers: { Authorization: `Bearer ${TEST_SECRET}` },
+    });
+    assert.equal(cfgRes.status, 200);
+    const cfg = await cfgRes.json();
+    assert.equal(cfg.enabled, true);
+    assert.equal(cfg.thresholds.Paladin.identity, 60);
+
+    const evalRes = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${TEST_SECRET}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ source: 'local', weekKey: '2026-12-02', candidates: [{ gate: 'G1' }] }),
+    });
+    assert.equal(evalRes.status, 200);
+    const evalJson = await evalRes.json();
+    assert.equal(evalJson.ok, true);
+    assert.equal(received.length, 1);
+
+    const tooMany = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${TEST_SECRET}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ candidates: Array.from({ length: 65 }, () => ({})) }),
+    });
+    assert.equal(tooMany.status, 400);
+  } finally {
+    await handle.stop();
+  }
+});

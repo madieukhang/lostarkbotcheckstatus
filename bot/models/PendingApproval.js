@@ -14,8 +14,22 @@ const pendingApprovalSchema = new mongoose.Schema({
     unique: true,
   },
 
-  guildId: { type: String, required: true },
-  channelId: { type: String, required: true },
+  guildId: {
+    type: String,
+    required: function () { return !String(this.source || '').startsWith('auto-whitelist-'); },
+    default: '',
+  },
+  channelId: {
+    type: String,
+    required: function () { return !String(this.source || '').startsWith('auto-whitelist-'); },
+    default: '',
+  },
+  /** Origin of this request: empty/'manual' for Discord commands, or 'auto-whitelist-*' */
+  source: {
+    type: String,
+    enum: ['', 'manual', 'auto-whitelist-local', 'auto-whitelist-public'],
+    default: '',
+  },
   // type/name required for single add+edit, optional for bulk (rows carry their own)
   type: {
     type: String,

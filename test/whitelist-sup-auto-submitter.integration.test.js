@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+
+import { openTestMongo } from './helpers/mongo.js';
+import Blacklist from '../bot/models/Blacklist.js';
+import PendingApproval from '../bot/models/PendingApproval.js';
+import TrustedUser from '../bot/models/TrustedUser.js';
+import Watchlist from '../bot/models/Watchlist.js';
+import Whitelist from '../bot/models/Whitelist.js';
+import WhitelistSupAutoConfig from '../bot/models/WhitelistSupAutoConfig.js';
+import WhitelistSupAutoState from '../bot/models/WhitelistSupAutoState.js';
+import {
+  getWhitelistSupAutoConfig,
+  resetWhitelistSupAutoThresholds,
+  setSupportClassThresholds,
+  setWhitelistSupAutoEnabled,
+  stampSupportAutoRejectionCooldown,
+} from '../bot/services/whitelist-sup-auto/store.js';
+import { createAutoWhitelistSubmitter } from '../bot/services/whitelist-sup-auto/submitter.js';
+
+let mongo;
+const noopConnect = async () => {};
+
+test.before(async () => {
+  mongo = await openTestMongo({ dbPrefix: 'wsa_submitter', replSet: false });
+  await mongoose.connect(mongo.uri);
+  await Promise.all([
+    Blacklist.init(),
+    PendingApproval.init(),
+    TrustedUser.init(),
+    Watchlist.init(),
+    Whitelist.init(),
+    WhitelistSupAutoConfig.init(),
+    WhitelistSupAutoState.init(),
+  ]);
+});
+
+test.after(async () => {
+  await mongo?.close();
+});
+
+test.beforeEach(async () => {
+  await Promise.all([
+    Blacklist.deleteMany({}),
+    PendingApproval.deleteMany({}),
+    TrustedUser.deleteMany({}),
+    Watchlist.deleteMany({}),
+    Whitelist.deleteMany({}),
+    WhitelistSupAutoConfig.deleteMany({}),
+    WhitelistSupAutoState.deleteMany({}),
+  ]);
+});
+
+function goodCandidate(overrides = {}) {
+  return {
+    encounterId: 'enc-1',
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    isBus: false,
+    support: { name: 'Aurelia', className: 'Paladin', spec: 'Blessed Aura' },
+    dpsRows: [
+      { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 9600, identityDmg: 7000 },
+      { totalDmg: 10000, brandDmg: 9400, buffAtkDmg: 9500, identityDmg: 6800 },
+      { totalDmg: 10000, brandDmg: 9600, buffAtkDmg: 9700, identityDmg: 7200 },
+    ],
+    ...overrides,
+  };
+}
+
+test('store defaults to OFF with 90/90/60, toggles, edits one class, and resets cleanly', async () => {
+  const initial = await getWhitelistSupAutoConfig({ connectDBFn: noopConnect });
+  assert.equal(initial.enabled, false);
+  assert.deepEqual(initial.thresholds.Paladin, { brand: 90, buffAtk: 90, identity: 60 });
+
+  const toggled = await setWhitelistSupAutoEnabled(true, { userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  assert.equal(toggled.enabled, true);
+
+  const edited = await setSupportClassThresholds(
+    'Paladin',
+    { brand: 95, buffAtk: 92, identity: 65 },
+    { userId: '1', userTag: 'admin' },
+    { connectDBFn: noopConnect },
+  );
+  assert.deepEqual(edited.thresholds.Paladin, { brand: 95, buffAtk: 92, identity: 65 });
+  assert.deepEqual(edited.thresholds.Bard, { brand: 90, buffAtk: 90, identity: 60 });
+
+  // Concurrent updates to different classes must not clobber each other.
+  await Promise.all([
+    setSupportClassThresholds('Bard', { brand: 92, buffAtk: 91, identity: 62 }, { userId: '2', userTag: 'b' }, { connectDBFn: noopConnect }),
+    setSupportClassThresholds('Artist', { brand: 93, buffAtk: 94, identity: 64 }, { userId: '3', userTag: 'c' }, { connectDBFn: noopConnect }),
+  ]);
+  const afterConcurrent = await getWhitelistSupAutoConfig({ connectDBFn: noopConnect });
+  assert.deepEqual(afterConcurrent.thresholds.Paladin, { brand: 95, buffAtk: 92, identity: 65 });
+  assert.deepEqual(afterConcurrent.thresholds.Bard, { brand: 92, buffAtk: 91, identity: 62 });
+  assert.deepEqual(afterConcurrent.thresholds.Artist, { brand: 93, buffAtk: 94, identity: 64 });
+  assert.deepEqual(afterConcurrent.thresholds.Valkyrie, { brand: 90, buffAtk: 90, identity: 60 });
+
+  const reset = await resetWhitelistSupAutoThresholds({ userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  assert.equal(reset.enabled, true);
+  assert.deepEqual(reset.thresholds.Paladin, { brand: 90, buffAtk: 90, identity: 60 });
+});
+
+test('Option A requires every gate of a Hard/NM clear before raising one PendingApproval DM', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const sentPayloads = [];
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sentPayloads.push(payload);
+      return {
+        success: true,
+        deliveredApproverIds: ['approver-1'],
+        deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: 'msg-1' }],
+      };
+    },
+  });
+
+  // Gate 1 alone records progress and sends zero DMs.
+  const first = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-02',
+    candidates: [goodCandidate({ gate: 'G1' })],
+  });
+  assert.equal(first.enabled, true);
+  assert.equal(first.results[0].status, 'gate_recorded');
+  assert.deepEqual(first.results[0].remainingGates, ['G2']);
+  assert.equal(sentPayloads.length, 0);
+
+  // Gate 2 completes the full raid clear -> raises one PendingApproval DM.
+  const second = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-02',
+    candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })],
+  });
+  assert.equal(second.results[0].status, 'proposed');
+  assert.equal(sentPayloads.length, 1);
+  assert.equal(sentPayloads[0].type, 'white');
+  assert.equal(sentPayloads[0].raid, 'Kazeros Hard');
+  assert.match(sentPayloads[0].reason, /G1 .*G2/);
+
+  const savedPending = await PendingApproval.findOne({ requestId: sentPayloads[0].requestId }).lean();
+  assert.ok(savedPending);
+  assert.equal(savedPending.name, 'Aurelia');
+
+  // Re-submitting while pending is deduplicated.
+  const dup = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-02',
+    candidates: [goodCandidate({ gate: 'G1' }), goodCandidate({ gate: 'G2' })],
+  });
+  assert.equal(dup.results[0].reason, 'pending_exists');
+  assert.equal(sentPayloads.length, 1);
+});
+
+test('skips TrustedUser, Blacklist, Watchlist, Whitelist (including alts) and active rejection cooldown', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await Promise.all([
+    TrustedUser.create({ name: 'GuildMain', allCharacters: ['GuildMain', 'TrustAlt'] }),
+    Blacklist.create({ name: 'BadMain', allCharacters: ['BadMain', 'BadAlt'], scope: 'global', guildId: '' }),
+    Watchlist.create({ name: 'WatchSup', allCharacters: ['WatchSup'] }),
+    Whitelist.create({ name: 'GoodSup', allCharacters: ['GoodSup'] }),
+  ]);
+  const now = new Date('2026-12-06T12:00:00Z');
+  await stampSupportAutoRejectionCooldown('RejectedSup', { now, connectDBFn: noopConnect });
+
+  let dmCount = 0;
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    nowFn: () => now,
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async () => {
+      dmCount += 1;
+      return { success: true, deliveredApproverIds: ['a'], deliveredDmMessages: [] };
+    },
+  });
+
+  const out = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-02',
+    candidates: [
+      goodCandidate({ support: { name: 'TrustAlt', className: 'Bard' } }),
+      goodCandidate({ support: { name: 'BadAlt', className: 'Paladin' } }),
+      goodCandidate({ support: { name: 'WatchSup', className: 'Artist' } }),
+      goodCandidate({ support: { name: 'GoodSup', className: 'Bard' } }),
+      goodCandidate({ support: { name: 'RejectedSup', className: 'Paladin' } }),
+    ],
+  });
+
+  assert.deepEqual(
+    out.results.map((r) => [r.supportName, r.reason]),
+    [
+      ['TrustAlt', 'trusted'],
+      ['BadAlt', 'already_blacklisted'],
+      ['WatchSup', 'already_watchlisted'],
+      ['GoodSup', 'already_whitelisted'],
+      ['RejectedSup', 'rejection_cooldown'],
+    ],
+  );
+  assert.equal(dmCount, 0);
+});
