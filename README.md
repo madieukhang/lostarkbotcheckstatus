@@ -81,7 +81,7 @@ is not a permission.
 
 - `/la-stats`: process-lifetime ScraperAPI request totals, success/failure split, network errors and per-key counts.
 - `/la-reset`: clears the stored server status; the next check starts over without an online alert.
-- `/la-whitelist-sup-auto`: a private panel for the support auto-whitelist settings, shared bot-wide. It switches the proposals on or off (off by default), edits the Brand / Atk / Identity thresholds of Bard, Paladin, Artist and Valkyrie through a form (whole numbers 0-100, default 90 / 90 / 60), and resets them after a confirmation. Officers and seniors only, in the owner server; every button and form checks again. The panel only holds the settings: proposals start once a log source is connected to the bot.
+- `/la-whitelist-sup-auto`: a private panel for the support auto-whitelist settings, shared bot-wide. It switches the proposals on or off (off by default), edits the Brand / Atk / Identity thresholds of Bard, Paladin, Artist and Valkyrie through a form (whole numbers 0-100, default 90 / 90 / 60), and resets them after a confirmation. Officers and seniors only, in the owner server; every button and form checks again. Proposals reach the bot from RaidManage's Local Reader through the internal bridge (`INTERNAL_API_SECRET` below): after a sync, a support whose 3-DPS party average meets all three thresholds on every gate of one Hard or Nightmare clear is sent to the approvers as a normal approval card, with the reporting member named. Nothing is added without an approval; a rejection holds that support back for 14 days. Only the support build of each class counts, and anyone already on a list, trusted, or on a registered RaidManage roster is skipped. With the switch off or the bridge unset, nothing is proposed.
 - `/la-remote action:<action>`: `view`, `evidencechannel` (sets the evidence channel), `defaultscope`, `syncimages` and `leave`.
   - `syncimages` copies images archived before the database copy existed into MongoDB, up to 12 minutes per run.
   - `leave guild:<server>` removes the bot from a server after a confirmation card. Only the application owner (the Developer Portal owner, also in `SENIOR_APPROVER_IDS`) may use it. The `guild` option suggests server names. The owner server and any server holding a channel named in `CHANNEL_ID`, `LIST_NOTIFY_CHANNEL_IDS` or `AUTO_CHECK_CHANNEL_IDS` are refused, and the server's saved settings and entries stay.
@@ -283,6 +283,8 @@ Copy `.env.example` to `.env` and fill it in. Only the first three are required.
 | `CHECK_INTERVAL` | `30` | Status check interval in seconds during maintenance or a pending recovery (min 10) |
 | `GEMINI_API_KEY` | - | Gemini API key for OCR |
 | `SCRAPERAPI_KEY`, `SCRAPERAPI_KEY_2`, `SCRAPERAPI_KEY_3` | - | ScraperAPI keys, tried in order on 403/503 (the next one after a 429 or an invalid key) |
+| `INTERNAL_API_SECRET` | - | Shared Bearer secret (16 characters or more) for the internal HTTP bridge that receives support auto-whitelist candidates from RaidManage. Unset: the HTTP server does not start |
+| `INTERNAL_API_PORT`, `INTERNAL_API_HOST` | `PORT` or `3000`, `0.0.0.0` | Listen port and host of that bridge |
 
 <details>
 <summary>OCR tuning</summary>

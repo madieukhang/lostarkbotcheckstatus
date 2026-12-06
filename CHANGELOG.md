@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist proposals: with `INTERNAL_API_SECRET` set, the bot opens an internal HTTP bridge that receives support buff figures from RaidManage's Local Reader. A support whose 3-DPS party average meets the Brand / Atk / Identity thresholds on every gate of one Hard or Nightmare clear becomes a normal approval card naming the reporting member; a rejection holds that support back for 14 days, and each reporter is capped per day. Only the support build of each class counts. Off by default, and the bridge does not start without the secret.
+
 - New owner-server command `/la-whitelist-sup-auto`: a private panel where officers and seniors switch support auto-whitelist proposals on or off and edit the Brand / Atk / Identity thresholds of each support class (whole numbers 0-100, default 90 / 90 / 60, off by default), with a confirmed reset. The panel names the support build of each class that counts, and ignores a button or form id that is not its own. It only holds the settings; no log source feeds proposals yet.
 
 - Roster lookups (`/la-list add`, `/la-roster`, and list enrichment) now recover the queried character's class icon, item level, and combat power from the page's `header` payload when `lostark.bible` renders a visible roster that omits the queried character itself, and HTML meta parsing reads `header.ilvl`.
