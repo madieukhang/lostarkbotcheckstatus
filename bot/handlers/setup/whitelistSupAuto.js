@@ -60,10 +60,13 @@ export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
 const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
+// Rows pad every value to the widest one with no-break spaces, which a code
+// span keeps, so the values line up as columns.
+const VALUE_WIDTH = String(THRESHOLD_MAX).length;
 
-// Valkyrie's brand is the same game buff as Paladin's, so it borrows that
-// icon while it has no file of its own.
-const ICON_LENDER = Object.freeze({ brand: Object.freeze({ Valkyrie: 'Paladin' }) });
+// Valkyrie's party buffs show the same game icons as Paladin's, so she
+// borrows a buff icon while she has no file of her own.
+const BUFF_ICON_LENDER = Object.freeze({ Valkyrie: 'Paladin' });
 
 // The icon of each buff: the class's uploaded game icon when the bot has one,
 // else the plain emoji.
@@ -96,17 +99,25 @@ const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, va
 
 // With a class, each buff carries its icon. The class-neutral form (the reset
 // note) stays plain, since brand art belongs to a class.
-// The uploaded game icon of one kind for a class, its own or a borrowed one.
-function supportIcon(kind, className) {
-  const lender = ICON_LENDER[kind]?.[className];
+// The uploaded game icon of one buff for a class, its own or a borrowed one.
+function buffIcon(kind, className) {
+  const lender = BUFF_ICON_LENDER[className];
   return getSupportIconEmoji(kind, className) || (lender ? getSupportIconEmoji(kind, lender) : '');
 }
 
+// The buffs in the order every threshold row shows them.
+function buffOrder(lang) {
+  return THRESHOLD_KEYS.map((key) => text(`fields.${key}`, lang)).join(' · ');
+}
+
+// With a class, each buff is its icon and a percentage. The class-neutral
+// form (the reset note) names the buffs, since a buff icon belongs to a class.
 function thresholdText(row, lang, className = '') {
   return THRESHOLD_KEYS.map((key) => {
     const { kind, fallback } = THRESHOLD_ICON[key];
-    const icon = className ? `${supportIcon(kind, className) || fallback} ` : '';
-    return `${icon}${text(`fields.${key}`, lang)} \`${row[key]}\``;
+    const label = className ? buffIcon(kind, className) || fallback : text(`fields.${key}`, lang);
+    const value = className ? String(row[key]).padStart(VALUE_WIDTH, '\u00a0') : row[key];
+    return `${label} \`${value}%\``;
   }).join(' · ');
 }
 
@@ -122,7 +133,7 @@ function classLine(className, row, lang) {
 // build icon is not uploaded.
 function supportBuildList() {
   return SUPPORT_CLASSES.map((className) => {
-    const icon = supportIcon('build', className) || getClassEmoji(className);
+    const icon = getSupportIconEmoji('build', className) || getClassEmoji(className);
     return `${icon ? `${icon} ` : ''}${SUPPORT_SPECS_BY_CLASS[className].join(' / ')}`;
   }).join(', ');
 }
@@ -184,8 +195,8 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
       value: SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], lang)).join('\n'),
     },
     {
-      name: `📐 ${text('panel.measured.name', lang)}`,
-      value: text('panel.measured.value', lang, { builds: supportBuildList() }),
+      name: `📌 ${text('panel.notes.name', lang)}`,
+      value: text('panel.notes.value', lang, { order: buffOrder(lang), builds: supportBuildList() }),
     },
     { name: `🕒 ${text('panel.lastChange', lang)}`, value: lastChange },
     {

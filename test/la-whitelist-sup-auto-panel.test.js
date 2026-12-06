@@ -119,8 +119,8 @@ test('the panel lists each support class with its three thresholds and marks onl
 
   assert.equal(lines.length, 4);
   assert.deepEqual(lines.map((line) => line.match(/\*\*(\w+)\*\*/)[1]), ['Bard', 'Paladin', 'Artist', 'Valkyrie']);
-  assert.deepEqual(lines[0].match(/`(\d+)`/g), ['`90`', '`90`', '`60`']);
-  assert.deepEqual(lines[1].match(/`(\d+)`/g), ['`92`', '`88`', '`80`']);
+  assert.deepEqual(lines[0].match(/\d+(?=%`)/g), ['90', '90', '60']);
+  assert.deepEqual(lines[1].match(/\d+(?=%`)/g), ['92', '88', '80']);
   assert.deepEqual(lines.map((line) => line.includes(edited)), [false, true, false, false]);
 });
 
@@ -221,7 +221,7 @@ test('a valid form saves the three thresholds of its class and redraws the panel
     ['thresholds', 'Paladin', { brand: 92, buffAtk: 88, identity: 80 }, { userId: OFFICER, userTag: `${OFFICER}#0` }],
   ]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.deepEqual(thresholdLines(lastCall(interaction)[1])[1].match(/`(\d+)`/g), ['`92`', '`88`', '`80`']);
+  assert.deepEqual(thresholdLines(lastCall(interaction)[1])[1].match(/\d+(?=%`)/g), ['92', '88', '80']);
 });
 
 test('a form with a value that is not a whole number from 0 to 100 saves nothing and names the field', async () => {
@@ -259,7 +259,7 @@ test('reset asks first, restores the defaults on confirm, and keeps them on canc
   const confirm = makeInteraction({ customId: 'wlsupauto:reset-confirm' });
   await handlers.handleButton(confirm);
   assert.deepEqual(store.state.writes, [['reset', { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
-  assert.deepEqual(thresholdLines(lastCall(confirm)[1])[0].match(/`(\d+)`/g), ['`90`', '`90`', '`60`']);
+  assert.deepEqual(thresholdLines(lastCall(confirm)[1])[0].match(/\d+(?=%`)/g), ['90', '90', '60']);
   assert.equal(idsOf(lastCall(confirm)[1])[1][0], 'wlsupauto:toggle:off');
 });
 
@@ -307,13 +307,22 @@ test('a button or form id outside the panel\'s own writes nothing and answers no
   for (const interaction of [...clicks, form]) assert.deepEqual(interaction.calls, []);
 });
 
-test('the panel names the support build of each class in every language', () => {
+test('the notes name the buff order and the support build of each class in every language', () => {
   for (const { code } of SUPPORTED_LANGUAGES) {
-    const measured = embedOf(buildWhitelistSupAutoPanel(makeConfig(), code)).fields[1].value;
+    const notes = embedOf(buildWhitelistSupAutoPanel(makeConfig(), code)).fields[1].value;
+    assert.ok(notes.includes('Brand · Atk · Identity'), `${code} names the order of a row`);
     for (const build of ['Desperate Salvation', 'Blessed Aura', 'Full Bloom', 'Liberator']) {
-      assert.ok(measured.includes(build), `${code} names ${build}`);
+      assert.ok(notes.includes(build), `${code} names ${build}`);
     }
   }
+});
+
+test('a threshold row shows each buff as an icon and a percentage, and the reset note names the buffs', () => {
+  for (const line of thresholdLines(buildWhitelistSupAutoPanel(makeConfig(), 'en'))) {
+    assert.equal(/Brand|Atk|Identity/.test(line), false);
+  }
+  const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
+  assert.ok(embedOf(reset).fields.at(-1).value.includes('Brand `90%` · Atk `90%` · Identity `60%`'));
 });
 
 test('controls and field titles carry an icon, and each buff falls back to a plain icon', () => {
@@ -346,10 +355,11 @@ test('a threshold row names its class by icon alone once the class icon is uploa
   }
 });
 
-test('uploaded game icons replace the fallbacks class by class, and only the brand art is shared', () => {
+test('uploaded game icons replace the fallbacks class by class, and Valkyrie borrows the Paladin buff icons', () => {
   const uploaded = {
     brand_bard: '<:brand_bard:1>',
     brand_paladin: '<:brand_paladin:2>',
+    build_paladin: '<:build_paladin:6>',
     atk_bard: '<:atk_bard:3>',
     identity_paladin: '<:identity_paladin:4>',
     build_bard: '<:build_bard:5>',
@@ -363,14 +373,26 @@ test('uploaded game icons replace the fallbacks class by class, and only the bra
     assert.ok(bard.includes('✨'), 'Identity keeps its fallback while its icon is not uploaded');
     assert.ok(paladin.includes(uploaded.brand_paladin) && paladin.includes(uploaded.identity_paladin));
     assert.ok(paladin.includes('⚔️'), 'the Bard Atk icon does not stand in for Paladin');
-    assert.ok(valkyrie.includes(uploaded.brand_paladin), 'Valkyrie shares the Paladin brand art');
-    assert.equal(valkyrie.includes(uploaded.identity_paladin), false, 'Valkyrie borrows the brand art only');
+    assert.ok(valkyrie.includes(uploaded.brand_paladin) && valkyrie.includes(uploaded.identity_paladin), 'Valkyrie borrows the Paladin buff icons');
+    assert.ok(valkyrie.includes('⚔️'), 'a buff the lender has no icon for keeps the fallback');
     assert.ok(artist.includes('🎯'), 'a class without an uploaded brand icon keeps the fallback');
-    assert.ok(embedOf(panel).fields[1].value.includes(`${uploaded.build_bard} Desperate Salvation`));
+    const notes = embedOf(panel).fields[1].value;
+    assert.ok(notes.includes(`${uploaded.build_bard} Desperate Salvation`));
+    assert.ok(notes.includes(`${uploaded.build_paladin} Blessed Aura`));
+    assert.equal(notes.includes(`${uploaded.build_paladin} Liberator`), false, 'a build icon is never borrowed');
 
     const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
     assert.equal(embedOf(reset).fields.at(-1).value.includes('<:'), false, 'the class-neutral reset note carries no class icon');
   } finally {
     for (const key of Object.keys(uploaded)) delete SUPPORT_ICON_EMOJI_MAP[key];
   }
+});
+
+test('threshold values share one width, so the rows line up as a table', () => {
+  const config = makeConfig();
+  config.thresholds.Bard = { brand: 100, buffAtk: 90, identity: 5 };
+  const spans = thresholdLines(buildWhitelistSupAutoPanel(config, 'en')).flatMap((line) => line.match(/`[^`]+`/g));
+  assert.equal(spans.length, 12);
+  assert.deepEqual([...new Set(spans.map((span) => span.length))], ['`100%`'.length]);
+  assert.ok(spans.includes('`100%`'));
 });
