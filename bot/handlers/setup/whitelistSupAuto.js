@@ -60,21 +60,24 @@ export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
 const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
-// Rows pad every value to the widest one with no-break spaces, which a code
-// span keeps, so the values line up as columns.
+// Table rows pad every value to the widest one with no-break spaces, which a
+// code span keeps, so the values line up as columns.
 const VALUE_WIDTH = String(THRESHOLD_MAX).length;
 
-// Valkyrie's party buffs show the same game icons as Paladin's, so she
-// borrows a buff icon while she has no file of her own.
-const BUFF_ICON_LENDER = Object.freeze({ Valkyrie: 'Paladin' });
-
-// The icon of each buff: the class's uploaded game icon when the bot has one,
-// else the plain emoji.
+// The header icon of each buff column, shared by every support class: the
+// uploaded game icon when the bot has one, else the plain emoji.
 const THRESHOLD_ICON = Object.freeze({
-  brand: { kind: 'brand', fallback: '🎯' },
-  buffAtk: { kind: 'atk', fallback: '⚔️' },
-  identity: { kind: 'identity', fallback: '✨' },
+  brand: { iconKey: 'brand', fallback: '🎯' },
+  buffAtk: { iconKey: 'atk', fallback: '⚔️' },
+  identity: { iconKey: 'identity', fallback: '✨' },
 });
+
+// An icon is narrower than a value cell, so the header pads each icon on both
+// sides to sit above its column. The width is chosen from an estimate of
+// Discord's desktop sizes, not measured.
+const HEADER_PAD = '\u2005\u2005';
+// The header cell above the class column: an emoji as wide as a class icon.
+const HEADER_CORNER = '▪️';
 
 const STATE_STYLE = Object.freeze({
   on: { icon: '🟢', color: COLORS.success },
@@ -97,41 +100,40 @@ const ACTION_ARGUMENTS = Object.freeze({
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
 
-// The uploaded game icon of one buff for a class, its own or a borrowed one.
-function buffIcon(kind, className) {
-  const lender = BUFF_ICON_LENDER[className];
-  return getSupportIconEmoji(kind, className) || (lender ? getSupportIconEmoji(kind, lender) : '');
-}
-
-// The buffs in the order every threshold row shows them.
+// The buffs in the order the table's columns show them.
 function buffOrder(lang) {
   return THRESHOLD_KEYS.map((key) => text(`fields.${key}`, lang)).join(' · ');
 }
 
-// With a class, each buff is its icon and a percentage. The class-neutral
-// form (the reset note) names the buffs, since a buff icon belongs to a class.
-function thresholdText(row, lang, className = '') {
-  return THRESHOLD_KEYS.map((key) => {
-    const { kind, fallback } = THRESHOLD_ICON[key];
-    const label = className ? buffIcon(kind, className) || fallback : text(`fields.${key}`, lang);
-    const value = className ? String(row[key]).padStart(VALUE_WIDTH, '\u00a0') : row[key];
-    return `${label} \`${value}%\``;
-  }).join(' · ');
+// The table's header line: a corner cell, then one icon per buff column.
+function thresholdHeader() {
+  const cells = THRESHOLD_KEYS.map((key) => {
+    const { iconKey, fallback } = THRESHOLD_ICON[key];
+    return `${HEADER_PAD}${getSupportIconEmoji(iconKey) || fallback}${HEADER_PAD}`;
+  });
+  return [HEADER_CORNER, ...cells].join(' · ');
 }
 
-// The class icon alone names the row; the class name stands in while the
-// icon is not uploaded.
+// The thresholds of a row named buff by buff, for text that has no table
+// header above it (the reset note).
+function thresholdText(row, lang) {
+  return THRESHOLD_KEYS.map((key) => `${text(`fields.${key}`, lang)} \`${row[key]}%\``).join(' · ');
+}
+
+// A table row: the class icon, then the three values under the header icons.
+// The class name stands in while the class icon is not uploaded.
 function classLine(className, row, lang) {
   const label = getClassEmoji(className) || `**${className}**`;
+  const cells = THRESHOLD_KEYS.map((key) => `\`${String(row[key]).padStart(VALUE_WIDTH, '\u00a0')}%\``);
   const edited = isDefaultThresholdRow(row) ? '' : ` · *${text('panel.edited', lang)}*`;
-  return `${label} · ${thresholdText(row, lang, className)}${edited}`;
+  return `${[label, ...cells].join(' · ')}${edited}`;
 }
 
 // The support build of each class with its icon, or the class icon while the
 // build icon is not uploaded.
 function supportBuildList() {
   return SUPPORT_CLASSES.map((className) => {
-    const icon = getSupportIconEmoji('build', className) || getClassEmoji(className);
+    const icon = getSupportIconEmoji(`build_${className.toLowerCase()}`) || getClassEmoji(className);
     return `${icon ? `${icon} ` : ''}${SUPPORT_SPECS_BY_CLASS[className].join(' / ')}`;
   }).join(', ');
 }
@@ -190,7 +192,10 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   const fields = [
     {
       name: `📊 ${text('panel.thresholds', lang)}`,
-      value: SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], lang)).join('\n'),
+      value: [
+        thresholdHeader(),
+        ...SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], lang)),
+      ].join('\n'),
     },
     {
       name: `📌 ${text('panel.notes.name', lang)}`,

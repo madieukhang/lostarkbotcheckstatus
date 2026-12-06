@@ -94,7 +94,9 @@ function makeInteraction({ customId = '', userId = OFFICER, guildId = OWNER_GUIL
 const embedOf = (payload) => payload.embeds[0].toJSON();
 const rowsOf = (payload) => payload.components.map((row) => row.toJSON().components);
 const idsOf = (payload) => rowsOf(payload).map((row) => row.map(({ custom_id }) => custom_id));
-const thresholdLines = (payload) => embedOf(payload).fields[0].value.split('\n');
+const tableLines = (payload) => embedOf(payload).fields[0].value.split('\n');
+const headerLine = (payload) => tableLines(payload)[0];
+const thresholdLines = (payload) => tableLines(payload).slice(1);
 const lastCall = (interaction) => interaction.calls.at(-1);
 const modalInputs = (modal) => modal.toJSON().components.map(({ component }) => component);
 
@@ -317,19 +319,25 @@ test('the notes name the buff order and the support build of each class in every
   }
 });
 
-test('a threshold row shows each buff as an icon and a percentage, and the reset note names the buffs', () => {
-  for (const line of thresholdLines(buildWhitelistSupAutoPanel(makeConfig(), 'en'))) {
-    assert.equal(/Brand|Atk|Identity/.test(line), false);
+test('the threshold table has a header of the three buffs and rows of percentages only', () => {
+  const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
+  const header = headerLine(panel);
+  const positions = ['🎯', '⚔️', '✨'].map((icon) => header.indexOf(icon));
+  assert.ok(positions[0] > -1 && positions[0] < positions[1] && positions[1] < positions[2], 'Brand, Atk, Identity in order');
+
+  const rows = thresholdLines(panel);
+  assert.equal(rows.length, 4);
+  for (const row of rows) {
+    assert.equal(/Brand|Atk|Identity|🎯|⚔️|✨|<:/u.test(row), false, 'a row carries no buff name or icon');
+    assert.equal(row.split(' · ').length, header.split(' · ').length, 'a row has as many cells as the header');
   }
+
   const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
   assert.ok(embedOf(reset).fields.at(-1).value.includes('Brand `90%` · Atk `90%` · Identity `60%`'));
 });
 
-test('controls and field titles carry an icon, and each buff falls back to a plain icon', () => {
+test('controls and field titles carry an icon', () => {
   const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
-  for (const line of thresholdLines(panel)) {
-    assert.deepEqual(['🎯', '⚔️', '✨'].map((icon) => line.includes(icon)), [true, true, true]);
-  }
   for (const { name } of embedOf(panel).fields) assert.match(name, /^\p{Extended_Pictographic}/u);
 
   const controls = [
@@ -355,34 +363,29 @@ test('a threshold row names its class by icon alone once the class icon is uploa
   }
 });
 
-test('uploaded game icons replace the fallbacks class by class, and Valkyrie borrows the Paladin buff icons', () => {
+test('uploaded game icons replace the fallbacks: shared buff icons in the header, a build icon per class', () => {
   const uploaded = {
-    brand_bard: '<:brand_bard:1>',
-    brand_paladin: '<:brand_paladin:2>',
-    build_paladin: '<:build_paladin:6>',
-    atk_bard: '<:atk_bard:3>',
-    identity_paladin: '<:identity_paladin:4>',
-    build_bard: '<:build_bard:5>',
+    brand: '<:brand:1>',
+    atk: '<:atk:2>',
+    build_bard: '<:build_bard:3>',
+    build_valkyrie: '<:build_valkyrie:4>',
   };
   Object.assign(SUPPORT_ICON_EMOJI_MAP, uploaded);
   try {
     const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
-    const [bard, paladin, artist, valkyrie] = thresholdLines(panel);
-    assert.ok(bard.includes(uploaded.brand_bard) && bard.includes(uploaded.atk_bard));
-    assert.equal(bard.includes('🎯') || bard.includes('⚔️'), false);
-    assert.ok(bard.includes('✨'), 'Identity keeps its fallback while its icon is not uploaded');
-    assert.ok(paladin.includes(uploaded.brand_paladin) && paladin.includes(uploaded.identity_paladin));
-    assert.ok(paladin.includes('⚔️'), 'the Bard Atk icon does not stand in for Paladin');
-    assert.ok(valkyrie.includes(uploaded.brand_paladin) && valkyrie.includes(uploaded.identity_paladin), 'Valkyrie borrows the Paladin buff icons');
-    assert.ok(valkyrie.includes('⚔️'), 'a buff the lender has no icon for keeps the fallback');
-    assert.ok(artist.includes('🎯'), 'a class without an uploaded brand icon keeps the fallback');
+    const header = headerLine(panel);
+    assert.ok(header.includes(uploaded.brand) && header.includes(uploaded.atk));
+    assert.equal(header.includes('🎯') || header.includes('⚔️'), false);
+    assert.ok(header.includes('✨'), 'Identity keeps its fallback while its icon is not uploaded');
+    for (const row of thresholdLines(panel)) assert.equal(row.includes('<:'), false, 'rows carry no buff icon');
+
     const notes = embedOf(panel).fields[1].value;
     assert.ok(notes.includes(`${uploaded.build_bard} Desperate Salvation`));
-    assert.ok(notes.includes(`${uploaded.build_paladin} Blessed Aura`));
-    assert.equal(notes.includes(`${uploaded.build_paladin} Liberator`), false, 'a build icon is never borrowed');
+    assert.ok(notes.includes(`${uploaded.build_valkyrie} Liberator`));
+    assert.equal(notes.includes(`${uploaded.build_bard} Blessed Aura`), false, 'a build icon belongs to its own class');
 
     const reset = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
-    assert.equal(embedOf(reset).fields.at(-1).value.includes('<:'), false, 'the class-neutral reset note carries no class icon');
+    assert.equal(embedOf(reset).fields.at(-1).value.includes('<:'), false, 'the reset note carries no icon');
   } finally {
     for (const key of Object.keys(uploaded)) delete SUPPORT_ICON_EMOJI_MAP[key];
   }

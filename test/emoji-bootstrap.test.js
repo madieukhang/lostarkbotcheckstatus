@@ -53,7 +53,7 @@ test('LoaLogs emoji bootstrap uploads canonical art once and reuses it for alias
 test('every support icon file is a known key and is uploaded into the support icon map', async () => {
   const { supportIconsDir } = getEmojiAssetDirs();
   const fileBases = fs.readdirSync(supportIconsDir).map((file) => path.parse(file).name);
-  assert.ok(fileBases.includes('brand_bard'));
+  assert.ok(fileBases.includes('brand'));
   for (const fileBase of fileBases) assert.ok(SUPPORT_ICON_KEYS.has(fileBase), `${fileBase} is a known support icon key`);
 
   let nextId = 0;
@@ -68,8 +68,8 @@ test('every support icon file is a known key and is uploaded into the support ic
   try {
     const result = await bootstrapSupportEmoji(client, { mutationDelayMs: 0 });
     assert.equal(result.uploaded, fileBases.length);
-    assert.match(getSupportIconEmoji('brand', 'Bard'), /^<:brand_bard_[0-9a-f]{6}:emoji-[0-9]+>$/);
-    assert.equal(getSupportIconEmoji('brand', 'Sorceress'), '');
+    assert.match(getSupportIconEmoji('brand'), /^<:brand_[0-9a-f]{6}:emoji-[0-9]+>$/);
+    assert.equal(getSupportIconEmoji('brand_bard'), '');
   } finally {
     for (const key of Object.keys(SUPPORT_ICON_EMOJI_MAP)) delete SUPPORT_ICON_EMOJI_MAP[key];
   }
