@@ -74,12 +74,14 @@ The rules behind these commands are in [How lists work](#how-lists-work).
 
 ### Owner server
 
-`/la-stats`, `/la-remote` and `/la-reset` are registered only in `OWNER_GUILD_ID` and listed in
-`/la-help` there. Each also checks `SENIOR_APPROVER_IDS` in its handler: registration alone is
-not a permission.
+`/la-stats`, `/la-remote`, `/la-reset` and `/la-whitelist-sup-auto` are registered only in
+`OWNER_GUILD_ID` and listed in `/la-help` there. The first three also check `SENIOR_APPROVER_IDS`
+in their handlers, and `/la-whitelist-sup-auto` checks officers and seniors: registration alone
+is not a permission.
 
 - `/la-stats`: process-lifetime ScraperAPI request totals, success/failure split, network errors and per-key counts.
 - `/la-reset`: clears the stored server status; the next check starts over without an online alert.
+- `/la-whitelist-sup-auto`: a private panel for the support auto-whitelist settings, shared bot-wide. It switches the proposals on or off (off by default), edits the Brand / Atk / Identity thresholds of Bard, Paladin, Artist and Valkyrie through a form (whole numbers 0-100, default 90 / 90 / 60), and resets them after a confirmation. Officers and seniors only, in the owner server; every button and form checks again. The panel only holds the settings: proposals start once a log source is connected to the bot.
 - `/la-remote action:<action>`: `view`, `evidencechannel` (sets the evidence channel), `defaultscope`, `syncimages` and `leave`.
   - `syncimages` copies images archived before the database copy existed into MongoDB, up to 12 minutes per run.
   - `leave guild:<server>` removes the bot from a server after a confirmation card. Only the application owner (the Developer Portal owner, also in `SENIOR_APPROVER_IDS`) may use it. The `guild` option suggests server names. The owner server and any server holding a channel named in `CHANNEL_ID`, `LIST_NOTIFY_CHANNEL_IDS` or `AUTO_CHECK_CHANNEL_IDS` are refused, and the server's saved settings and entries stay.

@@ -1,0 +1,308 @@
+/**
+ * handlers/setup/whitelistSupAuto.js
+ * /la-whitelist-sup-auto: the private panel where officers and seniors in the
+ * owner server switch support auto-whitelist proposals on or off and edit the
+ * Brand / Atk / Identity thresholds of each support class. Every button and
+ * form reads the shared config again, so the panel keeps no session state.
+ */
+
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  LabelBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from 'discord.js';
+
+import config from '../../config.js';
+import { getClassEmoji } from '../../models/Class.js';
+import UserPreference from '../../models/UserPreference.js';
+import { DEFAULT_SUPPORT_THRESHOLDS, SUPPORT_CLASSES } from '../../models/WhitelistSupAutoConfig.js';
+import { getUserLanguage, t } from '../../services/i18n/index.js';
+import {
+  getWhitelistSupAutoConfig,
+  isDefaultThresholdRow,
+  resetWhitelistSupAutoThresholds,
+  setSupportClassThresholds,
+  setWhitelistSupAutoEnabled,
+} from '../../services/whitelist-sup-auto/store.js';
+import { NoticeKind } from '../../utils/alertEmbed.js';
+import { isOfficerOrSenior } from '../../utils/approverRoles.js';
+import { createArtistEmbed } from '../../utils/artistVoice.js';
+import {
+  deferEphemeralReply,
+  deferUpdate,
+  editAlert,
+  editPayload,
+  replyAlert,
+  updatePayload,
+} from '../../utils/interactionReplies.js';
+import { COLORS, relativeTime } from '../../utils/ui.js';
+
+const BUTTON_PREFIX = 'wlsupauto:';
+const MODAL_PREFIX = 'wlsupauto-modal:';
+
+export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
+  buttonPrefix: BUTTON_PREFIX,
+  modalPrefix: MODAL_PREFIX,
+  inputs: Object.freeze({
+    brand: 'wlsupauto_brand',
+    buffAtk: 'wlsupauto_atk',
+    identity: 'wlsupauto_identity',
+  }),
+});
+
+// Display and form order of the three thresholds.
+const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
+const THRESHOLD_PATTERN = /^\d{1,3}$/;
+const THRESHOLD_MAX = 100;
+
+const STATE_STYLE = Object.freeze({
+  on: { icon: '🟢', color: COLORS.success },
+  off: { icon: '⚪', color: COLORS.muted },
+});
+
+// The switch names the state a click saves, so a click on a stale panel
+// cannot flip the feature the wrong way.
+const TOGGLE_BUTTON = Object.freeze({
+  on: { labelKey: 'turnOn', style: ButtonStyle.Success },
+  off: { labelKey: 'turnOff', style: ButtonStyle.Secondary },
+});
+
+const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
+
+function thresholdText(row, lang) {
+  return THRESHOLD_KEYS.map((key) => `${text(`fields.${key}`, lang)} \`${row[key]}\``).join(' · ');
+}
+
+function classLine(className, row, lang) {
+  const emoji = getClassEmoji(className);
+  const edited = isDefaultThresholdRow(row) ? '' : ` · *${text('panel.edited', lang)}*`;
+  return `${emoji ? `${emoji} ` : ''}**${className}** · ${thresholdText(row, lang)}${edited}`;
+}
+
+function classButton(className) {
+  const button = new ButtonBuilder()
+    .setCustomId(`${BUTTON_PREFIX}edit:${className}`)
+    .setLabel(className)
+    .setStyle(ButtonStyle.Secondary);
+  const emoji = getClassEmoji(className);
+  return emoji ? button.setEmoji(emoji) : button;
+}
+
+function actionButton(action, labelKey, style, lang) {
+  return new ButtonBuilder()
+    .setCustomId(`${BUTTON_PREFIX}${action}`)
+    .setLabel(text(`buttons.${labelKey}`, lang))
+    .setStyle(style);
+}
+
+function panelRows(enabled, lang) {
+  const target = enabled ? 'off' : 'on';
+  const toggle = TOGGLE_BUTTON[target];
+  return [
+    new ActionRowBuilder().addComponents(SUPPORT_CLASSES.map(classButton)),
+    new ActionRowBuilder().addComponents(
+      actionButton(`toggle:${target}`, toggle.labelKey, toggle.style, lang),
+      actionButton('reset', 'reset', ButtonStyle.Secondary, lang),
+    ),
+  ];
+}
+
+function resetConfirmRows(lang) {
+  return [
+    new ActionRowBuilder().addComponents(
+      actionButton('reset-confirm', 'resetConfirm', ButtonStyle.Danger, lang),
+      actionButton('reset-cancel', 'resetCancel', ButtonStyle.Secondary, lang),
+    ),
+  ];
+}
+
+/**
+ * The panel card and its buttons for one read of the shared config.
+ * @param {{enabled: boolean, thresholds: Record<string, {brand: number, buffAtk: number, identity: number}>, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
+ * @param {string} lang - viewer language
+ * @param {{confirmReset?: boolean}} [options] - show the reset question in place of the controls
+ * @returns {{embeds: import('discord.js').EmbedBuilder[], components: ActionRowBuilder[]}}
+ */
+export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = false } = {}) {
+  const state = panelConfig.enabled ? 'on' : 'off';
+  const { icon, color } = STATE_STYLE[state];
+  const lastChange = panelConfig.updatedByUserId
+    ? `<@${panelConfig.updatedByUserId}> ${relativeTime(panelConfig.updatedAt)}`.trim()
+    : '';
+  const fields = [
+    {
+      name: text('panel.thresholds', lang),
+      value: SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], lang)).join('\n'),
+    },
+    { name: text('panel.measured.name', lang), value: text('panel.measured.value', lang) },
+    { name: text('panel.lastChange', lang), value: lastChange },
+    {
+      name: `⚠️ ${text('reset.title', lang)}`,
+      value: confirmReset ? text('reset.description', lang, { defaults: thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang) }) : '',
+    },
+  ].filter(({ value }) => value);
+  const embed = createArtistEmbed()
+    .setTitle(`✅ ${text('panel.title', lang)}`)
+    .setDescription(`${icon} **${text(`panel.${state}`, lang)}**\n${text('panel.summary', lang)}`)
+    .addFields(fields)
+    .setColor(confirmReset ? COLORS.warning : color);
+  return {
+    embeds: [embed],
+    components: confirmReset ? resetConfirmRows(lang) : panelRows(panelConfig.enabled, lang),
+  };
+}
+
+/**
+ * The form that edits the three thresholds of one support class.
+ * @param {string} className - support class the form saves to
+ * @param {{brand: number, buffAtk: number, identity: number}} row - current thresholds, filled in
+ * @param {string} lang - viewer language
+ * @returns {ModalBuilder}
+ */
+export function buildThresholdModal(className, row, lang) {
+  return new ModalBuilder()
+    .setCustomId(`${MODAL_PREFIX}${className}`)
+    .setTitle(text('modal.title', lang, { class: className }))
+    .addLabelComponents(THRESHOLD_KEYS.map((key) => new LabelBuilder()
+      .setLabel(text(`modal.labels.${key}`, lang))
+      .setTextInputComponent(new TextInputBuilder()
+        .setCustomId(WHITELIST_SUP_AUTO_IDS.inputs[key])
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(3)
+        .setValue(String(row[key])))));
+}
+
+function parseThreshold(raw) {
+  const trimmed = String(raw ?? '').trim();
+  const value = Number(trimmed);
+  return THRESHOLD_PATTERN.test(trimmed) && value <= THRESHOLD_MAX ? value : null;
+}
+
+/**
+ * Read the three submitted thresholds. A threshold is a whole number from 0
+ * to 100; the comparison against a log never rounds, so a decimal here would
+ * promise a precision the form does not offer.
+ * @param {{brand: string, buffAtk: string, identity: string}} raw - submitted text per threshold
+ * @returns {{thresholds: {brand: number|null, buffAtk: number|null, identity: number|null}, invalid: string[]}} parsed values, and the keys that did not parse
+ */
+export function parseThresholdInputs(raw) {
+  const parsed = THRESHOLD_KEYS.map((key) => [key, parseThreshold(raw[key])]);
+  return {
+    thresholds: Object.fromEntries(parsed),
+    invalid: parsed.filter(([, value]) => value === null).map(([key]) => key),
+  };
+}
+
+/**
+ * Build the command, button and form handlers of the panel.
+ * @param {object} [deps]
+ * @param {Function} [deps.getConfig] - reads the normalized shared config
+ * @param {Function} [deps.setEnabled] - saves the on/off switch
+ * @param {Function} [deps.setThresholds] - saves one class's thresholds
+ * @param {Function} [deps.resetThresholds] - restores every class's defaults
+ * @param {(userId: string) => boolean} [deps.canEdit] - whether the user may change the config
+ * @param {(userId: string) => Promise<string>} [deps.getLang] - the user's language
+ * @param {string} [deps.ownerGuildId] - the only server the panel answers in
+ * @returns {{handleCommand: Function, handleButton: Function, handleModal: Function}}
+ */
+export function createWhitelistSupAutoHandlers({
+  getConfig = getWhitelistSupAutoConfig,
+  setEnabled = setWhitelistSupAutoEnabled,
+  setThresholds = setSupportClassThresholds,
+  resetThresholds = resetWhitelistSupAutoThresholds,
+  canEdit = isOfficerOrSenior,
+  getLang = (userId) => getUserLanguage(userId, { UserPreferenceModel: UserPreference }),
+  ownerGuildId = config.ownerGuildId,
+} = {}) {
+  // Asked on the command and again on every click and form: registering the
+  // command in the owner server is not a permission, and a role can be
+  // removed while a panel is open.
+  const ACCESS_RULES = [
+    { key: 'ownerServerOnly', refuses: (interaction) => interaction.guildId !== ownerGuildId },
+    { key: 'approverOnly', refuses: (interaction) => !canEdit(interaction.user.id) },
+  ];
+
+  function findRefusal(interaction, lang) {
+    const rule = ACCESS_RULES.find(({ refuses }) => refuses(interaction));
+    return rule ? { kind: NoticeKind.GUARD, ...text(rule.key, lang) } : null;
+  }
+
+  // The caller's language, or null after a refusal was answered privately.
+  async function admit(interaction, refuse) {
+    const lang = await getLang(interaction.user.id);
+    const refusal = findRefusal(interaction, lang);
+    if (!refusal) return lang;
+    await refuse(interaction, refusal);
+    return null;
+  }
+
+  async function redraw(interaction, lang, options) {
+    await updatePayload(interaction, buildWhitelistSupAutoPanel(await getConfig(), lang, options));
+  }
+
+  // A write answers through the deferred update, since the database call can
+  // outlast Discord's three-second window.
+  async function saveAndRedraw(interaction, lang, save) {
+    await deferUpdate(interaction);
+    const saved = await save({ userId: interaction.user.id, userTag: interaction.user.tag });
+    await editPayload(interaction, buildWhitelistSupAutoPanel(saved, lang));
+  }
+
+  const BUTTON_ACTIONS = {
+    edit: async (interaction, lang, className) => {
+      const { thresholds } = await getConfig();
+      await interaction.showModal(buildThresholdModal(className, thresholds[className], lang));
+    },
+    toggle: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setEnabled(target === 'on', audit)),
+    reset: (interaction, lang) => redraw(interaction, lang, { confirmReset: true }),
+    'reset-confirm': (interaction, lang) => saveAndRedraw(interaction, lang, resetThresholds),
+    'reset-cancel': (interaction, lang) => redraw(interaction, lang),
+  };
+
+  /** Show the panel to an officer or senior in the owner server. */
+  async function handleCommand(interaction) {
+    await deferEphemeralReply(interaction);
+    const lang = await admit(interaction, editAlert);
+    if (!lang) return;
+    await editPayload(interaction, buildWhitelistSupAutoPanel(await getConfig(), lang));
+  }
+
+  /** Run the panel button named by the custom id after the access check. */
+  async function handleButton(interaction) {
+    const lang = await admit(interaction, replyAlert);
+    if (!lang) return;
+    const [action, argument] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
+    await BUTTON_ACTIONS[action]?.(interaction, lang, argument);
+  }
+
+  /** Save a submitted threshold form, or name the fields that did not parse. */
+  async function handleModal(interaction) {
+    const lang = await admit(interaction, replyAlert);
+    if (!lang) return;
+    const className = interaction.customId.slice(MODAL_PREFIX.length);
+    const { thresholds, invalid } = parseThresholdInputs(Object.fromEntries(
+      THRESHOLD_KEYS.map((key) => [key, interaction.fields.getTextInputValue(WHITELIST_SUP_AUTO_IDS.inputs[key])]),
+    ));
+    if (invalid.length) {
+      await replyAlert(interaction, {
+        kind: NoticeKind.INPUT,
+        ...text('invalidInput', lang, { fields: invalid.map((key) => text(`fields.${key}`, lang)).join(', ') }),
+      });
+      return;
+    }
+    await saveAndRedraw(interaction, lang, (audit) => setThresholds(className, thresholds, audit));
+  }
+
+  return { handleCommand, handleButton, handleModal };
+}
+
+export const {
+  handleCommand: handleWhitelistSupAutoCommand,
+  handleButton: handleWhitelistSupAutoButton,
+  handleModal: handleWhitelistSupAutoModal,
+} = createWhitelistSupAutoHandlers();

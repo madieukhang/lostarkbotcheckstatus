@@ -25,6 +25,12 @@ import { handleSearchCommand } from '../handlers/search/index.js';
 import { handleSetupCommand } from '../handlers/setup/guildSetup.js';
 import { handleSetupRemoteCommand } from '../handlers/setup/remote.js';
 import { handleRemoteGuildAutocomplete } from '../handlers/setup/remoteServers.js';
+import {
+  WHITELIST_SUP_AUTO_IDS,
+  handleWhitelistSupAutoButton,
+  handleWhitelistSupAutoCommand,
+  handleWhitelistSupAutoModal,
+} from '../handlers/setup/whitelistSupAuto.js';
 import { handleStatsCommand } from '../handlers/meta/stats.js';
 import { handleHelpCommand, handleHelpSelect } from '../handlers/meta/help.js';
 import { createOcrModeCommandHandler } from '../handlers/list/check/mode.js';
@@ -184,6 +190,11 @@ export function findCustomIdRoute(routes, customId) {
 export function createButtonRoutes(listHandlers) {
   return [
     {
+      prefixes: [WHITELIST_SUP_AUTO_IDS.buttonPrefix],
+      label: '[la-whitelist-sup-auto] Button error:',
+      handle: handleWhitelistSupAutoButton,
+    },
+    {
       prefixes: ['listadd_overwrite:', 'listadd_keep:'],
       label: '[list] Overwrite button error:',
       handle: (interaction) => listHandlers.handleListAddOverwriteButton(interaction),
@@ -310,6 +321,11 @@ export function createModalRoutes(listHandlers) {
       label: '[quickadd] Modal error:',
       handle: (interaction) => listHandlers.handleQuickAddFormSubmit(interaction),
     },
+    {
+      prefixes: [WHITELIST_SUP_AUTO_IDS.modalPrefix],
+      label: '[la-whitelist-sup-auto] Form error:',
+      handle: handleWhitelistSupAutoModal,
+    },
   ];
 }
 
@@ -338,6 +354,7 @@ export function createCommandRoutes({ systemHandlers, listHandlers }) {
     'la-stats': handleStatsCommand,
     'la-setup': handleSetupCommand,
     'la-remote': handleSetupRemoteCommand,
+    'la-whitelist-sup-auto': handleWhitelistSupAutoCommand,
     'la-help': handleHelpCommand,
     'la-language-switch': handleLanguageSwitchCommand,
   };

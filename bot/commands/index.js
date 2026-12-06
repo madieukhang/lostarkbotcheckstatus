@@ -509,6 +509,13 @@ function remoteCommand(name) {
     );
 }
 
+function whitelistSupAutoCommand(name) {
+  return new SlashCommandBuilder()
+    .setName(name)
+    .setDescription(commandText('whitelistSupAuto.description'))
+    .setDMPermission(false);
+}
+
 const PUBLIC_COMMAND_DEFS = [
   ['la-status', statusCommand],
   ['la-roster', rosterCommand],
@@ -526,6 +533,7 @@ const OWNER_COMMAND_DEFS = [
   ['la-stats', statsCommand],
   ['la-remote', remoteCommand],
   ['la-reset', resetCommand],
+  ['la-whitelist-sup-auto', whitelistSupAutoCommand],
 ];
 
 export function buildCommands() {

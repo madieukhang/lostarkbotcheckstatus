@@ -649,4 +649,23 @@ export default {
     summaryFooter: '{user} が移行 · 何度再実行しても安全ですの', nothingFooter: 'いつ再実行しても安全ですの',
     startingFooter: '1件ずつ: リンク更新 -> ダウンロード -> 保管 · 約1-2秒', moreErrors: '…ほか {count} 件',
   },
+  whitelistSupAuto: {
+    ownerServerOnly: { title: 'オーナーサーバー専用', description: 'このパネルはオーナーサーバーでのみ使えますの。' },
+    approverOnly: { title: 'Officer / Senior 専用', description: 'サポート自動ホワイトリストの設定を変更できるのは Officer と Senior だけですの。' },
+    invalidInput: { title: '0 から 100 の整数で入力してください', description: '次のしきい値は 0 から 100 の整数が必要ですの: **{fields}**。何も保存していませんの。' },
+    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity' },
+    panel: {
+      title: 'サポート自動ホワイトリスト',
+      on: 'オン',
+      off: 'オフ',
+      summary: 'オンの間、Hard または Nightmare のレイドを 1 回クリアし、すべてのゲートで 3 つのしきい値を満たしたサポートを、ホワイトリスト提案として承認者に送りますの。承認なしで追加されることはありませんの。',
+      thresholds: 'しきい値 · 3 つすべて必要',
+      edited: '変更済み',
+      measured: { name: '計測方法', value: '各数値はサポートと同じパーティの DPS 3 人の平均で、切り上げずに比較しますの: 89.9 は 90 を満たしませんの。' },
+      lastChange: '最終変更',
+    },
+    buttons: { turnOn: 'オンにする', turnOff: 'オフにする', reset: 'デフォルトに戻す', resetConfirm: 'しきい値をリセット', resetCancel: 'キャンセル' },
+    reset: { title: 'しきい値をリセットしますか？', description: '4 クラスすべてが {defaults} に戻りますの。オン/オフの設定はそのままですの。' },
+    modal: { title: '{class} のしきい値', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)' } },
+  },
 };

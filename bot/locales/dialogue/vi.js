@@ -678,4 +678,23 @@ export default {
     summaryFooter: 'Chuyển bởi {user} · có thể chạy lại an toàn', nothingFooter: 'Chạy lại bất cứ lúc nào cũng an toàn',
     startingFooter: 'Mỗi mục: làm mới link -> tải về -> lưu vào kho · khoảng 1-2 giây', moreErrors: '…và thêm {count} lỗi',
   },
+  whitelistSupAuto: {
+    ownerServerOnly: { title: 'Chỉ dùng ở server chủ', description: 'Bảng này chỉ hoạt động trong server chủ.' },
+    approverOnly: { title: 'Chỉ Officer hoặc Senior', description: 'Chỉ Officer và Senior mới đổi được cài đặt tự đề xuất whitelist cho support.' },
+    invalidInput: { title: 'Hãy nhập số nguyên từ 0 đến 100', description: 'Các ngưỡng này cần số nguyên từ 0 đến 100: **{fields}**. Chưa có gì được lưu.' },
+    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity' },
+    panel: {
+      title: 'Tự đề xuất whitelist cho support',
+      on: 'Đang bật',
+      off: 'Đang tắt',
+      summary: 'Khi đang bật, support nào đạt cả ba ngưỡng ở mọi gate của một lần clear raid Hard hoặc Nightmare sẽ được gửi cho approver dưới dạng đề xuất whitelist. Không ai được thêm khi chưa có người duyệt.',
+      thresholds: 'Ngưỡng · phải đạt cả ba',
+      edited: 'đã sửa',
+      measured: { name: 'Cách tớ đo', value: 'Mỗi chỉ số là trung bình của 3 DPS cùng party với support, so mà không làm tròn lên: 89.9 không qua được ngưỡng 90.' },
+      lastChange: 'Lần đổi gần nhất',
+    },
+    buttons: { turnOn: 'Bật', turnOff: 'Tắt', reset: 'Về mặc định', resetConfirm: 'Đặt lại ngưỡng', resetCancel: 'Hủy' },
+    reset: { title: 'Đặt lại các ngưỡng?', description: 'Cả bốn class quay về {defaults}. Công tắc bật/tắt giữ nguyên.' },
+    modal: { title: 'Ngưỡng của {class}', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)' } },
+  },
 };

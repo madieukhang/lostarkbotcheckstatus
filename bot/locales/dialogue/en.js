@@ -874,4 +874,23 @@ export default {
     startingFooter: 'Each entry: refresh URL -> download -> archive · about 1-2s each',
     moreErrors: '…and {count} more',
   },
+  whitelistSupAuto: {
+    ownerServerOnly: { title: 'Owner server only', description: 'This panel only works in the owner server.' },
+    approverOnly: { title: 'Officer or Senior access only', description: 'Only officers and seniors can change the support auto-whitelist settings.' },
+    invalidInput: { title: 'Use whole numbers from 0 to 100', description: 'These thresholds need a whole number from 0 to 100: **{fields}**. Nothing was saved.' },
+    fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity' },
+    panel: {
+      title: 'Support auto-whitelist',
+      on: 'On',
+      off: 'Off',
+      summary: 'While this is on, a support who meets all three thresholds on every gate of one Hard or Nightmare raid clear is sent to the approvers as a whitelist proposal. Nothing is added without an approval.',
+      thresholds: 'Thresholds · all three must be met',
+      edited: 'edited',
+      measured: { name: 'How I measure', value: 'Each number is the average over the 3 DPS in the support\'s party, compared without rounding up: 89.9 does not pass 90.' },
+      lastChange: 'Last change',
+    },
+    buttons: { turnOn: 'Turn on', turnOff: 'Turn off', reset: 'Reset to defaults', resetConfirm: 'Reset thresholds', resetCancel: 'Cancel' },
+    reset: { title: 'Reset the thresholds?', description: 'All four classes go back to {defaults}. The on/off switch stays as it is.' },
+    modal: { title: '{class} thresholds', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)' } },
+  },
 };
