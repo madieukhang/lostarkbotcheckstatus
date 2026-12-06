@@ -692,7 +692,7 @@ export default {
       notes: { name: 'Lưu ý', value: '• Thứ tự cột: {order}.\n• Tính trung bình 3 DPS cùng party, không làm tròn lên (89.9% không đạt 90%).\n• Chỉ tính nhánh support: {builds}.\n• Bard: cột {z1} Identity là Z1 (Serenade of Courage), còn {z2} là Z2 (Major Chord) với ngưỡng riêng. Cả hai tính theo uptime 3-bar quy đổi: 1/3 thời gian 1-bar + 2/3 thời gian 2-bar + thời gian 3-bar.' },
       lastChange: 'Cập nhật gần nhất',
     },
-    buttons: { turnOn: 'Bật', turnOff: 'Tắt', reset: 'Về mặc định', resetConfirm: 'Xác nhận đặt lại', resetCancel: 'Hủy' },
+    buttons: { turnOn: 'Bật', turnOff: 'Tắt', reset: 'Về mặc định', resetConfirm: 'Xác nhận đặt lại', resetCancel: 'Hủy', refresh: 'Làm mới' },
     reset: { title: 'Đặt lại ngưỡng về mặc định?', description: 'Cả 4 class sẽ quay về {defaults}. Trạng thái bật/tắt vẫn giữ nguyên nhé.' },
     modal: { title: 'Chỉnh ngưỡng {class}', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)', identityZ1: 'Identity Z1 % (0-100)', identityZ2: 'Identity Z2 % (0-100)' } },
   },

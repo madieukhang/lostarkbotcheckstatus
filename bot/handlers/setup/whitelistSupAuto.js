@@ -98,8 +98,10 @@ const THRESHOLD_ICON = Object.freeze({
 
 // An icon is narrower than a value cell, so the header pads each icon on both
 // sides to sit above its column: one thin space per digit past the first of
-// the column's widest value. The step is chosen from a Discord desktop
-// screenshot, not measured.
+// the column's widest value, and one more after the icon. Measured on a
+// Discord desktop screenshot of the panel: without that last space each
+// header cell ran about 3 px short of its value cell, so the icons drifted
+// left column by column (1.5 px off at Brand, 11 px at Z2).
 const HEADER_PAD_STEP = '\u2005';
 // The header cell above the class column: an emoji as wide as a class icon.
 const HEADER_CORNER = '▪️';
@@ -140,7 +142,7 @@ function thresholdHeader(widths) {
   const columns = [...THRESHOLD_KEYS.map((key) => ({ key, ...THRESHOLD_ICON[key] })), ...EXTRA_COLUMNS];
   const cells = columns.map((column) => {
     const pad = HEADER_PAD_STEP.repeat(widths[column.key] - 1);
-    return `${pad}${iconOf(column)}${pad}`;
+    return `${pad}${iconOf(column)}${pad}${HEADER_PAD_STEP}`;
   });
   return [HEADER_CORNER, ...cells].join(' · ');
 }
@@ -214,6 +216,7 @@ function panelRows(enabled, lang) {
     new ActionRowBuilder().addComponents(
       actionButton(`toggle:${target}`, toggle.labelKey, toggle.style, toggle.emoji, lang),
       actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
+      actionButton('refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
     ),
   ];
 }
@@ -383,6 +386,9 @@ export function createWhitelistSupAutoHandlers({
     reset: (interaction, lang) => redraw(interaction, lang, { confirmReset: true }),
     'reset-confirm': (interaction, lang) => saveAndRedraw(interaction, lang, resetThresholds),
     'reset-cancel': (interaction, lang) => redraw(interaction, lang),
+    // Reads the shared config again, so changes another officer saved show up
+    // without running the command again.
+    refresh: (interaction, lang) => redraw(interaction, lang),
   };
 
   /** Show the panel to an officer or senior in the owner server. */

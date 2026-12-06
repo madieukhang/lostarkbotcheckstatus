@@ -888,7 +888,7 @@ export default {
       notes: { name: 'Notes', value: '• Column order: {order}.\n• 3-DPS party average, never rounded up (89.9% does not pass 90%).\n• Support builds only: {builds}.\n• Bard: {z1} Identity is Z1 (Serenade of Courage) and {z2} is Z2 (Major Chord), with its own threshold. Both count effective 3-bar uptime: 1/3 of 1-bar + 2/3 of 2-bar + 3-bar.' },
       lastChange: 'Last updated',
     },
-    buttons: { turnOn: 'Turn on', turnOff: 'Turn off', reset: 'Reset defaults', resetConfirm: 'Confirm reset', resetCancel: 'Cancel' },
+    buttons: { turnOn: 'Turn on', turnOff: 'Turn off', reset: 'Reset defaults', resetConfirm: 'Confirm reset', resetCancel: 'Cancel', refresh: 'Refresh' },
     reset: { title: 'Reset thresholds to defaults?', description: 'All 4 classes will reset to {defaults}. The on/off switch stays unchanged.' },
     modal: { title: 'Edit {class} thresholds', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)', identityZ1: 'Identity Z1 % (0-100)', identityZ2: 'Identity Z2 % (0-100)' } },
   },

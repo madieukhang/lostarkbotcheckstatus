@@ -125,13 +125,13 @@ test('the panel lists each support class with its thresholds, and a row ends at 
   for (const line of lines) assert.ok(line.endsWith('%`'), `an edited row carries no marker: ${line}`);
 });
 
-test('the panel offers one edit button per class, a switch naming its target state, and a reset', () => {
+test('the panel offers one edit button per class, a switch naming its target state, a reset and a refresh', () => {
   const off = buildWhitelistSupAutoPanel(makeConfig(), 'en');
   const on = buildWhitelistSupAutoPanel(makeConfig({ enabled: true }), 'en');
 
   assert.deepEqual(idsOf(off), [
     ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie'],
-    ['wlsupauto:toggle:on', 'wlsupauto:reset'],
+    ['wlsupauto:toggle:on', 'wlsupauto:reset', 'wlsupauto:refresh'],
   ]);
   assert.equal(idsOf(on)[1][0], 'wlsupauto:toggle:off');
   assert.ok(embedOf(off).description.includes(t('dialogue.whitelistSupAuto.panel.off', 'en')));
@@ -174,7 +174,7 @@ test('the command shows the panel to an officer in the owner server and turns ev
   const officer = makeInteraction();
   await handlers.handleCommand(officer);
   assert.equal(officer.calls[0][0], 'deferReply');
-  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:reset']);
+  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:reset', 'wlsupauto:refresh']);
 
   for (const stranger of [makeInteraction({ userId: 'user-member' }), makeInteraction({ guildId: 'guild-other' })]) {
     await handlers.handleCommand(stranger);
@@ -193,6 +193,22 @@ test('the switch saves the state its button names and redraws the panel', async 
   assert.deepEqual(store.state.writes, [['enabled', true, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
   assert.equal(idsOf(lastCall(interaction)[1])[1][0], 'wlsupauto:toggle:off');
+});
+
+test('the refresh button redraws the panel from the shared config and writes nothing', async () => {
+  const store = makeStore();
+  const handlers = makeHandlers(store);
+  store.state.config = makeConfig({ enabled: true });
+  store.state.config.thresholds.Artist = { brand: 97, buffAtk: 91, identity: 70 };
+
+  const interaction = makeInteraction({ customId: 'wlsupauto:refresh' });
+  await handlers.handleButton(interaction);
+
+  const [name, payload] = lastCall(interaction);
+  assert.equal(name, 'update');
+  assert.deepEqual(thresholdLines(payload)[2].match(/\d+(?=%`)/g), ['97', '91', '70'], 'another officer\'s change shows up');
+  assert.equal(idsOf(payload)[1][0], 'wlsupauto:toggle:off');
+  assert.deepEqual(store.state.writes, []);
 });
 
 test('a class button opens the form without writing', async () => {
@@ -346,7 +362,7 @@ test('controls and field titles carry an icon', () => {
     ...rowsOf(buildWhitelistSupAutoPanel(makeConfig({ enabled: true }), 'en'))[1].slice(0, 1),
     ...rowsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true }))[0],
   ];
-  assert.equal(controls.length, 5);
+  assert.equal(controls.length, 6);
   for (const control of controls) assert.ok(control.emoji?.name, `${control.custom_id} has an icon`);
 });
 
@@ -413,6 +429,11 @@ test('a header icon is padded in step with the width of its column', () => {
   const wide = buildWhitelistSupAutoPanel(config, 'en');
   assert.equal(padOf(wide, 1), padOf(base, 1) + 1, 'a wider brand column pads its icon more');
   assert.equal(padOf(wide, 2), padOf(base, 2), 'the other columns keep their pad');
+
+  for (const cell of headerLine(base).split(' · ').slice(1)) {
+    const [lead, trail] = [cell.match(/^\u2005*/)[0].length, cell.match(/\u2005*$/)[0].length];
+    assert.equal(trail, lead + 1, 'one more thin space after the icon than before it keeps the columns from drifting');
+  }
 });
 
 test('Bard\'s Z2 is a fourth header column, with Bard\'s value under it', () => {

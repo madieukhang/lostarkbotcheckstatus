@@ -663,7 +663,7 @@ export default {
       notes: { name: 'メモ', value: '• 列の並び: {order}\n• 同パーティ DPS 3 人の平均（切り上げなし: 89.9% は 90% 未満）\n• サポートビルドのみ対象: {builds}\n• Bard: {z1} Identity 列は Z1 (Serenade of Courage)、{z2} は Z2 (Major Chord) で別しきい値。どちらも実効 3 段換算（1 段 × 1/3 + 2 段 × 2/3 + 3 段）' },
       lastChange: '最終更新',
     },
-    buttons: { turnOn: 'オンにする', turnOff: 'オフにする', reset: 'デフォルトに戻す', resetConfirm: 'リセット確定', resetCancel: 'キャンセル' },
+    buttons: { turnOn: 'オンにする', turnOff: 'オフにする', reset: 'デフォルトに戻す', resetConfirm: 'リセット確定', resetCancel: 'キャンセル', refresh: '再読み込み' },
     reset: { title: 'しきい値をデフォルトに戻しますか？', description: '4 クラスすべて {defaults} に戻りますわ。オン/オフの状態はそのままですの。' },
     modal: { title: '{class} のしきい値を編集', labels: { brand: 'Brand % (0-100)', buffAtk: 'Atk buff % (0-100)', identity: 'Identity % (0-100)', identityZ1: 'Identity Z1 % (0-100)', identityZ2: 'Identity Z2 % (0-100)' } },
   },
