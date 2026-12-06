@@ -97,8 +97,6 @@ const ACTION_ARGUMENTS = Object.freeze({
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
 
-// With a class, each buff carries its icon. The class-neutral form (the reset
-// note) stays plain, since brand art belongs to a class.
 // The uploaded game icon of one buff for a class, its own or a borrowed one.
 function buffIcon(kind, className) {
   const lender = BUFF_ICON_LENDER[className];
