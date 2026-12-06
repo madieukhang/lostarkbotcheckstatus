@@ -172,6 +172,8 @@ export function createAutoWhitelistSubmitter({
       brandTenths: metrics.brandTenths,
       buffAtkTenths: metrics.buffAtkTenths,
       identityTenths: metrics.identityTenths,
+      identityZ2Tenths: metrics.identityZ2Tenths ?? null,
+      bardBreakdown: metrics.bardBreakdown || '',
       logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
       seenAt: now,
     };

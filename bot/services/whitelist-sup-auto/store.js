@@ -7,6 +7,7 @@
 import { connectDB } from '../../db.js';
 import WhitelistSupAutoConfig, {
   CONFIG_SINGLETON_KEY,
+  DEFAULT_BARD_IDENTITY_Z2,
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
   buildDefaultSupportThresholds,
@@ -17,23 +18,29 @@ import { isValidThresholdValue, normalizeSupportClassName } from './evaluator.js
 
 export const DEFAULT_REJECTION_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
-function normalizeThresholdRow(row) {
-  return {
+function normalizeThresholdRow(row, className) {
+  const base = {
     brand: isValidThresholdValue(row?.brand) ? row.brand : DEFAULT_SUPPORT_THRESHOLDS.brand,
     buffAtk: isValidThresholdValue(row?.buffAtk) ? row.buffAtk : DEFAULT_SUPPORT_THRESHOLDS.buffAtk,
     identity: isValidThresholdValue(row?.identity) ? row.identity : DEFAULT_SUPPORT_THRESHOLDS.identity,
   };
+  if (className === 'Bard') {
+    base.identityZ2 = isValidThresholdValue(row?.identityZ2)
+      ? row.identityZ2
+      : DEFAULT_BARD_IDENTITY_Z2;
+  }
+  return base;
 }
 
 /**
  * Normalize a persisted or missing config document into a complete plain object.
  * @param {object | null | undefined} doc
- * @returns {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number }>, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
+ * @returns {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
  */
 export function normalizeWhitelistSupAutoConfig(doc) {
   const thresholds = {};
   for (const className of SUPPORT_CLASSES) {
-    thresholds[className] = normalizeThresholdRow(doc?.thresholds?.[className]);
+    thresholds[className] = normalizeThresholdRow(doc?.thresholds?.[className], className);
   }
   return {
     enabled: doc?.enabled === true,
@@ -46,15 +53,21 @@ export function normalizeWhitelistSupAutoConfig(doc) {
 
 /**
  * Whether a class threshold row matches the built-in defaults.
- * @param {{ brand: number, buffAtk: number, identity: number }} row
+ * @param {{ brand: number, buffAtk: number, identity: number, identityZ2?: number }} row
+ * @param {string} [className]
  * @returns {boolean}
  */
-export function isDefaultThresholdRow(row) {
-  return (
+export function isDefaultThresholdRow(row, className = '') {
+  const baseMatches = (
     row?.brand === DEFAULT_SUPPORT_THRESHOLDS.brand
     && row?.buffAtk === DEFAULT_SUPPORT_THRESHOLDS.buffAtk
     && row?.identity === DEFAULT_SUPPORT_THRESHOLDS.identity
   );
+  if (!baseMatches) return false;
+  if (className === 'Bard' || row?.identityZ2 !== undefined) {
+    return (row?.identityZ2 ?? DEFAULT_BARD_IDENTITY_Z2) === DEFAULT_BARD_IDENTITY_Z2;
+  }
+  return true;
 }
 
 /**
@@ -125,20 +138,24 @@ export async function setSupportClassThresholds(
   ) {
     throw new Error('Thresholds must be whole integers between 0 and 100.');
   }
+  const hasBardZ2 = canonical === 'Bard' && thresholds?.identityZ2 !== undefined;
+  if (hasBardZ2 && !isValidThresholdValue(thresholds.identityZ2)) {
+    throw new Error('Thresholds must be whole integers between 0 and 100.');
+  }
 
   await connectDBFn();
+  const setFields = {
+    [`thresholds.${canonical}.brand`]: thresholds.brand,
+    [`thresholds.${canonical}.buffAtk`]: thresholds.buffAtk,
+    [`thresholds.${canonical}.identity`]: thresholds.identity,
+    ...(hasBardZ2 ? { [`thresholds.${canonical}.identityZ2`]: thresholds.identityZ2 } : {}),
+    updatedByUserId: String(audit.userId || ''),
+    updatedByTag: String(audit.userTag || ''),
+  };
   const doc = await ConfigModel.findOneAndUpdate(
     { key: CONFIG_SINGLETON_KEY },
     {
-      $set: {
-        [`thresholds.${canonical}`]: {
-          brand: thresholds.brand,
-          buffAtk: thresholds.buffAtk,
-          identity: thresholds.identity,
-        },
-        updatedByUserId: String(audit.userId || ''),
-        updatedByTag: String(audit.userTag || ''),
-      },
+      $set: setFields,
       $setOnInsert: {
         key: CONFIG_SINGLETON_KEY,
         enabled: false,

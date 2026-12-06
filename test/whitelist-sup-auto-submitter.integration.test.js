@@ -58,17 +58,25 @@ test.beforeEach(async () => {
 });
 
 function goodCandidate(overrides = {}) {
+  const support = overrides.support || { name: 'Aurelia', className: 'Paladin', spec: 'Blessed Aura' };
+  const bardZ = support.className === 'Bard'
+    ? {
+        effectiveDenom: 10000,
+        z1: { b1: 0, b2: 1000, b3: 6500 },
+        z2: { b1: 0, b2: 1000, b3: 6500 },
+      }
+    : undefined;
   return {
     encounterId: 'enc-1',
     raidKey: 'kazeros',
     difficulty: 'Hard',
     gate: 'G1',
     isBus: false,
-    support: { name: 'Aurelia', className: 'Paladin', spec: 'Blessed Aura' },
+    support,
     dpsRows: [
-      { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 9600, identityDmg: 7000 },
-      { totalDmg: 10000, brandDmg: 9400, buffAtkDmg: 9500, identityDmg: 6800 },
-      { totalDmg: 10000, brandDmg: 9600, buffAtkDmg: 9700, identityDmg: 7200 },
+      { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 9600, identityDmg: 7000, ...(bardZ ? { bardZ } : {}) },
+      { totalDmg: 10000, brandDmg: 9400, buffAtkDmg: 9500, identityDmg: 6800, ...(bardZ ? { bardZ } : {}) },
+      { totalDmg: 10000, brandDmg: 9600, buffAtkDmg: 9700, identityDmg: 7200, ...(bardZ ? { bardZ } : {}) },
     ],
     ...overrides,
   };
@@ -89,22 +97,23 @@ test('store defaults to OFF with 90/90/60, toggles, edits one class, and resets 
     { connectDBFn: noopConnect },
   );
   assert.deepEqual(edited.thresholds.Paladin, { brand: 95, buffAtk: 92, identity: 65 });
-  assert.deepEqual(edited.thresholds.Bard, { brand: 90, buffAtk: 90, identity: 60 });
+  assert.deepEqual(edited.thresholds.Bard, { brand: 90, buffAtk: 90, identity: 60, identityZ2: 60 });
 
   // Concurrent updates to different classes must not clobber each other.
   await Promise.all([
-    setSupportClassThresholds('Bard', { brand: 92, buffAtk: 91, identity: 62 }, { userId: '2', userTag: 'b' }, { connectDBFn: noopConnect }),
+    setSupportClassThresholds('Bard', { brand: 92, buffAtk: 91, identity: 62, identityZ2: 68 }, { userId: '2', userTag: 'b' }, { connectDBFn: noopConnect }),
     setSupportClassThresholds('Artist', { brand: 93, buffAtk: 94, identity: 64 }, { userId: '3', userTag: 'c' }, { connectDBFn: noopConnect }),
   ]);
   const afterConcurrent = await getWhitelistSupAutoConfig({ connectDBFn: noopConnect });
   assert.deepEqual(afterConcurrent.thresholds.Paladin, { brand: 95, buffAtk: 92, identity: 65 });
-  assert.deepEqual(afterConcurrent.thresholds.Bard, { brand: 92, buffAtk: 91, identity: 62 });
+  assert.deepEqual(afterConcurrent.thresholds.Bard, { brand: 92, buffAtk: 91, identity: 62, identityZ2: 68 });
   assert.deepEqual(afterConcurrent.thresholds.Artist, { brand: 93, buffAtk: 94, identity: 64 });
   assert.deepEqual(afterConcurrent.thresholds.Valkyrie, { brand: 90, buffAtk: 90, identity: 60 });
 
   const reset = await resetWhitelistSupAutoThresholds({ userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
   assert.equal(reset.enabled, true);
   assert.deepEqual(reset.thresholds.Paladin, { brand: 90, buffAtk: 90, identity: 60 });
+  assert.deepEqual(reset.thresholds.Bard, { brand: 90, buffAtk: 90, identity: 60, identityZ2: 60 });
 });
 
 test('Option A requires every gate of a Hard/NM clear before raising one PendingApproval DM', async () => {

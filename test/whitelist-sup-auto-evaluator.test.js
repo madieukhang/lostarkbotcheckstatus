@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   AGGREGATION_MODE,
+  evaluateBardIdentityEffective,
   evaluateSupportBuffs,
   evaluateSupportCandidate,
   formatAutoWhitelistReason,
@@ -286,4 +287,87 @@ test('evaluateSupportCandidate rejects disabled config and bus logs, and formats
     reason,
     'Auto-whitelist (Local log) · Brand/Atk/Identity avg 3 DPS · Kazeros Hard: G1 95.0%/96.0%/70.0% · G2 94.2%/96.1%/68.5%',
   );
+});
+
+test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z2 threshold, and formats breakdown', () => {
+  // Screenshot case: 18.5% 2-bar + 61.8% 3-bar -> 12.333% + 61.8% = 74.1% effective 3-bar.
+  const goodBardRows = [0, 1, 2].map(() => ({
+    dps: 120_000_000,
+    brandFraction: 0.95,
+    buffAtkFraction: 0.96,
+    identityFraction: 0.803,
+    bardZ: {
+      effectiveDenom: 1000,
+      z1: { b1: 0, b2: 185, b3: 618 },
+      z2: { b1: 0, b2: 12, b3: 737 },
+    },
+  }));
+  const good = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'Melody', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: goodBardRows,
+  }, ENABLED_CONFIG);
+  assert.equal(good.ok, true);
+  assert.equal(good.formatted.identity, '74.1%');
+  assert.equal(good.formatted.identityZ2, '74.5%');
+  assert.ok(good.metrics.bardBreakdown.includes('1b 0.0% · 2b 18.5% · 3b 61.8%'));
+
+  // 1-bar spammer: 80.0% raw Z1 (all 1-bar) -> only 26.6% effective 3-bar -> fails 60%.
+  const spammerRows = [0, 1, 2].map(() => ({
+    dps: 120_000_000,
+    brandFraction: 0.95,
+    buffAtkFraction: 0.96,
+    identityFraction: 0.8,
+    bardZ: {
+      effectiveDenom: 1000,
+      z1: { b1: 800, b2: 0, b3: 0 },
+      z2: { b1: 0, b2: 0, b3: 750 },
+    },
+  }));
+  const spammer = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'OneBarSpam', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: spammerRows,
+  }, ENABLED_CONFIG);
+  assert.equal(spammer.ok, false);
+  assert.equal(spammer.reason, 'below_threshold');
+  assert.equal(spammer.formatted.identity, '26.6%');
+
+  // Z2 at 59.9% effective fails 60% threshold without rounding up even when Z1 passes.
+  const lowZ2 = evaluateBardIdentityEffective(
+    [0, 1, 2].map(() => ({
+      bardZ: {
+        effectiveDenom: 1000,
+        z1: { b1: 0, b2: 0, b3: 750 },
+        z2: { b1: 0, b2: 0, b3: 599 },
+      },
+    })),
+    { identity: 60, identityZ2: 60 },
+  );
+  assert.equal(lowZ2.ok, true);
+  assert.equal(lowZ2.passed, false);
+  assert.equal(lowZ2.z2.effTenths, 599);
+
+  // Bard candidate missing bardZ breakdown fails closed.
+  const missingBreakdown = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'NoStats', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: makeDpsRows({ brand: [95, 95, 95], buffAtk: [96, 96, 96], identity: [80, 80, 80] }),
+  }, ENABLED_CONFIG);
+  assert.deepEqual(missingBreakdown, { ok: false, reason: 'missing_bard_z_breakdown' });
+
+  const bardReason = formatAutoWhitelistReason({
+    raidLabel: 'Kazeros Hard',
+    gates: [{ gate: 'G1', ...good.metrics }],
+    source: 'local',
+  });
+  assert.ok(bardReason.includes('Z1/Z2 (3b-eq)'));
+  assert.ok(bardReason.includes('Z1 74.1%'));
+  assert.ok(bardReason.includes('Z2 74.5%'));
 });

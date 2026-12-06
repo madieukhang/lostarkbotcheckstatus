@@ -6,7 +6,15 @@
  * truncated 1-decimal display formatting.
  */
 
-import { SUPPORT_CLASSES } from '../../models/WhitelistSupAutoConfig.js';
+import {
+  DEFAULT_BARD_IDENTITY_Z2,
+  SUPPORT_CLASSES,
+} from '../../models/WhitelistSupAutoConfig.js';
+
+// LOA Logs buffedBy skill/buff IDs for Bard's two separate identity columns:
+// Z1 = Serenade of Courage (5% / 10% / 15%), Z2 = Major Chord (1/2/3 bar).
+export const BARD_Z1_BUFF_IDS = Object.freeze(['211400', '211410', '211420']);
+export const BARD_Z2_BUFF_IDS = Object.freeze(['214022', '214025', '214028']);
 
 export const AGGREGATION_MODE = Object.freeze({
   UNWEIGHTED: 'unweighted',
@@ -314,10 +322,109 @@ export function evaluateSupportBuffs(
   };
 }
 
+function parseBardZGroup(group, denom) {
+  const b1 = parseNonNegativeBigInt(group?.b1 ?? 0);
+  const b2 = parseNonNegativeBigInt(group?.b2 ?? 0);
+  const b3 = parseNonNegativeBigInt(group?.b3 ?? 0);
+  if (b1 === null || b2 === null || b3 === null) return null;
+  if (b1 + b2 + b3 > denom) return null;
+  return { b1, b2, b3, weighted: b1 + (2n * b2) + (3n * b3) };
+}
+
+function parseBardZRow(row) {
+  const bardZ = row?.bardZ;
+  if (!bardZ || typeof bardZ !== 'object') return null;
+  const denom = parseNonNegativeBigInt(bardZ.effectiveDenom);
+  if (denom === null || denom <= 0n) return null;
+  const z1 = parseBardZGroup(bardZ.z1, denom);
+  const z2 = parseBardZGroup(bardZ.z2, denom);
+  if (!z1 || !z2) return null;
+  return { denom, z1, z2 };
+}
+
+function evaluateBardTierTenths(rows, groupKey, tierKey, aggregationMode) {
+  let num;
+  let den;
+  if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
+    num = rows[0][groupKey][tierKey] + rows[1][groupKey][tierKey] + rows[2][groupKey][tierKey];
+    den = rows[0].denom + rows[1].denom + rows[2].denom;
+  } else {
+    const [r0, r1, r2] = rows;
+    num = (r0[groupKey][tierKey] * r1.denom * r2.denom)
+      + (r1[groupKey][tierKey] * r0.denom * r2.denom)
+      + (r2[groupKey][tierKey] * r0.denom * r1.denom);
+    den = 3n * r0.denom * r1.denom * r2.denom;
+  }
+  return Number((1000n * num) / den);
+}
+
+function evaluateBardGroupEffective(rows, groupKey, threshold, aggregationMode) {
+  let effNum;
+  let effDen;
+  if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
+    effNum = rows[0][groupKey].weighted + rows[1][groupKey].weighted + rows[2][groupKey].weighted;
+    effDen = 3n * (rows[0].denom + rows[1].denom + rows[2].denom);
+  } else {
+    const [r0, r1, r2] = rows;
+    effNum = (r0[groupKey].weighted * r1.denom * r2.denom)
+      + (r1[groupKey].weighted * r0.denom * r2.denom)
+      + (r2[groupKey].weighted * r0.denom * r1.denom);
+    effDen = 9n * r0.denom * r1.denom * r2.denom;
+  }
+  const passed = 100n * effNum >= BigInt(threshold) * effDen;
+  const effTenths = Number((1000n * effNum) / effDen);
+  const b1Tenths = evaluateBardTierTenths(rows, groupKey, 'b1', aggregationMode);
+  const b2Tenths = evaluateBardTierTenths(rows, groupKey, 'b2', aggregationMode);
+  const b3Tenths = evaluateBardTierTenths(rows, groupKey, 'b3', aggregationMode);
+  return { passed, effTenths, b1Tenths, b2Tenths, b3Tenths };
+}
+
+/**
+ * Evaluate Bard's Z1 (Serenade of Courage) and Z2 (Major Chord) using the
+ * exact BigInt effective 3-bar formula (1/3 * 1-bar + 2/3 * 2-bar + 3-bar)
+ * with zero rounding up.
+ * @param {Array<{ bardZ?: { effectiveDenom: bigint|number|string, z1: { b1: bigint|number|string, b2: bigint|number|string, b3: bigint|number|string }, z2: { b1: bigint|number|string, b2: bigint|number|string, b3: bigint|number|string } } }>} dpsRows
+ * @param {{ identity: number, identityZ2?: number }} thresholds
+ * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
+ * @returns {object}
+ */
+export function evaluateBardIdentityEffective(
+  dpsRows,
+  thresholds,
+  { aggregationMode = DEFAULT_AGGREGATION_MODE } = {},
+) {
+  if (!Array.isArray(dpsRows) || dpsRows.length !== 3) {
+    return { ok: false, reason: 'invalid_party_size' };
+  }
+  const z1Threshold = thresholds?.identity;
+  const z2Threshold = thresholds?.identityZ2 ?? DEFAULT_BARD_IDENTITY_Z2;
+  if (!isValidThresholdValue(z1Threshold) || !isValidThresholdValue(z2Threshold)) {
+    return { ok: false, reason: 'invalid_thresholds' };
+  }
+  const parsed = dpsRows.map(parseBardZRow);
+  if (parsed.some((row) => row === null)) {
+    return { ok: false, reason: 'missing_bard_z_breakdown' };
+  }
+
+  const z1 = evaluateBardGroupEffective(parsed, 'z1', z1Threshold, aggregationMode);
+  const z2 = evaluateBardGroupEffective(parsed, 'z2', z2Threshold, aggregationMode);
+  const formatBreakdown = (g) => (
+    `${formatTenthsPercent(g.effTenths)} [1b ${formatTenthsPercent(g.b1Tenths)} · 2b ${formatTenthsPercent(g.b2Tenths)} · 3b ${formatTenthsPercent(g.b3Tenths)}]`
+  );
+
+  return {
+    ok: true,
+    passed: z1.passed && z2.passed,
+    z1,
+    z2,
+    bardBreakdown: `Z1 ${formatBreakdown(z1)} / Z2 ${formatBreakdown(z2)}`,
+  };
+}
+
 /**
  * Evaluate a full support encounter candidate against the shared config.
  * @param {object} candidate
- * @param {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number }> }} config
+ * @param {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }> }} config
  * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
  * @returns {object}
  */
@@ -338,6 +445,48 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   if (!specCheck.ok) return { ok: false, reason: specCheck.reason };
 
   const classThresholds = config.thresholds?.[specCheck.className];
+  if (specCheck.className === 'Bard') {
+    const baseThresholds = {
+      brand: classThresholds?.brand,
+      buffAtk: classThresholds?.buffAtk,
+      // Bard's Z1/Z2 identity is evaluated with effective 3-bar math below.
+      identity: 0,
+    };
+    const buffResult = evaluateSupportBuffs(candidate?.dpsRows, baseThresholds, options);
+    if (!buffResult.ok) return buffResult;
+
+    const bardIdentity = evaluateBardIdentityEffective(candidate?.dpsRows, classThresholds, options);
+    if (!bardIdentity.ok) return bardIdentity;
+
+    const metrics = {
+      brandTenths: buffResult.metrics.brandTenths,
+      buffAtkTenths: buffResult.metrics.buffAtkTenths,
+      identityTenths: bardIdentity.z1.effTenths,
+      identityZ2Tenths: bardIdentity.z2.effTenths,
+      bardBreakdown: bardIdentity.bardBreakdown,
+    };
+    const formatted = {
+      brand: buffResult.formatted.brand,
+      buffAtk: buffResult.formatted.buffAtk,
+      identity: formatTenthsPercent(bardIdentity.z1.effTenths),
+      identityZ2: formatTenthsPercent(bardIdentity.z2.effTenths),
+    };
+    if (!buffResult.passed || !bardIdentity.passed) {
+      return { ok: false, reason: 'below_threshold', metrics, formatted };
+    }
+    return {
+      ok: true,
+      passed: true,
+      raidLabel: raid.label,
+      requiredGates: raid.gates,
+      gate,
+      supportName,
+      className: specCheck.className,
+      metrics,
+      formatted,
+    };
+  }
+
   const buffResult = evaluateSupportBuffs(candidate?.dpsRows, classThresholds, options);
   if (!buffResult.ok) return buffResult;
   if (!buffResult.passed) {
@@ -365,16 +514,27 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
 /**
  * Build a concise, factual reason line for an auto-whitelist proposal covering
  * all cleared gates of one raid.
- * @param {{ raidLabel: string, gates: Array<{ gate: string, brandTenths: number, buffAtkTenths: number, identityTenths: number }>, source: 'local'|'public' }} args
+ * @param {{ raidLabel: string, gates: Array<{ gate: string, brandTenths: number, buffAtkTenths: number, identityTenths: number, identityZ2Tenths?: number | null, bardBreakdown?: string }>, source: 'local'|'public' }} args
  * @returns {string}
  */
 export function formatAutoWhitelistReason({ raidLabel, gates, source = 'local' }) {
   const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
   const ordered = [...(gates || [])].sort((a, b) => String(a.gate).localeCompare(String(b.gate)));
+  const isBard = ordered.some((entry) => entry?.bardBreakdown || entry?.identityZ2Tenths != null);
   const gateSummary = ordered
-    .map((entry) => (
-      `${entry.gate} ${formatTenthsPercent(entry.brandTenths)}/${formatTenthsPercent(entry.buffAtkTenths)}/${formatTenthsPercent(entry.identityTenths)}`
-    ))
+    .map((entry) => {
+      const base = `${entry.gate} ${formatTenthsPercent(entry.brandTenths)}/${formatTenthsPercent(entry.buffAtkTenths)}`;
+      if (entry?.bardBreakdown) {
+        return `${base} · ${entry.bardBreakdown}`;
+      }
+      if (entry?.identityZ2Tenths != null) {
+        return `${base}/${formatTenthsPercent(entry.identityTenths)}/${formatTenthsPercent(entry.identityZ2Tenths)}`;
+      }
+      return `${base}/${formatTenthsPercent(entry.identityTenths)}`;
+    })
     .join(' · ');
-  return `Auto-whitelist (${sourceLabel}) · Brand/Atk/Identity avg 3 DPS · ${raidLabel}: ${gateSummary}`;
+  const metricHeader = isBard
+    ? 'Brand/Atk · Z1/Z2 (3b-eq) avg 3 DPS'
+    : 'Brand/Atk/Identity avg 3 DPS';
+  return `Auto-whitelist (${sourceLabel}) · ${metricHeader} · ${raidLabel}: ${gateSummary}`;
 }

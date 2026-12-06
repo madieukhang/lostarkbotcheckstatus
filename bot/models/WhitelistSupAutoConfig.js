@@ -20,15 +20,29 @@ export const DEFAULT_SUPPORT_THRESHOLDS = Object.freeze({
   identity: 60,
 });
 
+// Bard has a second separate identity column (Major Chord / Z2) evaluated with
+// the same effective 3-bar formula as Serenade of Courage (Z1).
+export const DEFAULT_BARD_IDENTITY_Z2 = 60;
+
+export const DEFAULT_BARD_THRESHOLDS = Object.freeze({
+  ...DEFAULT_SUPPORT_THRESHOLDS,
+  identityZ2: DEFAULT_BARD_IDENTITY_Z2,
+});
+
 export const CONFIG_SINGLETON_KEY = 'default';
 
 /**
  * Build a fresh default threshold map keyed by support class name.
- * @returns {Record<string, { brand: number, buffAtk: number, identity: number }>}
+ * @returns {Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>}
  */
 export function buildDefaultSupportThresholds() {
   return Object.fromEntries(
-    SUPPORT_CLASSES.map((className) => [className, { ...DEFAULT_SUPPORT_THRESHOLDS }]),
+    SUPPORT_CLASSES.map((className) => [
+      className,
+      className === 'Bard'
+        ? { ...DEFAULT_BARD_THRESHOLDS }
+        : { ...DEFAULT_SUPPORT_THRESHOLDS },
+    ]),
   );
 }
 
@@ -36,6 +50,13 @@ const thresholdSchema = new mongoose.Schema({
   brand: { type: Number, min: 0, max: 100, default: DEFAULT_SUPPORT_THRESHOLDS.brand },
   buffAtk: { type: Number, min: 0, max: 100, default: DEFAULT_SUPPORT_THRESHOLDS.buffAtk },
   identity: { type: Number, min: 0, max: 100, default: DEFAULT_SUPPORT_THRESHOLDS.identity },
+}, { _id: false });
+
+const bardThresholdSchema = new mongoose.Schema({
+  brand: { type: Number, min: 0, max: 100, default: DEFAULT_SUPPORT_THRESHOLDS.brand },
+  buffAtk: { type: Number, min: 0, max: 100, default: DEFAULT_SUPPORT_THRESHOLDS.buffAtk },
+  identity: { type: Number, min: 0, max: 100, default: DEFAULT_SUPPORT_THRESHOLDS.identity },
+  identityZ2: { type: Number, min: 0, max: 100, default: DEFAULT_BARD_IDENTITY_Z2 },
 }, { _id: false });
 
 const whitelistSupAutoConfigSchema = new mongoose.Schema({
@@ -50,7 +71,7 @@ const whitelistSupAutoConfigSchema = new mongoose.Schema({
     default: false,
   },
   thresholds: {
-    Bard: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
+    Bard: { type: bardThresholdSchema, default: () => ({ ...DEFAULT_BARD_THRESHOLDS }) },
     Paladin: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
     Artist: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
     Valkyrie: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
