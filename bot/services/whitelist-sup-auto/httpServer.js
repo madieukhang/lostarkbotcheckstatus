@@ -171,6 +171,7 @@ export function startWhitelistSupAutoHttpServer({
           source: body.source,
           weekKey: body.weekKey,
           reportedByDiscordId: body.reportedByDiscordId,
+          maxProposals: body.maxProposals,
           candidates: body.candidates,
         });
         sendJson(res, 200, { ok: true, ...outcome });

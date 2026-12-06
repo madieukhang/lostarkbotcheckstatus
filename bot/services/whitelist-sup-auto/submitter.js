@@ -136,7 +136,7 @@ export function createAutoWhitelistSubmitter({
   }
 
   async function processSingleCandidate(candidate, sharedConfig, batchContext) {
-    const { source, weekKey, reportedByDiscordId, now } = batchContext;
+    const { source, weekKey, reportedByDiscordId, now, canPropose = true } = batchContext;
     const evaluation = evaluateSupportCandidate(candidate, sharedConfig, { aggregationMode });
     if (!evaluation.ok) {
       return {
@@ -201,6 +201,16 @@ export function createAutoWhitelistSubmitter({
         raid: raidLabel,
         gate,
         remainingGates,
+      };
+    }
+
+    if (!canPropose) {
+      return {
+        supportName,
+        status: 'deferred',
+        reason: 'proposal_budget_exhausted',
+        raid: raidLabel,
+        gate,
       };
     }
 
@@ -309,16 +319,25 @@ export function createAutoWhitelistSubmitter({
     const source = batch.source === 'public' ? 'public' : 'local';
     const weekKey = String(batch.weekKey || '').trim() || defaultWeekKey(now);
     const reportedByDiscordId = String(batch.reportedByDiscordId || '').trim();
+    const maxProposals = Number.isInteger(batch.maxProposals) && batch.maxProposals >= 0
+      ? batch.maxProposals
+      : null;
     const candidates = Array.isArray(batch.candidates) ? batch.candidates : [];
 
+    let remainingProposals = maxProposals;
     const results = [];
     for (const candidate of candidates) {
-      results.push(await processSingleCandidate(candidate, sharedConfig, {
+      const outcome = await processSingleCandidate(candidate, sharedConfig, {
         source,
         weekKey,
         reportedByDiscordId,
         now,
-      }));
+        canPropose: remainingProposals === null || remainingProposals > 0,
+      });
+      if (outcome.status === 'proposed' && remainingProposals !== null) {
+        remainingProposals = Math.max(0, remainingProposals - 1);
+      }
+      results.push(outcome);
     }
     return { enabled: true, results };
   }

@@ -259,3 +259,52 @@ test('startWhitelistSupAutoBridge stays off when secret is missing or short and 
     await handle.stop();
   }
 });
+
+test('maxProposals caps proposals within a single batch while still recording gate progress', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const sentPayloads = [];
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sentPayloads.push(payload);
+      return {
+        success: true,
+        deliveredApproverIds: ['approver-1'],
+        deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: `msg-${sentPayloads.length}` }],
+      };
+    },
+  });
+
+  const out = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-02',
+    maxProposals: 1,
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'SupOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'SupOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G1', support: { name: 'SupTwo', className: 'Bard', spec: 'Desperate Salvation' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'SupTwo', className: 'Bard', spec: 'Desperate Salvation' } }),
+      goodCandidate({ gate: 'G1', support: { name: 'SupThree', className: 'Artist', spec: 'Full Bloom' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'SupThree', className: 'Artist', spec: 'Full Bloom' } }),
+    ],
+  });
+
+  assert.equal(sentPayloads.length, 1);
+  assert.equal(sentPayloads[0].name, 'SupOne');
+  assert.deepEqual(
+    out.results.map((r) => [r.supportName, r.status, r.reason || null]),
+    [
+      ['SupOne', 'gate_recorded', null],
+      ['SupOne', 'proposed', null],
+      ['SupTwo', 'gate_recorded', null],
+      ['SupTwo', 'deferred', 'proposal_budget_exhausted'],
+      ['SupThree', 'gate_recorded', null],
+      ['SupThree', 'deferred', 'proposal_budget_exhausted'],
+    ],
+  );
+  // Gate progress for deferred supports remains persisted so a later batch can propose them.
+  const supTwoState = await WhitelistSupAutoState.findOne({ nameKey: 'suptwo' }).lean();
+  assert.equal(supTwoState?.gateProgress?.length, 2);
+});
