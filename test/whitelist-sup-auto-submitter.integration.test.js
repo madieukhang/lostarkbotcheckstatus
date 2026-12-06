@@ -186,11 +186,11 @@ test('skips TrustedUser, Blacklist, Watchlist, Whitelist (including alts) and ac
     source: 'local',
     weekKey: '2026-12-02',
     candidates: [
-      goodCandidate({ support: { name: 'TrustAlt', className: 'Bard' } }),
-      goodCandidate({ support: { name: 'BadAlt', className: 'Paladin' } }),
-      goodCandidate({ support: { name: 'WatchSup', className: 'Artist' } }),
-      goodCandidate({ support: { name: 'GoodSup', className: 'Bard' } }),
-      goodCandidate({ support: { name: 'RejectedSup', className: 'Paladin' } }),
+      goodCandidate({ support: { name: 'TrustAlt', className: 'Bard', spec: 'Desperate Salvation' } }),
+      goodCandidate({ support: { name: 'BadAlt', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ support: { name: 'WatchSup', className: 'Artist', spec: 'Full Bloom' } }),
+      goodCandidate({ support: { name: 'GoodSup', className: 'Bard', spec: 'Desperate Salvation' } }),
+      goodCandidate({ support: { name: 'RejectedSup', className: 'Paladin', spec: 'Blessed Aura' } }),
     ],
   });
 

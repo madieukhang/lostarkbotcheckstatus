@@ -32,11 +32,25 @@ const KNOWN_DPS_SPECS = new Set([
   'recurrence',
 ]);
 
-// Positive support-spec names for Valkyrie (fails closed when DPS or unknown).
-const VALKYRIE_SUPPORT_SPECS = new Set([
-  'liberator',
-  'light knight',
-]);
+// Positive support-spec names per support class. Every support class has a DPS
+// build (and LOA Logs can record "Unknown"), so spec validation fails closed.
+export const SUPPORT_SPECS_BY_CLASS = Object.freeze({
+  Bard: Object.freeze(['Desperate Salvation']),
+  Paladin: Object.freeze(['Blessed Aura']),
+  Artist: Object.freeze(['Full Bloom']),
+  Valkyrie: Object.freeze(['Liberator']),
+});
+
+const SUPPORT_SPEC_SETS = new Map(
+  Object.entries(SUPPORT_SPECS_BY_CLASS).map(([className, specs]) => [
+    className,
+    new Set(specs.map((spec) => spec.toLowerCase())),
+  ]),
+);
+
+const FRACTION_SCALE = 1_000_000_000;
+const FRACTION_SCALE_BIG = 1_000_000_000n;
+const MAX_FRACTION_TOLERANCE = 1.000001;
 
 // Eligible endgame Hard/NM raids and their canonical LoaLogs labels + required gates.
 // Normal, Solo, Guardian Raid, and Horizon Lv1/Lv2 are deliberately excluded.
@@ -109,7 +123,8 @@ export function isRealCharacterName(name) {
 
 /**
  * Validate whether a candidate's class + spec qualifies as a support.
- * Valkyrie fails closed unless explicitly identified as a support spec.
+ * Fails closed for all four support classes unless a positive support spec
+ * matches that class (or isSupportSpec === true when no spec string is given).
  * @param {{ className: string, spec?: string, isSupportSpec?: boolean }} support
  * @returns {{ ok: boolean, className?: string, reason?: string }}
  */
@@ -121,14 +136,15 @@ export function validateSupportSpec(support) {
   if (specKey && KNOWN_DPS_SPECS.has(specKey)) {
     return { ok: false, reason: 'dps_spec' };
   }
-  if (className === 'Valkyrie') {
-    const confirmedSupport = support?.isSupportSpec === true
-      || (specKey && VALKYRIE_SUPPORT_SPECS.has(specKey));
-    if (!confirmedSupport) {
-      return { ok: false, reason: 'valkyrie_spec_unconfirmed' };
-    }
+  if (specKey) {
+    return SUPPORT_SPEC_SETS.get(className)?.has(specKey)
+      ? { ok: true, className }
+      : { ok: false, reason: 'support_spec_unconfirmed' };
   }
-  return { ok: true, className };
+  if (support?.isSupportSpec === true) {
+    return { ok: true, className };
+  }
+  return { ok: false, reason: 'support_spec_unconfirmed' };
 }
 
 /**
@@ -170,7 +186,30 @@ export function formatTenthsPercent(tenths) {
   return `${Math.floor(safe / 10)}.${safe % 10}%`;
 }
 
-function parseDpsRow(row) {
+function parseFractionToScaledBigInt(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  if (value < 0 || value > MAX_FRACTION_TOLERANCE) return null;
+  const clamped = value > 1 ? 1 : value;
+  return BigInt(Math.floor(clamped * FRACTION_SCALE));
+}
+
+function parsePositiveWeight(row) {
+  const totalDmg = parseNonNegativeBigInt(row?.totalDmg);
+  if (totalDmg !== null && totalDmg > 0n) return totalDmg;
+  const dps = Number(row?.dps);
+  if (!Number.isFinite(dps) || dps <= 0) return null;
+  return BigInt(Math.max(1, Math.floor(dps)));
+}
+
+function isFractionDpsRow(row) {
+  return row != null && (
+    row.brandFraction !== undefined
+    || row.buffAtkFraction !== undefined
+    || row.identityFraction !== undefined
+  );
+}
+
+function parseRawDpsRow(row) {
   const totalDmg = parseNonNegativeBigInt(row?.totalDmg);
   const brandDmg = parseNonNegativeBigInt(row?.brandDmg);
   const buffAtkDmg = parseNonNegativeBigInt(row?.buffAtkDmg);
@@ -178,13 +217,33 @@ function parseDpsRow(row) {
   if (totalDmg === null || totalDmg <= 0n) return null;
   if (brandDmg === null || buffAtkDmg === null || identityDmg === null) return null;
   if (brandDmg > totalDmg || buffAtkDmg > totalDmg || identityDmg > totalDmg) return null;
-  return { totalDmg, brandDmg, buffAtkDmg, identityDmg };
+  return { kind: 'raw', totalDmg, brand: brandDmg, buffAtk: buffAtkDmg, identity: identityDmg };
+}
+
+function parseFractionDpsRow(row) {
+  const weight = parsePositiveWeight(row);
+  if (weight === null) return null;
+  const brand = parseFractionToScaledBigInt(row?.brandFraction);
+  const buffAtk = parseFractionToScaledBigInt(row?.buffAtkFraction);
+  const identity = parseFractionToScaledBigInt(row?.identityFraction);
+  if (brand === null || buffAtk === null || identity === null) return null;
+  return { kind: 'fraction', weight, brand, buffAtk, identity };
 }
 
 function evaluateMetricExact(rows, field, threshold, aggregationMode) {
   let num;
   let den;
-  if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
+  if (rows[0].kind === 'fraction') {
+    if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
+      num = (rows[0][field] * rows[0].weight)
+        + (rows[1][field] * rows[1].weight)
+        + (rows[2][field] * rows[2].weight);
+      den = (rows[0].weight + rows[1].weight + rows[2].weight) * FRACTION_SCALE_BIG;
+    } else {
+      num = rows[0][field] + rows[1][field] + rows[2][field];
+      den = 3n * FRACTION_SCALE_BIG;
+    }
+  } else if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
     num = rows[0][field] + rows[1][field] + rows[2][field];
     den = rows[0].totalDmg + rows[1].totalDmg + rows[2].totalDmg;
   } else {
@@ -202,9 +261,9 @@ function evaluateMetricExact(rows, field, threshold, aggregationMode) {
 }
 
 /**
- * Evaluate raw integer damage rows for 3 DPS against integer thresholds
- * using exact BigInt math (no rounding up).
- * @param {Array<{ totalDmg: bigint|number|string, brandDmg: bigint|number|string, buffAtkDmg: bigint|number|string, identityDmg: bigint|number|string }>} dpsRows
+ * Evaluate 3 DPS rows (either raw integer damage or LOA Logs [0, 1] fraction
+ * doubles) against integer thresholds with zero rounding up.
+ * @param {Array<object>} dpsRows
  * @param {{ brand: number, buffAtk: number, identity: number }} thresholds
  * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
  * @returns {{ ok: boolean, passed?: boolean, reason?: string, metrics?: { brandTenths: number, buffAtkTenths: number, identityTenths: number }, formatted?: { brand: string, buffAtk: string, identity: string } }}
@@ -224,14 +283,20 @@ export function evaluateSupportBuffs(
   ) {
     return { ok: false, reason: 'invalid_thresholds' };
   }
-  const parsed = dpsRows.map(parseDpsRow);
+  const fractionFlags = dpsRows.map(isFractionDpsRow);
+  const allFraction = fractionFlags.every(Boolean);
+  const allRaw = fractionFlags.every((flag) => !flag);
+  if (!allFraction && !allRaw) {
+    return { ok: false, reason: 'invalid_dps_damage' };
+  }
+  const parsed = dpsRows.map(allFraction ? parseFractionDpsRow : parseRawDpsRow);
   if (parsed.some((row) => row === null)) {
     return { ok: false, reason: 'invalid_dps_damage' };
   }
 
-  const brand = evaluateMetricExact(parsed, 'brandDmg', thresholds.brand, aggregationMode);
-  const buffAtk = evaluateMetricExact(parsed, 'buffAtkDmg', thresholds.buffAtk, aggregationMode);
-  const identity = evaluateMetricExact(parsed, 'identityDmg', thresholds.identity, aggregationMode);
+  const brand = evaluateMetricExact(parsed, 'brand', thresholds.brand, aggregationMode);
+  const buffAtk = evaluateMetricExact(parsed, 'buffAtk', thresholds.buffAtk, aggregationMode);
+  const identity = evaluateMetricExact(parsed, 'identity', thresholds.identity, aggregationMode);
 
   return {
     ok: true,

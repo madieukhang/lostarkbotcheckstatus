@@ -123,24 +123,48 @@ test('zero-damage DPS, wrong party size, and non-integer thresholds fail closed'
   assert.deepEqual(decimalThreshold, { ok: false, reason: 'invalid_thresholds' });
 });
 
-test('support class, Valkyrie support-spec guard, anonymous names, and raid filter', () => {
+test('support class, positive support-spec guard for all four classes, anonymous names, and raid filter', () => {
   assert.equal(isRealCharacterName('Holyshield'), true);
   assert.equal(isRealCharacterName('Paladin #1'), false);
   assert.equal(isRealCharacterName(''), false);
 
+  assert.equal(validateSupportSpec({ className: 'Bard', spec: 'Desperate Salvation' }).ok, true);
+  assert.equal(validateSupportSpec({ className: 'Paladin', spec: 'Blessed Aura' }).ok, true);
+  assert.equal(validateSupportSpec({ className: 'Artist', spec: 'Full Bloom' }).ok, true);
   assert.equal(validateSupportSpec({ className: 'Valkyrie', spec: 'Liberator' }).ok, true);
   assert.equal(validateSupportSpec({ className: 'Valkyrie', isSupportSpec: true }).ok, true);
+
   assert.deepEqual(validateSupportSpec({ className: 'Valkyrie', spec: 'Shining Knight' }), {
     ok: false,
     reason: 'dps_spec',
   });
-  assert.deepEqual(validateSupportSpec({ className: 'Valkyrie', spec: '' }), {
-    ok: false,
-    reason: 'valkyrie_spec_unconfirmed',
-  });
   assert.deepEqual(validateSupportSpec({ className: 'Paladin', spec: 'Judgment' }), {
     ok: false,
     reason: 'dps_spec',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Artist', spec: 'Recurrence' }), {
+    ok: false,
+    reason: 'dps_spec',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Bard', spec: 'True Courage' }), {
+    ok: false,
+    reason: 'dps_spec',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Bard', spec: 'Unknown' }), {
+    ok: false,
+    reason: 'support_spec_unconfirmed',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Artist', spec: '' }), {
+    ok: false,
+    reason: 'support_spec_unconfirmed',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Bard', spec: 'Blessed Aura' }), {
+    ok: false,
+    reason: 'support_spec_unconfirmed',
+  });
+  assert.deepEqual(validateSupportSpec({ className: 'Valkyrie', spec: '' }), {
+    ok: false,
+    reason: 'support_spec_unconfirmed',
   });
   assert.deepEqual(validateSupportSpec({ className: 'Deathblade' }), {
     ok: false,
@@ -154,6 +178,75 @@ test('support class, Valkyrie support-spec guard, anonymous names, and raid filt
   assert.equal(resolveEligibleRaid('belgardin', 'Solo'), null);
   assert.equal(resolveEligibleRaid('horizon', 'Level 2'), null);
   assert.equal(resolveEligibleRaid('guardian', 'Hard'), null);
+});
+
+test('LOA Logs fraction doubles evaluate without rounding up and reject zero-dps or mixed rows', () => {
+  // Real Kazeros Hard sample from spec section 5 (party 0).
+  const sample = evaluateSupportBuffs(
+    [
+      { dps: 120_000_000, brandFraction: 0.9873, buffAtkFraction: 0.9698, identityFraction: 0.79 },
+      { dps: 115_000_000, brandFraction: 0.9899, buffAtkFraction: 0.9737, identityFraction: 0.8094 },
+      { dps: 110_000_000, brandFraction: 0.9801, buffAtkFraction: 0.9713, identityFraction: 0.8551 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.equal(sample.ok, true);
+  assert.equal(sample.passed, true);
+  assert.deepEqual(sample.formatted, {
+    brand: '98.5%',
+    buffAtk: '97.1%',
+    identity: '81.8%',
+  });
+
+  // Near-miss fraction 0.899999999 must fail 90 and display 89.9%, never 90.0%.
+  const nearMiss = evaluateSupportBuffs(
+    [
+      { dps: 100_000, brandFraction: 0.899999999, buffAtkFraction: 0.9, identityFraction: 0.6 },
+      { dps: 100_000, brandFraction: 0.899999999, buffAtkFraction: 0.9, identityFraction: 0.6 },
+      { dps: 100_000, brandFraction: 0.899999999, buffAtkFraction: 0.9, identityFraction: 0.6 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.equal(nearMiss.ok, true);
+  assert.equal(nearMiss.passed, false);
+  assert.equal(nearMiss.formatted.brand, '89.9%');
+  assert.equal(nearMiss.formatted.buffAtk, '90.0%');
+  assert.equal(nearMiss.formatted.identity, '60.0%');
+
+  // Exact 0.9 / 0.9 / 0.6 passes 90 / 90 / 60 cleanly.
+  const exact = evaluateSupportBuffs(
+    [
+      { dps: 100_000, brandFraction: 0.9, buffAtkFraction: 0.9, identityFraction: 0.6 },
+      { dps: 100_000, brandFraction: 0.9, buffAtkFraction: 0.9, identityFraction: 0.6 },
+      { dps: 100_000, brandFraction: 0.9, buffAtkFraction: 0.9, identityFraction: 0.6 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.equal(exact.ok, true);
+  assert.equal(exact.passed, true);
+  assert.deepEqual(exact.formatted, { brand: '90.0%', buffAtk: '90.0%', identity: '60.0%' });
+
+  // Zero DPS fails closed.
+  const zeroDps = evaluateSupportBuffs(
+    [
+      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
+      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
+      { dps: 0, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.deepEqual(zeroDps, { ok: false, reason: 'invalid_dps_damage' });
+
+  // Mixed raw and fraction rows fail closed.
+  const mixed = evaluateSupportBuffs(
+    [
+      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
+      { totalDmg: 10_000, brandDmg: 9_500, buffAtkDmg: 9_500, identityDmg: 7_000 },
+      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
+    ],
+    { brand: 90, buffAtk: 90, identity: 60 },
+  );
+  assert.deepEqual(mixed, { ok: false, reason: 'invalid_dps_damage' });
 });
 
 test('evaluateSupportCandidate rejects disabled config and bus logs, and formats reason clearly', () => {
