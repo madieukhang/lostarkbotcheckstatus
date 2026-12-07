@@ -1,7 +1,7 @@
 /**
  * services/whitelist-sup-auto/evaluator.js
  * Pure evaluation logic for automatic support whitelist candidates:
- * endgame Hard/NM raid eligibility, support class + spec validation,
+ * endgame raid eligibility (Hard/NM plus Belgardin Normal), support class + spec validation,
  * exact BigInt threshold checks with zero rounding up, and integer-derived
  * truncated 1-decimal display formatting.
  */
@@ -60,14 +60,15 @@ const FRACTION_SCALE = 1_000_000_000;
 const FRACTION_SCALE_BIG = 1_000_000_000n;
 const MAX_FRACTION_TOLERANCE = 1.000001;
 
-// Eligible endgame Hard/NM raids and their canonical LoaLogs labels + required gates.
-// Normal, Solo, Guardian Raid, and Horizon Lv1/Lv2 are deliberately excluded.
+// Eligible endgame raids and their canonical LoaLogs labels + required gates:
+// Hard/NM, plus Belgardin Normal. Act 4, other Normal modes, Solo, Guardian
+// Raid, and Horizon Lv1/Lv2 are deliberately excluded.
 const ELIGIBLE_RAID_SPECS = Object.freeze([
-  { raidKey: 'armoche', difficulties: ['hard'], label: 'Act4 Hard', gates: ['G1', 'G2'] },
   { raidKey: 'kazeros', difficulties: ['hard'], label: 'Kazeros Hard', gates: ['G1', 'G2'] },
   { raidKey: 'serca', difficulties: ['hard'], label: 'Serca Hard', gates: ['G1', 'G2'] },
   { raidKey: 'serca', difficulties: ['nightmare', 'nm'], label: 'Serca NM', gates: ['G1', 'G2'] },
   { raidKey: 'horizon', difficulties: ['nightmare', 'level 3', 'lv3', 'nm'], label: 'Horizon Lv3', gates: ['G1', 'G2'] },
+  { raidKey: 'belgardin', difficulties: ['normal'], label: 'Belgardin Nor', gates: ['G1', 'G2'] },
   { raidKey: 'belgardin', difficulties: ['hard'], label: 'Belgardin Hard', gates: ['G1', 'G2'] },
   { raidKey: 'belgardin', difficulties: ['nightmare', 'nm'], label: 'Belgardin NM', gates: ['G1', 'G2'] },
 ]);
@@ -85,7 +86,7 @@ const RAID_GATES_BY_LABEL = new Map(
 
 /**
  * Resolve an incoming raidKey + difficulty pair to its eligible LoaLogs raid
- * label and required gate list, or null when ineligible (Normal/Solo/Guardian/unknown).
+ * label and required gate list, or null when ineligible (Act 4, Solo, Guardian, other Normal modes, unknown).
  * @param {string} raidKey
  * @param {string} difficulty
  * @returns {{ label: string, gates: string[] } | null}

@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist raids: Act 4 Hard no longer counts, and Belgardin Normal now does (as `Belgardin Nor`, both gates). The panel summary in English, Vietnamese and Japanese and the README say so.
+
 - Support auto-whitelist bridge: with `INTERNAL_API_SECRET` set, the bridge failed at startup ("sendListAddApprovalToApprovers is required") because the startup code never passed the approval DM sender to the proposal submitter. It now passes the same sender `/la-list add` uses, and a test starts the bridge with its real wiring and calls `/health`.
 
 - `/la-whitelist-sup-auto` panel: the Refresh, Reset and Cancel buttons acknowledge the click before reading the settings, so a slow database no longer makes them fail with "This interaction failed". The emoji bootstrap header now describes both icon folders.

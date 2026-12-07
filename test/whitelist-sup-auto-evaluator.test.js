@@ -175,8 +175,10 @@ test('support class, positive support-spec guard for all four classes, anonymous
   assert.deepEqual(resolveEligibleRaid('belgardin', 'Hard'), { label: 'Belgardin Hard', gates: ['G1', 'G2'] });
   assert.deepEqual(resolveEligibleRaid('serca', 'Nightmare'), { label: 'Serca NM', gates: ['G1', 'G2'] });
   assert.deepEqual(resolveEligibleRaid('horizon', 'Level 3'), { label: 'Horizon Lv3', gates: ['G1', 'G2'] });
-  assert.equal(resolveEligibleRaid('belgardin', 'Normal'), null);
+  assert.deepEqual(resolveEligibleRaid('belgardin', 'Normal'), { label: 'Belgardin Nor', gates: ['G1', 'G2'] });
   assert.equal(resolveEligibleRaid('belgardin', 'Solo'), null);
+  assert.equal(resolveEligibleRaid('armoche', 'Hard'), null);
+  assert.equal(resolveEligibleRaid('kazeros', 'Normal'), null);
   assert.equal(resolveEligibleRaid('horizon', 'Level 2'), null);
   assert.equal(resolveEligibleRaid('guardian', 'Hard'), null);
 });

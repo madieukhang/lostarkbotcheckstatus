@@ -2,7 +2,7 @@
  * services/whitelist-sup-auto/submitter.js
  * Evaluates support buff candidates against the shared config, enforces
  * collision/cooldown/pending-approval guards, tracks per-raid gate progress
- * (Option A: every gate of one Hard/NM clear must pass), and raises a
+ * (Option A: every gate of one eligible clear must pass), and raises a
  * race-safe PendingApproval DM to approvers.
  */
 
