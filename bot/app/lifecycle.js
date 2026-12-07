@@ -22,6 +22,7 @@ import { registerCommands } from './command-registration.js';
 import config from '../config.js';
 import { getWhitelistSupAutoConfig } from '../services/whitelist-sup-auto/store.js';
 import { createAutoWhitelistSubmitter } from '../services/whitelist-sup-auto/submitter.js';
+import { createApprovalServices } from '../handlers/list/services/approvals.js';
 import { startWhitelistSupAutoHttpServer } from '../services/whitelist-sup-auto/httpServer.js';
 
 const MIN_INTERNAL_API_SECRET_LENGTH = 16;
@@ -42,6 +43,7 @@ export function startWhitelistSupAutoBridge(client, {
   logger = console,
   getConfigFn = getWhitelistSupAutoConfig,
   createSubmitterFn = createAutoWhitelistSubmitter,
+  createApprovalServicesFn = createApprovalServices,
   startHttpServerFn = startWhitelistSupAutoHttpServer,
 } = {}) {
   const trimmed = String(secret || '').trim();
@@ -57,7 +59,9 @@ export function startWhitelistSupAutoBridge(client, {
   }
 
   try {
-    const submitter = createSubmitterFn({ client, ownerGuildId });
+    // Proposals reach the approvers through the same DM sender as /la-list add.
+    const { sendListAddApprovalToApprovers } = createApprovalServicesFn({ client });
+    const submitter = createSubmitterFn({ client, ownerGuildId, sendListAddApprovalToApprovers });
     const handle = startHttpServerFn({
       secret: trimmed,
       port,

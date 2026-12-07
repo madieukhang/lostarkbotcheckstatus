@@ -269,6 +269,29 @@ test('startWhitelistSupAutoBridge stays off when secret is missing or short and 
   }
 });
 
+test('startWhitelistSupAutoBridge starts with its production submitter wiring and answers /health', async () => {
+  const errors = [];
+  const logger = { log: () => {}, warn: () => {}, error: (...args) => errors.push(args.join(' ')) };
+
+  const handle = startWhitelistSupAutoBridge({}, {
+    secret: 'valid-secret-for-bridge-test-1234',
+    port: 0,
+    host: '127.0.0.1',
+    logger,
+    getConfigFn: async () => ({ enabled: false }),
+  });
+  assert.deepEqual(errors, []);
+  assert.ok(handle, 'the bridge starts without an injected submitter');
+  try {
+    const { port } = await handle.ready;
+    const response = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), 'ok');
+  } finally {
+    await handle.stop();
+  }
+});
+
 test('maxProposals caps proposals within a single batch while still recording gate progress', async () => {
   await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
   const sentPayloads = [];

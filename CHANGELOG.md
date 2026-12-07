@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist bridge: with `INTERNAL_API_SECRET` set, the bridge failed at startup ("sendListAddApprovalToApprovers is required") because the startup code never passed the approval DM sender to the proposal submitter. It now passes the same sender `/la-list add` uses, and a test starts the bridge with its real wiring and calls `/health`.
+
 - `/la-whitelist-sup-auto` panel: the Refresh, Reset and Cancel buttons acknowledge the click before reading the settings, so a slow database no longer makes them fail with "This interaction failed". The emoji bootstrap header now describes both icon folders.
 
 - `/la-whitelist-sup-auto` panel: a Refresh button redraws the panel from the shared settings, so a change another officer saved shows without running the command again; it writes nothing. The header icons gain one thin space after each icon, which stops them drifting left of their columns.
