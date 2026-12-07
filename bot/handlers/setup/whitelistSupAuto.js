@@ -42,7 +42,6 @@ import {
   editAlert,
   editPayload,
   replyAlert,
-  updatePayload,
 } from '../../utils/interactionReplies.js';
 import { COLORS, relativeTime } from '../../utils/ui.js';
 
@@ -364,12 +363,13 @@ export function createWhitelistSupAutoHandlers({
     return null;
   }
 
+  // Both redraws acknowledge the button first, since the database call can
+  // outlast Discord's three-second window.
   async function redraw(interaction, lang, options) {
-    await updatePayload(interaction, buildWhitelistSupAutoPanel(await getConfig(), lang, options));
+    await deferUpdate(interaction);
+    await editPayload(interaction, buildWhitelistSupAutoPanel(await getConfig(), lang, options));
   }
 
-  // A write answers through the deferred update, since the database call can
-  // outlast Discord's three-second window.
   async function saveAndRedraw(interaction, lang, save) {
     await deferUpdate(interaction);
     const saved = await save({ userId: interaction.user.id, userTag: interaction.user.tag });

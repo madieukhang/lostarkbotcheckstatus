@@ -204,8 +204,8 @@ test('the refresh button redraws the panel from the shared config and writes not
   const interaction = makeInteraction({ customId: 'wlsupauto:refresh' });
   await handlers.handleButton(interaction);
 
-  const [name, payload] = lastCall(interaction);
-  assert.equal(name, 'update');
+  assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply'], 'acknowledged before the config read');
+  const [, payload] = lastCall(interaction);
   assert.deepEqual(thresholdLines(payload)[2].match(/\d+(?=%`)/g), ['97', '91', '70'], 'another officer\'s change shows up');
   assert.equal(idsOf(payload)[1][0], 'wlsupauto:toggle:off');
   assert.deepEqual(store.state.writes, []);
@@ -265,11 +265,13 @@ test('reset asks first, restores the defaults on confirm, and keeps them on canc
 
   const ask = makeInteraction({ customId: 'wlsupauto:reset' });
   await handlers.handleButton(ask);
+  assert.deepEqual(ask.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
   assert.deepEqual(idsOf(lastCall(ask)[1]), [['wlsupauto:reset-confirm', 'wlsupauto:reset-cancel']]);
   assert.deepEqual(store.state.writes, []);
 
   const cancel = makeInteraction({ customId: 'wlsupauto:reset-cancel' });
   await handlers.handleButton(cancel);
+  assert.deepEqual(cancel.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
   assert.equal(idsOf(lastCall(cancel)[1]).length, 2);
   assert.deepEqual(store.state.writes, []);
 

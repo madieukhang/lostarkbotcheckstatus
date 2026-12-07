@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-whitelist-sup-auto` panel: the Refresh, Reset and Cancel buttons acknowledge the click before reading the settings, so a slow database no longer makes them fail with "This interaction failed". The emoji bootstrap header now describes both icon folders.
+
 - `/la-whitelist-sup-auto` panel: a Refresh button redraws the panel from the shared settings, so a change another officer saved shows without running the command again; it writes nothing. The header icons gain one thin space after each icon, which stops them drifting left of their columns.
 
 - `/la-whitelist-sup-auto` Bard Identity Z2: Bard's Serenade of Courage (Z1) and Major Chord (Z2) are judged apart, each as effective 3-bar uptime (1/3 of 1-bar + 2/3 of 2-bar + 3-bar), against Bard's Identity threshold and a new Identity Z2 threshold (default 60); a Bard log without the bar breakdown is not proposed. The panel shows Z2 as a fourth header column with its own icon (Major Chord's game art, `assets/support-icons/identity_z2.png`), filled on Bard's row only, and drops the "edited" marker since every value is on screen; Bard's form gains a fourth input, the notes explain Z1 and Z2, the reset note names the Z2 default, the panel title and summary say "all thresholds" in place of "all 3", and proposal cards show Bard's 1/2/3-bar split.

@@ -1,17 +1,19 @@
 /**
  * services/discord/emoji-bootstrap.js
  *
- * Bot-startup bootstrap that mirrors PNG files in `assets/class-icons/`
- * onto the bot's Discord application emoji slots and populates
- * `CLASS_EMOJI_MAP` (`bot/models/Class.js`) with the resulting
- * `<:name:id>` strings keyed by class display name. Powers the
- * class-icon prefix shown before character names in scan progress /
- * result cards, enrich success card, completion DMs, and the visible
- * roster card.
+ * Bot-startup bootstrap that mirrors PNG folders onto the bot's Discord
+ * application emoji slots, in two passes run one after the other:
+ *   - `assets/class-icons/` fills `CLASS_EMOJI_MAP` (`bot/models/Class.js`)
+ *     with `<:name:id>` strings keyed by class display name. Powers the
+ *     class-icon prefix shown before character names in scan progress /
+ *     result cards, enrich success card, completion DMs, and the visible
+ *     roster card.
+ *   - `assets/support-icons/` fills `SUPPORT_ICON_EMOJI_MAP`
+ *     (`bot/models/SupportIcon.js`) with the buff and build icons of the
+ *     `/la-whitelist-sup-auto` panel, keyed by `SUPPORT_ICON_KEYS`.
  *
  * Ported from sister bot RaidManage (`bot/services/emoji-bootstrap.js`)
- * to ESM. This service bootstraps class icons only; RaidManage's separate
- * bot-expression branch is outside its scope.
+ * to ESM. RaidManage's separate bot-expression branch is outside its scope.
  *
  * **Content-addressed naming.** Each emoji is uploaded with the name
  * `{fileBaseName}_{md5short}` where md5short is the first 6 chars of
@@ -30,9 +32,10 @@
  * Discord's copy automatically without environment changes or a manual script.
  *
  * Failure mode: any error (REST blocked, app emoji slot exhausted, etc.)
- * is logged and swallowed. Bot keeps running with whatever subset of the
- * CLASS_EMOJI_MAP got populated; getClassEmoji falls back to empty
- * string for unmapped classes, so render paths omit unavailable icons.
+ * is logged and swallowed. Bot keeps running with whatever subset of each
+ * map got populated; getClassEmoji falls back to empty string for unmapped
+ * classes, so render paths omit unavailable icons, and the support panel
+ * uses its own fallback emoji for an unmapped icon.
  */
 
 import fs from 'node:fs';
