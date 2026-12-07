@@ -1,5 +1,7 @@
 # Changelog
 
+- Locale wording polish across English, Vietnamese, and Japanese: replaced lingering English-in-Japanese patches across help, setup, list, scan, enrich, search, and approval notices with consistent polite Artist Japanese; aligned Vietnamese and Japanese `/la-help` multiadd and syncimages labels with actual button and counter text; standardized Vietnamese spelling (`xóa`, `hủy`, `tùy`, `khóa`); and removed spaced-hyphen separators across all three packs while keeping key parity and placeholder contracts intact.
+
 - Support auto-whitelist approval card & Notify: expanded Artist's hero lines to six dash-free variants across English, Vietnamese, and Japanese, renamed the buff table field to "Chỉ số buff mà Artist thấy" / "Buffs Artist saw" / "Artist が見たバフ", polished the requester and footer copy, and updated approved Artist Notify broadcasts to use an Artist headline and the shared per-gate buff table.
 
 - Support auto-whitelist approval card: a proposal now reads as Artist's, with one of several Artist lines in place of "a member of ...", the 3-DPS buff averages as a table with one row per gate under the same icons as the `/la-whitelist-sup-auto` panel (Bard adds Z2), Artist and the source log as the requester, and no Request ID. Proposals keep their gate averages (`autoGates`) so a decided card redraws the table; older proposals show their reason text. The panel and the card share one table renderer

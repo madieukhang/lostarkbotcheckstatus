@@ -106,10 +106,10 @@ export default {
     },
     heavy: {
       variants: [
-        "Đêm bận thật - **{n}** tin đã dọn. Tin ghim vẫn nguyên nha~",
+        "Đêm bận thật: **{n}** tin đã dọn. Tin ghim vẫn nguyên nha~",
         "Nhiều ghê: **{n}** tin bị quét sạch. Tin ghim tớ không đụng đâu.",
         "**{n}** tin dọn trong một đêm. Mọi người nói chuyện sôi nổi ghê~",
-        "Tớ tăng ca vụ này - **{n}** tin đã dọn, ghim để nguyên.",
+        "Tớ tăng ca vụ này: **{n}** tin đã dọn, ghim để nguyên.",
       ],
     },
   },
@@ -128,8 +128,8 @@ export default {
       '🧹 Xong một lượt khá đầy: **{n}** tin đã xóa, bảng hướng dẫn đã dựng lại.',
     ] },
     heavy: { variants: [
-      '🧹 Channel bận ghê - tớ vừa dọn **{n}** tin và giữ nguyên mọi tin ghim.',
-      '🧹 Một mẻ lớn: **{n}** tin đã được xóa, welcome pin đã trở lại đúng chỗ.',
+      '🧹 Channel bận ghê: tớ vừa dọn **{n}** tin và giữ nguyên mọi tin ghim.',
+      '🧹 Một mẻ lớn: **{n}** tin đã được xóa, bảng hướng dẫn đã trở lại đúng chỗ.',
     ] },
   },
 
@@ -152,7 +152,7 @@ export default {
         line: 'Tớ sẽ tự kiểm tra screenshot gửi tại đó.',
         footer: {
           on: 'Lúc 00:00 (giờ VN) tớ dọn tin thường ở đó và giữ nguyên mọi tin đã ghim.',
-          off: 'Khi dọn dẹp đang tắt, tớ không bao giờ xoá tin thường.',
+          off: 'Khi dọn dẹp đang tắt, tớ không bao giờ xóa tin thường.',
         },
       },
       notification: {
@@ -183,7 +183,7 @@ export default {
     notificationsEnabled: {
       title: 'Đã bật thông báo toàn cục',
       description: 'Tớ sẽ mang các thay đổi list từ **server khác** về server này.',
-      tip: 'Chạy /la-setup config action:show để xem lại mọi setting nha~',
+      tip: 'Chạy /la-setup config action:show để xem lại mọi cài đặt nha~',
     },
     notificationsDisabled: {
       title: 'Đã tắt thông báo toàn cục',
@@ -206,7 +206,7 @@ export default {
         description: 'Cleanup cần một auto-check channel để dọn, mà server này chưa đặt.',
         tip: 'Đặt bằng /la-setup config action:set-auto-channel trước rồi bật cleanup nhé',
       },
-      guideNotRefreshed: 'Setting đã đổi an toàn, nhưng tớ chưa làm mới được bảng ghim.',
+      guideNotRefreshed: 'Cài đặt đã đổi an toàn, nhưng tớ chưa làm mới được bảng ghim.',
     },
     listNotifyCleanup: {
       enabled: {
@@ -224,7 +224,7 @@ export default {
         description: 'Tớ chưa có notification channel đã lưu để làm việc này.',
         tip: 'Đặt bằng /la-setup config action:set-notify-channel trước nhé',
       },
-      guideNotRefreshed: 'Setting đã đổi an toàn, nhưng tớ chưa làm mới được bảng notification.',
+      guideNotRefreshed: 'Cài đặt đã đổi an toàn, nhưng tớ chưa làm mới được bảng notification.',
       manualSuccess: { title: 'Đã dọn notification channel', description: 'Tớ đã dọn **{count}** tin không ghim trong <#{channel}> và dựng lại welcome pin.' },
       manualFailed: {
         title: 'Lượt dọn chưa xong',
@@ -494,8 +494,8 @@ export default {
     success: { titleMoved: '{list} · Đã sửa và chuyển list · {name}', titleEdited: '{list} · Đã chỉnh sửa · {name}', hero: '**{user}** đã sửa {name} trong **{list}**{scope}{summary}.', summaryChanged: ' · đổi {fields}', summaryAlts: ' · thêm **{count}** alt', summaryFields: { logs: 'Logs', evidence: 'Evidence' }, footer: 'Sửa bởi {user}' },
     evidence: { before: 'Trước khi đổi', after: 'Sau khi đổi', none: 'Chưa có ảnh', unavailable: 'Không tải được ảnh', download: '[Tải ảnh gốc]({url})' },
     command: {
-      notFound: { title: 'Không tìm thấy entry', description: '**{name}** không nằm trong blacklist, whitelist hay watchlist.', tip: 'Xem các entry hiện có bằng /la-list view nhé' }, additionalRestricted: { title: 'Option này được giới hạn', description: 'Chỉ officer và chủ entry mới dùng được `additional_names`.', tip: 'Nhờ officer thêm alt giúp cậu nhé' }, invalidNames: { title: 'Có tên không phải tên nhân vật', description: 'Mỗi tên trong `additional_names` phải dài 2-20 ký tự, chỉ gồm chữ hoặc số và bắt đầu bằng chữ. Các tên chưa hợp lệ: {names}' }, noChanges: { title: 'Chưa có thay đổi nào', description: 'Cậu chưa chọn mục nào để sửa cả.', tip: 'Đặt ít nhất một mục: reason / type / raid / logs / image / scope / additional_names' },
-      scopeNotApplicable: { title: 'Scope không áp dụng ở đây', description: 'Option `scope` chỉ dùng cho blacklist. Entry {list} luôn là global.', tip: 'Bỏ scope, hoặc đổi sang type:black nếu muốn entry nội bộ server' }, scopeBlockedGlobal: 'Đã có blacklist entry global cùng tên.', scopeBlockedServer: 'Đã có blacklist entry nội bộ cùng tên trong server này.', scopeBlocked: { title: 'Không thể đổi scope', tip: 'Xóa entry bị trùng trước hoặc tự gộp chúng nhé' }, noEffective: { title: 'Không có gì thực sự thay đổi', description: 'Các giá trị cậu đưa đã giống entry hiện tại.' },
+      notFound: { title: 'Không tìm thấy entry', description: '**{name}** không nằm trong blacklist, whitelist hay watchlist.', tip: 'Xem các entry hiện có bằng /la-list view nhé' }, additionalRestricted: { title: 'Tùy chọn này có giới hạn quyền', description: 'Chỉ officer và chủ entry mới dùng được `additional_names`.', tip: 'Nhờ officer thêm alt giúp cậu nhé' }, invalidNames: { title: 'Tên nhân vật chưa hợp lệ', description: 'Mỗi tên trong `additional_names` phải dài 2-20 ký tự, chỉ gồm chữ hoặc số và bắt đầu bằng chữ. Các tên chưa hợp lệ: {names}' }, noChanges: { title: 'Chưa có thay đổi nào', description: 'Cậu chưa chọn mục nào để sửa cả.', tip: 'Đặt ít nhất một mục: reason / type / raid / logs / image / scope / additional_names' },
+      scopeNotApplicable: { title: 'Scope không áp dụng ở đây', description: 'Tùy chọn `scope` chỉ dùng cho blacklist. Entry {list} luôn là global.', tip: 'Bỏ scope, hoặc đổi sang type:black nếu muốn entry nội bộ server' }, scopeBlockedGlobal: 'Đã có blacklist entry global cùng tên.', scopeBlockedServer: 'Đã có blacklist entry nội bộ cùng tên trong server này.', scopeBlocked: { title: 'Không thể đổi scope', tip: 'Xóa entry bị trùng trước hoặc tự gộp chúng nhé' }, noEffective: { title: 'Không có thay đổi mới', description: 'Các giá trị cậu đưa đã giống entry hiện tại.' },
     },
     change: { reason: '📝 **Lý do:** `{old}` → `{next}`', list: '📒 **List:** `{old}` → `{next}`', raid: '🗡️ **Raid:** `{old}` → `{next}`', evidence: '📎 **Evidence:** đã cập nhật', scope: '🌐 **Scope:** `{old}` → `{next}`', append: 'Thêm alt: {names}', appendWithDuplicates: 'Thêm alt: {names} (bỏ qua tên trùng: {duplicates})' },
     applyFailed: { title: 'Chỉnh sửa thất bại', description: 'Tớ chưa áp dụng được thay đổi.', tip: 'Thử lại sau ít phút' }, approval: { requiredTitle: 'Chỉnh sửa list · Cần duyệt', deliveryFailed: { title: 'Tớ chưa chuyển được chỉnh sửa đó đi', description: 'Chưa approver nào nhận được yêu cầu chỉnh sửa này.', tip: 'Chưa có gì bị đổi, cậu thử lại hoặc nhờ thẳng officer nhé' }, sent: { title: 'Đã gửi yêu cầu chỉnh sửa', description: 'Approver đã được thông báo. Thay đổi sẽ áp dụng sau khi duyệt.', pending: 'Thay đổi đang chờ ({count})' } },
@@ -508,7 +508,7 @@ export default {
     },
     hidden: { title: 'Phát hiện roster đang ẩn', withGuild: 'Hiện mới track tên cậu nhập. Bible hiển thị guild **{guild}**, nên dùng `/la-list enrich name:{name}` hoặc bấm **Enrich ngay** để quét guildmate cùng stronghold.', withoutGuild: 'Hiện mới track tên cậu nhập. Bible không hiển thị danh sách guild, nên dùng `/la-list edit name:{name} additional_names:Alt1, Alt2` để thêm alt đã biết thủ công.' },
     noRoster: {
-      title: 'Không tìm thấy roster', withSuggestions: 'Tớ không tìm thấy **{name}** trên lostark.bible. Những tên này khá giống:', suggestions: 'Tên gợi ý', suggestionFooter: 'Chọn một tên gợi ý rồi chạy lại command nhé.', withoutSuggestions: 'Tớ không tìm thấy **{name}** trên lostark.bible và cũng không có tên gần giống.', spellingFooter: 'Kiểm tra chính tả, viết hoa và dấu rồi thử lại nhé.', contentSuggestions: 'Không tìm thấy roster của {name}; có {count} tên gần giống.', contentNone: 'Không tìm thấy roster của {name}; không có tên gần giống.',
+      title: 'Không tìm thấy roster', withSuggestions: 'Tớ không tìm thấy **{name}** trên lostark.bible. Những tên này khá giống:', suggestions: 'Tên gợi ý', suggestionFooter: 'Chọn một tên gợi ý rồi chạy lại lệnh nhé.', withoutSuggestions: 'Tớ không tìm thấy **{name}** trên lostark.bible và cũng không có tên gần giống.', spellingFooter: 'Kiểm tra chính tả, viết hoa và dấu rồi thử lại nhé.', contentSuggestions: 'Không tìm thấy roster của {name}; có {count} tên gần giống.', contentNone: 'Không tìm thấy roster của {name}; không có tên gần giống.',
     },
     itemLevel: { title: 'Item level còn quá thấp', description: '**{name}** chưa đạt item level tối thiểu để vào list.', character: 'Character', itemLevel: 'Item level', minimum: 'Mức tối thiểu', targetList: 'List đích', footer: 'Giữ ngưỡng 1700 ilvl giúp list không bị rối bởi các alt chưa nâng đồ hoặc đã nghỉ.', content: '{name} có item level {level}, thấp hơn 1700.' },
     duplicate: {
@@ -528,13 +528,13 @@ export default {
     noFilteredResults: { title: 'Không có kết quả hợp bộ lọc', description: 'Có kết quả cho **{name}**, nhưng không ai qua được bộ lọc.', tip: 'Nới bộ lọc rồi tìm lại' },
     beforeFilterOne: '{count} character', beforeFilterMany: '{count} character',
     failed: { title: 'Tớ chưa tìm xong', description: 'Lượt tìm **{name}** bị ngắt giữa chừng.', tip: 'Thử lại sau ít phút' },
-    detailFailed: { title: 'Tớ chưa mở được chi tiết', description: 'Tớ chưa tải được record của **{name}**.', tip: 'Chọn lại trong menu nhé' },
-    title: 'Tìm kiếm · "{name}"', notListed: 'chưa có trong DB list', matchOne: 'kết quả', matchMany: 'kết quả',
+    detailFailed: { title: 'Tớ chưa mở được chi tiết', description: 'Tớ chưa tải được hồ sơ của **{name}**.', tip: 'Chọn lại trong menu nhé' },
+    title: 'Tìm kiếm · "{name}"', notListed: 'chưa có trong list', matchOne: 'kết quả', matchMany: 'kết quả',
     session: { title: 'Đây không phải lượt tìm của cậu', description: 'Chỉ người chạy search này mới mở được evidence.', tip: 'Chạy /la-search của riêng cậu để xem evidence' },
   },
   evidenceCommand: {
     nameRequired: { title: 'Cần tên character', description: 'Nhập một tên hoặc dùng autocomplete để chọn entry đang có nhé.' }, notListed: { title: 'Không có entry nào cậu được xem', description: '**{name}** không nằm trong list nào hiển thị với server này.', tip: 'Thử /la-search để tìm các tên gần giống trên lostark.bible nhé' },
-    publicRestricted: { title: 'Evidence public được giới hạn', description: 'Chỉ officer và senior mới đăng evidence công khai được, nên tớ giữ view này ở chế độ riêng.' }, failed: { title: 'Tra evidence thất bại', description: 'Tớ chưa tải được record evidence.', tip: 'Thử lại sau ít phút' },
+    publicRestricted: { title: 'Evidence public được giới hạn', description: 'Chỉ officer và senior mới đăng bằng chứng công khai được, nên tớ giữ thẻ này ở chế độ riêng.' }, failed: { title: 'Tra bằng chứng thất bại', description: 'Tớ chưa tải được dữ liệu bằng chứng.', tip: 'Thử lại sau ít phút' },
   },
   remove: {
     notFound: { title: 'Không có gì để xóa', description: '**{name}** không nằm trong list nào cậu nhìn thấy.', tip: 'Xem các entry hiện có bằng /la-list view nhé' }, titles: { blocked: 'Không thể xóa · {name}', one: 'Đã xóa khỏi {list} · {name}', many: 'Đã xóa khỏi {count} list · {name}', mixed: 'Kết quả hỗn hợp · {name}' },
@@ -577,8 +577,8 @@ export default {
           'Đọc ra **{count}** {word} · tớ tra list đây…',
           '**{count}** {word} từ screenshot · đang kiểm tra…',
         ],
-    }, imageQueueFull: { title: 'Hàng đợi ảnh đang đầy', description: 'Tớ đang giữ đủ lượt check ảnh rồi, chưa nhận thêm được.', tip: 'Lượt này không bị giữ lại, cậu đăng lại ảnh khi hàng vơi nhé' }, imageUserQueueFull: { title: 'Cậu đang có ảnh chờ check rồi', description: 'Cậu đã có đủ số lượt check ảnh đang chờ cho một người, tớ chưa nhận thêm được.', tip: 'Lượt này không bị giữ lại, cậu đăng lại ảnh khi một lượt của cậu xong nhé' }, imageQueued: 'Đã xếp lượt xử lý ảnh · còn **{count}** lượt phía trước…', imageProgress: 'Đã nhận ảnh · đang đọc **{current}/{count}**…', imageCooldownWait: 'Gemini đang tạm nghỉ sau lỗi API · tớ sẽ thử lại ảnh **{current}/{count}** sau **{seconds}s**…', imageIgnored: 'Mỗi lượt xử lý tối đa {limit} ảnh, nên tớ bỏ qua **{count}** ảnh dư.', partialImages: { title: 'Một phần ảnh chưa đọc được', description: 'Tớ bỏ qua **{failed}/{count}** ảnh gặp lỗi OCR. Kết quả bên trên chỉ dựa trên những ảnh đọc thành công.', tip: 'Gửi lại riêng ảnh bị lỗi để check nốt' }, ignored: 'Tớ bỏ qua **{count}** {word} dư rồi - mỗi lượt tớ chỉ nhận được {limit} thôi.', nameOne: 'tên', nameMany: 'tên', failed: { title: 'Lượt check chưa xong được', description: 'Tớ lấy được tên ra khỏi ảnh rồi, nhưng đối chiếu với các list thì chưa xong.', tip: 'Thử lại sau ít phút' }, autoFailed: { title: 'Tớ chưa check xong được cái này', description: 'Nửa chừng thì có gì đó trục trặc.', tip: 'Gửi lại tin đó, tớ thử lần nữa nhé' },
-    embed: { imageAuthor: 'Đây là kết quả check từ ảnh cậu gửi.', textAuthor: 'Đây là kết quả check các tên cậu gửi.', autoKicker: 'AUTO-CHECK', slashKicker: 'KIỂM TRA LIST', names: 'TÊN', notListed: 'chưa vào list', configured: 'đã cấu hình', ignored: 'Đã bỏ qua {count} {word} dư (giới hạn: {limit}).', unverified: 'Đã bỏ qua {count} candidate chưa xác minh; không mở Quick Add cho các tên này.', flagged: 'CẦN CHÚ Ý {count}', clear: 'AN TOÀN', elapsed: '⏱️ PHÂN TÍCH {seconds}s', elapsedQuick: { variants: [
+    }, imageQueueFull: { title: 'Hàng đợi ảnh đang đầy', description: 'Tớ đang giữ đủ lượt check ảnh rồi, chưa nhận thêm được.', tip: 'Lượt này không bị giữ lại, cậu đăng lại ảnh khi hàng vơi nhé' }, imageUserQueueFull: { title: 'Cậu đang có ảnh chờ check rồi', description: 'Cậu đã có đủ số lượt check ảnh đang chờ cho một người, tớ chưa nhận thêm được.', tip: 'Lượt này không bị giữ lại, cậu đăng lại ảnh khi một lượt của cậu xong nhé' }, imageQueued: 'Đã xếp lượt xử lý ảnh · còn **{count}** lượt phía trước…', imageProgress: 'Đã nhận ảnh · đang đọc **{current}/{count}**…', imageCooldownWait: 'Gemini đang tạm nghỉ sau lỗi API · tớ sẽ thử lại ảnh **{current}/{count}** sau **{seconds}s**…', imageIgnored: 'Mỗi lượt xử lý tối đa {limit} ảnh, nên tớ bỏ qua **{count}** ảnh dư.', partialImages: { title: 'Một phần ảnh chưa đọc được', description: 'Tớ bỏ qua **{failed}/{count}** ảnh gặp lỗi OCR. Kết quả bên trên chỉ dựa trên những ảnh đọc thành công.', tip: 'Gửi lại riêng ảnh bị lỗi để check nốt' }, ignored: 'Tớ bỏ qua **{count}** {word} dư rồi, vì mỗi lượt tớ chỉ nhận được {limit} thôi.', nameOne: 'tên', nameMany: 'tên', failed: { title: 'Lượt check chưa xong được', description: 'Tớ lấy được tên ra khỏi ảnh rồi, nhưng đối chiếu với các list thì chưa xong.', tip: 'Thử lại sau ít phút' }, autoFailed: { title: 'Tớ chưa check xong được cái này', description: 'Nửa chừng thì có gì đó trục trặc.', tip: 'Gửi lại tin đó, tớ thử lần nữa nhé' },
+    embed: { imageAuthor: 'Đây là kết quả check từ ảnh cậu gửi.', textAuthor: 'Đây là kết quả check các tên cậu gửi.', autoKicker: 'AUTO-CHECK', slashKicker: 'KIỂM TRA LIST', names: 'TÊN', notListed: 'chưa vào list', configured: 'đã cấu hình', ignored: 'Đã bỏ qua {count} {word} dư (giới hạn: {limit}).', unverified: 'Đã bỏ qua {count} tên chưa xác minh; không mở Quick Add cho các tên này.', flagged: 'CẦN CHÚ Ý {count}', clear: 'AN TOÀN', elapsed: '⏱️ PHÂN TÍCH {seconds}s', elapsedQuick: { variants: [
         '⏱️ Xong trong {seconds}s.',
         '⏱️ Có {seconds}s thôi.',
         '⏱️ {seconds}s là xong. Nhẹ nhàng~',
@@ -595,8 +595,8 @@ export default {
   },
   scan: {
     limit: { title: 'Đã có một lượt scan đang chạy', description: 'Cậu đã có một Stronghold scan đang chạy.', tip: 'Chờ nó xong hoặc bấm Dừng quét trên card hiện tại nhé', runningField: '🔄 Đang chạy' }, progress: 'Đang quét Stronghold · {name}', resuming: 'Đang tiếp tục quét Stronghold · {name}', guild: 'Guild **{guild}**', guildMembers: 'Guild **{guild}** ({count} thành viên)', continuePass: 'Lượt quét tiếp', visibleRoster: 'roster hiển thị', hiddenRoster: 'roster ẩn',
-    stopped: { title: 'Deep scan đã dừng · {name}', description: 'Lý do: **{reason}**', retry: 'Bấm Continue lại khi lỗi đã được giải quyết nhé', rosterStillShown: 'Card roster vẫn được giữ; chỉ deep scan chưa hoàn tất.' }, unexpectedError: 'lỗi quét ngoài dự kiến', failed: { title: 'Deep scan thất bại · {name}', description: 'Lượt quét gặp lỗi: `{error}`' },
-    sessionExpired: { title: 'Session scan đã hết hạn', description: 'Session deep-scan này đã quá năm phút, nên nút Continue không còn tác dụng.', tip: 'Chạy lại /la-roster deep:true để bắt đầu lượt mới nhé' }, notYourSession: { title: 'Đây không phải scan của cậu', description: 'Chỉ người bắt đầu scan mới tiếp tục được.' }, continueRunning: { title: 'Scan đang chạy rồi', description: 'Đã có một lượt Continue chạy cho kết quả này. Chờ nó xong nhé.' },
+    stopped: { title: 'Deep scan đã dừng · {name}', description: 'Lý do: **{reason}**', retry: 'Bấm Quét tiếp lại khi lỗi đã được giải quyết nhé', rosterStillShown: 'Card roster vẫn được giữ; chỉ deep scan chưa hoàn tất.' }, unexpectedError: 'lỗi quét ngoài dự kiến', failed: { title: 'Deep scan thất bại · {name}', description: 'Lượt quét gặp lỗi: `{error}`' },
+    sessionExpired: { title: 'Phiên quét đã hết hạn', description: 'Phiên deep-scan này đã quá năm phút, nên nút Quét tiếp không còn tác dụng.', tip: 'Chạy lại /la-roster deep:true để bắt đầu lượt mới nhé' }, notYourSession: { title: 'Đây không phải lượt quét của cậu', description: 'Chỉ người bắt đầu lượt quét mới tiếp tục được.' }, continueRunning: { title: 'Lượt quét đang chạy rồi', description: 'Đã có một lượt Quét tiếp chạy cho kết quả này. Chờ nó xong nhé.' },
     stats: { checked: 'đã kiểm tra {count}', attempted: 'đã thử {count}', skipped: 'bỏ qua {count} do giới hạn', failed: 'lỗi {count}', concurrency: 'đồng thời {count}', scraper: 'ScraperAPI {state}', on: 'bật', off: 'tắt' },
     progressUi: { more: '... và {count} tên khác', matches: 'Kết quả khớp hiện tại ({count}):', started: 'Bắt đầu {time}', lastError: 'Lỗi gần nhất: `{error}`', backoff: 'Backoff {ms}ms', retries: 'Thử lại 429: {count}', interval: 'Cập nhật mỗi 15 giây', checked: 'Đã kiểm tra **{checked}** / {total} candidate', attempts: 'Đã thử **{count}**', found: 'Tìm thấy **{count}** kết quả', failed: 'Lỗi **{count}**' },
     result: {
@@ -606,7 +606,7 @@ export default {
       fields: { checked: 'Đã kiểm tra', found: 'Tìm thấy', failed: 'Thất bại', remaining: 'Còn lại', attempts: 'Số lần thử', retries: 'Thử lại 429', scraper: 'ScraperAPI' }, footer: { guild: 'Guild {guild}', members: '{count} thành viên', cap: 'Giới hạn {count}', excluded: 'Bỏ qua {count} tên từ lượt trước' },
     },
     dm: {
-      outcomes: { completed: 'Scan hoàn tất', saved: 'Đã lưu vào entry', noAlts: 'Scan xong · 0 alt', stoppedWith: 'Đã dừng · có kết quả tạm', stoppedNone: 'Đã dừng · 0 alt' }, more: '... và {count} tên khác', matches: 'Kết quả khớp ({count}):', hero: 'Lượt scan `{command}`{channel} của cậu vừa hoàn tất.', inChannel: ' trong {channel}', guild: 'Guild: **{guild}**', fields: { checked: 'Đã kiểm tra', found: 'Tìm thấy', failed: 'Thất bại', attempts: 'Số lần thử', scraper: 'ScraperAPI', stopReason: 'Lý do dừng' }, author: 'LoaLogs · Thông báo scan', footer: 'Cậu là người bắt đầu command nên LoaLogs gửi cập nhật riêng này.',
+      outcomes: { completed: 'Scan hoàn tất', saved: 'Đã lưu vào entry', noAlts: 'Scan xong · 0 alt', stoppedWith: 'Đã dừng · có kết quả tạm', stoppedNone: 'Đã dừng · 0 alt' }, more: '... và {count} tên khác', matches: 'Kết quả khớp ({count}):', hero: 'Lượt scan `{command}`{channel} của cậu vừa hoàn tất.', inChannel: ' trong {channel}', guild: 'Guild: **{guild}**', fields: { checked: 'Đã kiểm tra', found: 'Tìm thấy', failed: 'Thất bại', attempts: 'Số lần thử', scraper: 'ScraperAPI', stopReason: 'Lý do dừng' }, author: 'LoaLogs · Thông báo scan', footer: 'Cậu là người bắt đầu lệnh nên LoaLogs gửi cập nhật riêng này.',
     },
   },
   roster: {
@@ -615,7 +615,7 @@ export default {
       progress: 'Tớ đang tra roster của **{name}**…',
     },
     deepRestricted: { title: 'Chỉ officer mới dùng được', description: '`/la-roster deep:true` chạy lượt quét Stronghold dài hơn ở chế độ nền.', tip: 'Bỏ deep:true để xem roster cơ bản nhé' }, title: 'Roster của {name} · {count} {word}', characterOne: 'character', characterMany: 'character', server: 'Server', topCharacter: 'Character cao nhất: {class} **{name}** · `{ilvl}`', trusted: '**{name}** là trusted user.', fetchFailed: { title: 'Tải roster thất bại', description: 'Tớ chưa tải được roster từ lostark.bible.' }, listCheckFailed: { title: 'Kiểm tra list thất bại', description: 'Tớ tải được roster rồi nhưng chưa đối chiếu được với các list.', tip: 'Cậu thử lại nhé' }, hiddenTitle: 'Roster ẩn · {name}', hiddenLine: { variants: [
-      'Roster này khoá rồi, tớ không đọc được character nào cả. Nhưng guild thì vẫn mở, nên tớ soi từ đó ra.',
+      'Roster này khóa rồi, tớ không đọc được character nào cả. Nhưng guild thì vẫn mở, nên tớ soi từ đó ra.',
       'Người này giấu roster nên tớ chịu, không thấy character nào. Được cái guild còn công khai, tớ moi được chừng này.',
       'Roster đóng, tớ nhìn không ra character. Đây là tất cả những gì còn moi được từ phía guild.',
     ] }, guildField: 'Guild', membersField: 'Thành viên', strongholdField: 'Stronghold', rosterLevelField: 'Roster', deepField: 'Deep scan', deepNotRun: 'Chưa chạy', deepDone: 'Đã chạy', deepNotRunNotice: { title: 'Deep scan chưa chạy được', description: 'Tớ chưa chạy được deep scan cho **{name}** lần này, nên chưa quét gì cả.', tip: 'Thử lại sau vài phút nhé' }, hiddenFooter: 'Nguồn: lostark.bible{stats} · deep:true để tìm alt cùng account', blackGuild: 'Thành viên guild trong blacklist ({count})', whiteGuild: 'Thành viên guild trong whitelist ({count})', noReason: 'chưa có lý do',
@@ -624,7 +624,7 @@ export default {
     noEntry: { title: 'Chưa có entry trong list', description: '**{name}** không nằm trong list nào.', tip: 'Tạo entry bằng /la-list add trước; enrich chỉ nối alt vào entry có sẵn' }, profileMissing: { title: 'Không tìm thấy profile', description: 'Tớ chưa tải được profile lostark.bible của **{name}**. Profile có thể đang private, tên bị sai hoặc Bible tạm thời không phản hồi.', tip: 'Kiểm tra lại tên rồi thử lại nhé' }, metaMissing: { title: 'Không lấy được thông tin nhân vật', description: 'Tớ chưa tải được thông tin của **{name}** từ lostark.bible. Profile có thể đang ẩn hoặc Bible tạm thời không phản hồi.', tip: 'Thử lại sau vài phút nhé' },
     noGuild: { title: 'Bible không hiển thị guild', description: '**{name}** không có guild trên Bible nên Stronghold scan không có danh sách thành viên để đi qua.', tip: 'Dùng /la-list edit additional_names để thêm alt đã biết thủ công nhé' }, guildUnavailable: { title: 'Không lấy được danh sách guild', description: 'Tớ chưa tải được danh sách thành viên guild của **{name}**. Bible có thể đang lỗi hoặc guild trống.', tip: 'Thử lại sau vài phút nhé' },
     scanStopped: { title: 'Scan đã dừng · {name}', description: 'Lý do: **{reason}**. List chưa thay đổi.', tip: 'Thử lại sau khi Bible hạ nhiệt nhé' }, scanFailed: { title: 'Scan thất bại · {name}', description: 'Lượt quét không trả về kết quả.', tip: 'Chạy lại /la-list enrich sau cooldown 30 giây nhé' }, restricted: { title: 'Chỉ officer mới dùng được', description: '`{command}` chạy lượt quét Stronghold dài hơn ở chế độ nền.', tip: 'Nhờ officer hoặc senior chạy giúp cậu nhé' },
-    sessionExpired: { title: 'Session enrich đã hết hạn', description: 'Preview này đã quá năm phút, nên các nút trên nó không còn tác dụng.', tip: 'Chạy lại /la-list enrich để bắt đầu lượt mới nhé' }, notYourSession: { title: 'Đây không phải session enrich của cậu', description: 'Chỉ người bắt đầu mới được {action}.' }, actionContinue: 'tiếp tục', actionConfirm: 'xác nhận', actionCancel: 'hủy', invalidButton: { title: 'Button không hợp lệ', description: 'Tớ không đọc được tên entry từ button này.', tip: 'Dùng trực tiếp /la-list enrich nhé' },
+    sessionExpired: { title: 'Phiên enrich đã hết hạn', description: 'Preview này đã quá năm phút, nên các nút trên nó không còn tác dụng.', tip: 'Chạy lại /la-list enrich để bắt đầu lượt mới nhé' }, notYourSession: { title: 'Đây không phải phiên enrich của cậu', description: 'Chỉ người bắt đầu mới được {action}.' }, actionContinue: 'tiếp tục', actionConfirm: 'xác nhận', actionCancel: 'hủy', invalidButton: { title: 'Nút không hợp lệ', description: 'Tớ không đọc được tên entry từ nút này.', tip: 'Dùng trực tiếp /la-list enrich nhé' },
     nothing: { title: 'Không có gì mới để lưu', description: 'Không phát hiện alt mới nên entry được giữ nguyên.', tip: 'Chạy lại /la-list enrich sau nếu Bible đã hạ nhiệt nhé' }, cancelled: { title: 'Đã hủy enrich', description: 'Entry giữ nguyên, không có alt nào được thêm.' }, cooldown: { title: 'Enrich đang hồi', description: 'Chờ **{seconds}s** trước khi enrich lại **{name}** nhé.' }, continueCooldown: { title: 'Scan đang hồi', description: 'Chờ **{seconds}s** trước khi tiếp tục scan **{name}** nhé.' },
     scanFinished: { title: 'Scan đã kết thúc rồi', description: 'Scan đã hoàn tất hoặc bị hủy.', tip: 'Chạy lại lệnh nếu muốn lượt mới' }, stopRestricted: { title: 'Cậu không thể dừng scan này', description: 'Chỉ người bắt đầu hoặc officer/senior mới dừng được.' }, alreadyStopping: { title: 'Scan đang dừng', description: 'Tớ nhận lệnh dừng rồi; scan sẽ dừng sau candidate hiện tại.' }, stopSent: { title: 'Đã gửi tín hiệu dừng', description: 'Worker sẽ dừng sau khi hoàn tất candidate hiện tại.' },
     summary: 'Tớ đã quét **{guild}** để tìm Stronghold khớp **{name}**{resumed}.', resumed: ' (tiếp từ lượt trước)', noAlts: 'Chưa có alt nào khớp Stronghold đích.', allKnown: 'Cả {count} alt phát hiện được đều đã có trong entry {list}.', newAlts: '**{newCount}** / {total} alt phát hiện được chưa có trong entry {list}. Xác nhận để thêm chúng.',
@@ -632,12 +632,12 @@ export default {
       title: '{name} · +{count} alt mới', scanAuthor: 'Stronghold scan · {guild}',
       lineOne: { variants: [
         'Một cái tên nữa lộ ra. Chung Stronghold thì khó giấu lắm~',
-        'Lòi ra thêm một đứa. Tớ ghi vào entry rồi nhé.',
-        'Thêm được một. Ít nhưng chắc, tớ đối chiếu kỹ rồi.',
+        'Tìm ra thêm một tên nữa. Tớ ghi vào entry rồi nhé.',
+        'Thêm được một tên. Ít nhưng chắc, tớ đối chiếu kỹ rồi.',
       ] },
       lineMany: { variants: [
         '**{count}** cái tên nữa lộ ra. Chung Stronghold thì khó giấu lắm~',
-        'Túm được **{count}** đứa cùng lúc. Cùng một Stronghold cả đấy.',
+        'Túm gọn **{count}** tên cùng lúc. Cùng một Stronghold cả đấy.',
         'Thêm **{count}** cái tên vào entry. Lần này thu hoạch khá đấy chứ~',
       ] },
       newlyTracked: 'Character mới được track', scanned: 'Đã quét', discovered: 'Alt phát hiện', rosterState: 'Roster', hiddenValue: 'Ẩn',
@@ -678,12 +678,12 @@ export default {
       progress: { title: 'Đang thêm {total} dòng', description: 'Xong **{current}/{total}** dòng.', tip: 'Có thể mất tới {seconds} giây, cậu không cần bấm gì thêm' },
       routing: { title: 'Chưa cấu hình đường duyệt', description: 'Chưa cấu hình người duyệt cấp Senior nào.', tip: 'Đặt SENIOR_APPROVER_IDS, khởi động lại LoaLogs rồi tải file lên lại nhé' },
       delivery: { title: 'Yêu cầu hàng loạt chưa đi tới nơi', description: 'Tớ chưa đưa được lô này cho ai duyệt cả.', tip: 'Chưa có tên nào được thêm, cậu thử lại hoặc nhờ thẳng Senior nhé' },
-      awaiting: { title: 'Thêm hàng loạt · Đang chờ Senior duyệt', description: 'Batch **{count} dòng** của cậu đã được gửi cho Senior.\n\nTớ sẽ báo quyết định trong channel này.', footer: 'Request ID: {id}' },
+      awaiting: { title: 'Thêm hàng loạt · Đang chờ Senior duyệt', description: 'Lô **{count} dòng** của cậu đã được gửi cho Senior.\n\nTớ sẽ báo quyết định trong channel này.', footer: 'Request ID: {id}' },
       requestFailed: { title: 'Tạo yêu cầu duyệt thất bại', description: 'Tớ chưa tạo được yêu cầu duyệt hàng loạt, nên chưa có entry nào được thêm.', tip: 'Tải lại file; nếu vẫn lỗi thì báo Senior nhé' },
     },
     approval: {
       rejectedTitle: 'Thêm hàng loạt · Đã từ chối · {count} dòng', rejectedDescription: '<@{user}> đã từ chối yêu cầu thêm hàng loạt này.', rowsDiscarded: 'Dòng đã bỏ', rejectedFooter: 'Đã xử lý lượt duyệt · yêu cầu đã đóng · database không đổi',
-      publicRejected: { title: 'Batch thêm hàng loạt bị từ chối', description: 'Senior đã từ chối batch **{count} dòng** này, nên các list không đổi.' }, processing: { title: 'Đã duyệt, đang thêm {count} dòng', description: 'Tớ đang ghi lô này vào list…' }, approvedBy: 'Duyệt bởi', publicApproved: { title: 'Batch thêm hàng loạt đã được duyệt', description: 'Senior đã duyệt batch này; kết quả nằm ở thẻ bên dưới.' },
+      publicRejected: { title: 'Lô thêm hàng loạt bị từ chối', description: 'Senior đã từ chối lô **{count} dòng** này, nên các list không đổi.' }, processing: { title: 'Đã duyệt, đang thêm {count} dòng', description: 'Tớ đang ghi lô này vào list…' }, approvedBy: 'Duyệt bởi', publicApproved: { title: 'Lô thêm hàng loạt đã được duyệt', description: 'Senior đã duyệt lô này; kết quả nằm ở thẻ bên dưới.' },
     },
     summary: {
       title: 'Thêm hàng loạt hoàn tất · {added}/{total}', none: 'Không có dòng nào được xử lý.', headline: 'Đã thêm **{added}** / **{total}** dòng ({rate}%)', footer: 'Gửi bởi {user} · kiểm tra lại bằng /la-list view', added: 'Đã thêm ({count})', skipped: 'Đã bỏ qua ({count})', failed: 'Thất bại ({count})', imageFailed: 'Lưu ảnh vào kho thất bại ({count})', imageLegacy: 'Entry đã được thêm, nhưng các ảnh này vẫn dùng link tạm thời và có thể hết hạn sau khoảng 24 giờ.', more: '... và {count} mục khác',

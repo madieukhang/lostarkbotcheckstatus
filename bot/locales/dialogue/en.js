@@ -5,7 +5,7 @@ export default {
     missingField: '🔑 Missing',
     cooldown: {
       title: 'One moment',
-      description: 'You just ran this. You can run it again in **{seconds}** s.',
+      description: 'You just ran this. You can run it again in **{seconds}s**.',
     },
     imageQuota: {
       title: 'Evidence image limit reached',
@@ -121,7 +121,7 @@ export default {
     trivial: {
       variants: [
         "Tidied up **{n}** message(s) here. Pinned messages stayed put.",
-        "Just **{n}** message(s) to clear this time - barely any work at all~",
+        "Just **{n}** message(s) to clear this time, barely any work at all~",
         "Swept **{n}** message(s) while you were away. Nothing pinned was touched.",
         "A light sweep: **{n}** message(s) cleared, pins untouched.",
       ],
@@ -139,7 +139,7 @@ export default {
         "Busy day: **{n}** messages cleared. Pinned messages stayed put.",
         "That was a lot: **{n}** messages swept away. Nothing pinned was touched.",
         "**{n}** messages tidied. You lot were talkative~",
-        "Worked overtime on this one - **{n}** messages cleared, pins left alone.",
+        "Worked overtime on this one: **{n}** messages cleared, pins left alone.",
       ],
     },
   },
@@ -158,7 +158,7 @@ export default {
       '🧹 A healthy sweep: **{n}** messages removed and the guide rebuilt.',
     ] },
     heavy: { variants: [
-      '🧹 Busy channel - I cleared **{n}** messages and preserved every pin.',
+      '🧹 Busy channel: I cleared **{n}** messages and preserved every pin.',
       '🧹 A large sweep: **{n}** messages removed and the welcome guide restored.',
     ] },
   },
@@ -705,7 +705,7 @@ export default {
           'Read **{count}** {word} · cross-checking the lists now…',
           '**{count}** {word} out of the screenshot · checking…',
         ],
-    }, imageQueueFull: { title: 'The screenshot queue is full', description: 'My screenshot check queue is full, so I cannot take another one yet.', tip: 'This request was not kept; post the image again once the queue moves' }, imageUserQueueFull: { title: 'You already have screenshots waiting', description: 'You have as many screenshot checks waiting as one member can, so I cannot take another one yet.', tip: 'This request was not kept; post the image again once one of yours finishes' }, imageQueued: 'Screenshot check queued · **{count}** image request(s) ahead…', imageProgress: 'Images received · reading **{current}/{count}**…', imageCooldownWait: 'Gemini is cooling down after an API error · retrying image **{current}/{count}** in **{seconds}s**…', imageIgnored: 'Each check handles up to {limit} images, so I skipped **{count}** extra.', partialImages: { title: 'Some images could not be read', description: 'I skipped **{failed}/{count}** image(s) after OCR errors. The result above uses only the images that succeeded.', tip: 'Post the failed image again on its own to finish the check' }, ignored: 'I skipped **{count}** extra {word} - I can only take {limit} at a time.', nameOne: 'name', nameMany: 'names',
+    }, imageQueueFull: { title: 'The screenshot queue is full', description: 'My screenshot check queue is full, so I cannot take another one yet.', tip: 'This request was not kept; post the image again once the queue moves' }, imageUserQueueFull: { title: 'You already have screenshots waiting', description: 'You have as many screenshot checks waiting as one member can, so I cannot take another one yet.', tip: 'This request was not kept; post the image again once one of yours finishes' }, imageQueued: 'Screenshot check queued · **{count}** image request(s) ahead…', imageProgress: 'Images received · reading **{current}/{count}**…', imageCooldownWait: 'Gemini is cooling down after an API error · retrying image **{current}/{count}** in **{seconds}s**…', imageIgnored: 'Each check handles up to {limit} images, so I skipped **{count}** extra.', partialImages: { title: 'Some images could not be read', description: 'I skipped **{failed}/{count}** image(s) after OCR errors. The result above uses only the images that succeeded.', tip: 'Post the failed image again on its own to finish the check' }, ignored: 'I skipped **{count}** extra {word}, since I can only take {limit} at a time.', nameOne: 'name', nameMany: 'names',
     failed: { title: 'The check did not finish', description: 'I got the names off the image, but I could not finish checking them against the lists.', tip: 'Try again in a few minutes' },
     autoFailed: { title: 'I could not finish that check', description: 'Something went wrong partway through this one.', tip: 'Post it again and I will have another go' },
     embed: {
@@ -729,11 +729,11 @@ export default {
   scan: {
     limit: { title: 'A scan is already running', description: 'You already have a Stronghold scan running.', tip: 'Wait for it, or press Stop scan on its active card', runningField: '🔄 Running' },
     progress: 'Stronghold scan in progress · {name}', resuming: 'Stronghold scan resuming · {name}', guild: 'Guild **{guild}**', guildMembers: 'Guild **{guild}** ({count} members)', continuePass: 'Continue pass', visibleRoster: 'visible roster', hiddenRoster: 'hidden roster',
-    stopped: { title: 'Deep scan stopped · {name}', description: 'Reason: **{reason}**', retry: 'Press Continue again once the issue clears', rosterStillShown: 'The roster card is still available; only the deep scan was incomplete.' },
+    stopped: { title: 'Deep scan stopped · {name}', description: 'Reason: **{reason}**', retry: 'Press Continue scan again once the issue clears', rosterStillShown: 'The roster card is still available; only the deep scan was incomplete.' },
     unexpectedError: 'unexpected scan error', failed: { title: 'Deep scan failed · {name}', description: 'The scan stopped with an error: `{error}`' },
-    sessionExpired: { title: 'Scan session expired', description: 'This deep-scan session is older than five minutes, so its Continue button no longer works.', tip: 'Run /la-roster deep:true again for a fresh scan' },
+    sessionExpired: { title: 'Scan session expired', description: 'This deep-scan session is older than five minutes, so its Continue scan button no longer works.', tip: 'Run /la-roster deep:true again for a fresh scan' },
     notYourSession: { title: 'This is not your scan', description: 'Only the person who started this scan can continue it.' },
-    continueRunning: { title: 'The scan is already running', description: 'A Continue pass is already active for this result. Wait until it finishes.' },
+    continueRunning: { title: 'The scan is already running', description: 'A Continue scan pass is already active for this result. Wait until it finishes.' },
     stats: { checked: 'checked {count}', attempted: 'attempted {count}', skipped: 'skipped {count} by limit', failed: 'failed {count}', concurrency: 'concurrency {count}', scraper: 'ScraperAPI {state}', on: 'on', off: 'off' },
     progressUi: { more: '... and {count} more', matches: 'Matches so far ({count}):', started: 'Started {time}', lastError: 'Last error: `{error}`', backoff: 'Backoff {ms}ms', retries: '429 retries {count}', interval: '15s update interval', checked: 'Checked **{checked}** / {total} candidates', attempts: 'Attempts **{count}**', found: 'Found **{count}** match', failed: 'Failed **{count}**' },
     result: {

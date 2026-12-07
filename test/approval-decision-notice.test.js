@@ -7,7 +7,7 @@ import { COLORS } from '../bot/utils/ui.js';
 const words = {
   en: { duplicate: /already listed/i, kept: /kept the existing entry/i, failed: /could not save it/i, rejected: /was rejected/i, approved: /was approved and saved/i },
   vi: { duplicate: /đã có trong list/i, kept: /giữ entry hiện tại/i, failed: /chưa lưu được/i, rejected: /bị từ chối/i, approved: /đã được duyệt và lưu/i },
-  jp: { duplicate: /すでに list にあり/, kept: /既存の entry を残しました/, failed: /保存できませんでした/, rejected: /却下されました/, approved: /承認され、保存されました/ },
+  jp: { duplicate: /すでにリストにあり/, kept: /既存の項目を残しました/, failed: /保存できませんでした/, rejected: /却下されました/, approved: /承認され、保存されました/ },
 };
 
 function harness(lang, { missingOriginal = false, snapshot = null, snapshotError = null } = {}) {
