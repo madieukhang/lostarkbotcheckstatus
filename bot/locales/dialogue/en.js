@@ -440,6 +440,7 @@ export default {
     },
     headlines: {
       added: '{name} was added to the **{list}**{scope}.',
+      addedByArtist: 'Artist spotted {name} in the logs, and they have been approved for the **{list}**{scope}.',
       removed: '{name} was removed from the **{list}**{scope}.',
       edited: '{name} was updated on the **{list}**{scope}{summary}.',
       enriched: 'I found **{newCount}** more {altWord} for {name} on the **{list}**{scope}. **{total}** are tracked now.',
@@ -486,19 +487,21 @@ export default {
     artist: {
       hero: {
         variants: [
-          'Artist dug through the **{raid}** logs and found {name} keeping buffs up steadily, so Artist proposes adding them to the {list}{scope}.',
-          'Going over the **{raid}** logs, Artist noticed {name} kept buffs up nearly all fight, and would like them on the {list}{scope}.',
-          'Artist turned up {name} in the **{raid}** logs: every buff cleared the bar, so Artist proposes adding them to the {list}{scope}.',
-          'After reading the **{raid}** logs, Artist puts {name} forward, a support worth trusting, for the {list}{scope}.',
+          'Artist dug through the **{raid}** logs and spotted {name} keeping buffs steady all fight, proposing them for the {list}{scope}.',
+          'Sifting through the **{raid}** logs, Artist noticed {name} kept buff coverage tight from pull to clear, and proposes adding them to the {list}{scope}.',
+          'Artist turned up {name} in the **{raid}** logs with every buff clearing the bar, and sent them over for the {list}{scope}.',
+          'After checking the **{raid}** logs closely, Artist found {name} feeding the party cleanly the whole raid, worth a spot on the {list}{scope}.',
+          'Rummaging through the **{raid}** logs, Artist picked out a dependable support in {name} and proposes them for the {list}{scope}.',
+          'Artist combed back through the **{raid}** logs and saw {name} hold solid buff uptime every gate, putting their name up for the {list}{scope}.',
         ],
       },
-      fields: { buffs: 'Buffs · average of the 3 DPS in the party' },
+      fields: { buffs: 'Buffs Artist saw' },
       requester: {
-        public: 'Artist, sent from a [public log]({url})',
-        publicNoLink: 'Artist, sent from a public log',
-        local: 'Artist, sent from Local Reader',
+        public: 'Artist · sent from a [public log]({url})',
+        publicNoLink: 'Artist · sent from a public log',
+        local: 'Artist · sent from Local Reader',
       },
-      footer: 'Approve or reject below. Artist will not propose a rejected name again for {days} days.',
+      footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',
       decidedFooter: 'Artist\'s proposal has been decided.',
     },
     bulk: {

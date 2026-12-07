@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist approval card & Notify: expanded Artist's hero lines to six dash-free variants across English, Vietnamese, and Japanese, renamed the buff table field to "Chỉ số buff mà Artist thấy" / "Buffs Artist saw" / "Artist が見たバフ", polished the requester and footer copy, and updated approved Artist Notify broadcasts to use an Artist headline and the shared per-gate buff table.
+
 - Support auto-whitelist approval card: a proposal now reads as Artist's, with one of several Artist lines in place of "a member of ...", the 3-DPS buff averages as a table with one row per gate under the same icons as the `/la-whitelist-sup-auto` panel (Bard adds Z2), Artist and the source log as the requester, and no Request ID. Proposals keep their gate averages (`autoGates`) so a decided card redraws the table; older proposals show their reason text. The panel and the card share one table renderer
 
 - Support auto-whitelist raids: Act 4 Hard no longer counts, and Belgardin Normal now does (as `Belgardin Nor`, both gates). The panel summary in English, Vietnamese and Japanese and the README say so.

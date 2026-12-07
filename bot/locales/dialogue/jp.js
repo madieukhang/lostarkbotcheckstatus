@@ -346,6 +346,7 @@ export default {
     titles: { added: '{list} · 追加 · {name}', removed: '{list} · 削除 · {name}', edited: '{list} · 更新 · {name}', enriched: '{list} · alt 追加 · {name}', noted: '{list} · 新しいメモ · {name}' },
     headlines: {
       added: '{name} が **{list}**{scope} に追加されましたわ。',
+      addedByArtist: 'Artist がログから見つけた {name} が承認され、**{list}**{scope} に加わりましたわ。',
       removed: '{name} が **{list}**{scope} から外れましたわ。',
       edited: '**{list}**{scope} の {name} が更新されましたわ{summary}。',
       enriched: '**{list}**{scope} の {name} から alt をさらに **{newCount}** 名たどりましたわ。これで **{total}** 名を追っておりますの。',
@@ -386,19 +387,21 @@ export default {
     artist: {
       hero: {
         variants: [
-          'Artist が **{raid}** のログを調べたところ、{name} がバフを安定して維持していましたわ。{list}{scope} への追加を提案いたします。',
-          '**{raid}** のログを見返して、Artist は {name} がほぼ戦闘中ずっとバフを切らさなかったことに気づきましたの。{list}{scope} へ加えたいそうですわ。',
-          'Artist が **{raid}** のログから {name} を見つけましたわ。どのバフも基準を超えていたので、{list}{scope} への追加を提案いたします。',
-          '**{raid}** のログを読み終えて、Artist は頼れるサポートとして {name} を {list}{scope} へ推薦いたしますわ。',
+          'Artist が **{raid}** のログを掘り起こしたところ、{name} が安定してバフを維持していましたわ。{list}{scope} への追加を提案いたします。',
+          '**{raid}** のログを見返していたら、{name} が戦闘の最初から最後までバフを途切れさせずに回していましたの。{list}{scope} へ加えたいですわ。',
+          'Artist が **{raid}** のログから {name} を見つけましたわ。どのバフも基準をしっかり超えていたので、{list}{scope} へ推薦いたします。',
+          '**{raid}** のログをじっくり確認いたしましたわ。{name} はパーティをしっかり支えていたので、{list}{scope} にふさわしいですの。',
+          '**{raid}** のログを漁っていた Artist が、頼れるサポートの {name} を見つけてきましたわ。{list}{scope} への登録を提案いたします。',
+          'Artist が **{raid}** のログを改めて調べたところ、{name} は全関門で安定したバフ回しでしたの。{list}{scope} へお送りいたしますわ。',
         ],
       },
-      fields: { buffs: 'バフ · 同パーティ DPS 3人の平均' },
+      fields: { buffs: 'Artist が見たバフ' },
       requester: {
-        public: 'Artist、[公開ログ]({url}) から送信',
-        publicNoLink: 'Artist、公開ログから送信',
-        local: 'Artist、Local Reader から送信',
+        public: 'Artist · [公開ログ]({url}) から送信',
+        publicNoLink: 'Artist · 公開ログから送信',
+        local: 'Artist · Local Reader から送信',
       },
-      footer: '下のボタンで承認または却下してくださいませ。却下した名前は {days} 日間 Artist から再提案されませんわ。',
+      footer: '下のボタンで承認または却下してくださいませ。却下された名前は {days} 日間、Artist から再提案されませんわ。',
       decidedFooter: 'Artist の提案は決定済みですわ。',
     },
     bulk: { title: '一括追加の承認 · {count} rows', outcome: '内訳: {breakdown}', reviewing: '**{count}** entries を確認中ですの。', local: 'サーバー内', more: '...ほか {count} rows' },

@@ -23,9 +23,11 @@ import { mapWithConcurrency } from '../../../utils/async.js';
 import { normalizeNameKey } from '../../../utils/names.js';
 import { codeSpanText, escapeLinkBrackets, storedText } from '../../../utils/discordText.js';
 import {
+  buildAutoGatesBuffField,
   describeListEntryEdit,
   formatListEditSummary,
   getListContext,
+  isAutoWhitelistRequest,
   listTypeIcon,
 } from '../helpers.js';
 import { buildListEntryReasonField, buildMarkedInlineField } from '../entryCardFields.js';
@@ -175,6 +177,7 @@ export function buildBroadcastFields({
   statMap,
   previous = {},
   previousReason,
+  autoGates = null,
 }) {
   // Server is a roster-level fact, so a sibling's snapshot answers for
   // this entry when its own row has none · see resolveRosterWorld. Falls
@@ -214,8 +217,11 @@ export function buildBroadcastFields({
       : null,
   ].filter(Boolean);
 
+  const artistBuffField = action === 'added'
+    ? buildAutoGatesBuffField(autoGates, lang)
+    : null;
   return [
-    buildListEntryReasonField({
+    artistBuffField || buildListEntryReasonField({
       reason: entry.reason,
       previousReason,
       // A removed entry has no history left to open.
@@ -281,6 +287,8 @@ export function buildBroadcastPayload({
   previousType = type,
   newAltNames = [],
   legacyUrl,
+  source = '',
+  autoGates = null,
   lang,
 }) {
   const { color, icon } = getListContext(type);
@@ -290,12 +298,14 @@ export function buildBroadcastPayload({
     ? describeBroadcastEdit({ entry, previousEntry, type, previousType, lang })
     : null;
   const isEnrich = action === 'enriched';
+  const isArtistAdded = action === 'added' && isAutoWhitelistRequest({ source });
   const newAlts = newAltNames.filter(Boolean);
   const entryKey = normalizeNameKey(entry.name);
   const totalTracked = (entry.allCharacters || [])
     .filter((name) => normalizeNameKey(name) !== entryKey).length;
 
-  const headline = t(`dialogue.broadcast.headlines.${action}`, lang, {
+  const headlineKey = isArtistAdded ? 'addedByArtist' : action;
+  const headline = t(`dialogue.broadcast.headlines.${headlineKey}`, lang, {
     name: formatLinkedCharacter(entry.name, snap),
     list: listLabel,
     scope: entry.scope === 'server' ? ` \`[${t('dialogue.broadcast.localTag', lang)}]\`` : '',
@@ -316,6 +326,7 @@ export function buildBroadcastPayload({
     entry, action, snap, altsField, lang, statMap,
     previous: edit?.previous,
     previousReason: edit?.previousReason,
+    autoGates: isArtistAdded ? autoGates : null,
   });
 
   const embed = createArtistEmbed()
@@ -534,6 +545,8 @@ export function createBroadcastServices({ client }) {
           previousType,
           newAltNames,
           legacyUrl: preResolvedUrl !== undefined ? preResolvedUrl : entry.imageUrl,
+          source: payload?.source || '',
+          autoGates: payload?.autoGates || null,
           lang,
         });
       },

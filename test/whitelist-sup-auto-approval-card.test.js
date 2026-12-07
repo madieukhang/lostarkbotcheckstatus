@@ -4,6 +4,7 @@ import {
   buildDecidedApprovalPayload,
   buildListAddApprovalEmbed,
 } from '../bot/handlers/list/helpers.js';
+import { buildBroadcastPayload } from '../bot/handlers/list/services/broadcasts.js';
 import { t } from '../bot/services/i18n/index.js';
 
 const OWNER_GUILD = { name: 'Game Is Life' };
@@ -133,4 +134,57 @@ test('a decided proposal keeps the table and drops the requester-channel footer'
 
   assert.ok(fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')));
   assert.equal(embed.data.footer.text, t('dialogue.approval.artist.decidedFooter', 'vi'));
+});
+
+test('all three locales define six dash-free Artist hero variants and Notify Artist headlines', () => {
+  for (const lang of ['en', 'vi', 'jp']) {
+    const heroes = artistHeroes(lang);
+    assert.equal(heroes.length, 6, `${lang} should have 6 Artist hero variants`);
+    for (const line of heroes) {
+      assert.doesNotMatch(line, /[—–]| - /, `${lang} hero must not use dashes`);
+    }
+    const notifyLine = t('dialogue.broadcast.headlines.addedByArtist', lang, {
+      name: 'Protectionavi',
+      list: 'Whitelist',
+      scope: '',
+    });
+    assert.match(notifyLine, /Artist/);
+    assert.match(notifyLine, /Protectionavi/);
+    assert.doesNotMatch(notifyLine, /[—–]| - /);
+  }
+});
+
+test('an approved Artist Notify broadcast uses the Artist headline and per-gate buff table', () => {
+  const payload = autoPayload();
+  const entry = {
+    name: payload.name,
+    reason: payload.reason,
+    raid: payload.raid,
+    scope: payload.scope,
+    allCharacters: [payload.name],
+    addedAt: new Date('2026-12-08T00:00:00.000Z'),
+  };
+  const { embeds: [artistEmbed] } = buildBroadcastPayload({
+    action: 'added',
+    entry,
+    type: 'white',
+    statMap: new Map(),
+    source: payload.source,
+    autoGates: payload.autoGates,
+    lang: 'vi',
+  });
+
+  assert.match(artistEmbed.data.description, /Artist/);
+  assert.ok(fieldByName(artistEmbed, t('dialogue.approval.artist.fields.buffs', 'vi')));
+  assert.equal(fieldByName(artistEmbed, t('dialogue.broadcast.fields.reason', 'vi')), undefined);
+
+  const { embeds: [memberEmbed] } = buildBroadcastPayload({
+    action: 'added',
+    entry: { ...entry, reason: 'Good support' },
+    type: 'white',
+    statMap: new Map(),
+    lang: 'vi',
+  });
+  assert.doesNotMatch(memberEmbed.data.description, /Artist/);
+  assert.equal(fieldByName(memberEmbed, t('dialogue.broadcast.fields.reason', 'vi')).value, 'Good support');
 });

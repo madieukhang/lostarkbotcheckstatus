@@ -401,15 +401,19 @@ function reasonField({ payload, lang }) {
   };
 }
 
-// An auto-whitelist proposal's buff table: one row per gate, G1 first, under
-// the same header icons as the /la-whitelist-sup-auto panel. Proposals saved
-// before the gates were stored fall back to their reason text.
-function autoGatesField(context) {
-  const { payload, lang } = context;
-  const gates = Array.isArray(payload.autoGates)
-    ? [...payload.autoGates].sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
+/**
+ * Build the per-gate buff table field for a support auto-whitelist proposal
+ * or its Notify broadcast, sorted G1 first. Returns null when no gate rows
+ * are present so callers can fall back to the stored reason string.
+ * @param {Array<object>|null|undefined} autoGates - stored gate buff averages
+ * @param {string} [lang='en'] - locale for the field title
+ * @returns {{name: string, value: string, inline: boolean}|null}
+ */
+export function buildAutoGatesBuffField(autoGates, lang = 'en') {
+  const gates = Array.isArray(autoGates)
+    ? [...autoGates].sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
     : [];
-  if (gates.length === 0) return reasonField(context);
+  if (gates.length === 0) return null;
   const rows = gates.map((gate) => ({
     brand: tenthsText(gate.brandTenths),
     buffAtk: tenthsText(gate.buffAtkTenths),
@@ -429,6 +433,13 @@ function autoGatesField(context) {
     value: [buffTableHeader(keys, widths), ...lines].join('\n'),
     inline: false,
   };
+}
+
+// An auto-whitelist proposal's buff table: one row per gate, G1 first, under
+// the same header icons as the /la-whitelist-sup-auto panel. Proposals saved
+// before the gates were stored fall back to their reason text.
+function autoGatesField(context) {
+  return buildAutoGatesBuffField(context.payload?.autoGates, context.lang) || reasonField(context);
 }
 
 // Artist as the requester, with the log the proposal came from.

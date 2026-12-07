@@ -370,6 +370,7 @@ export default {
     titles: { added: '{list} · Đã thêm · {name}', removed: '{list} · Đã gỡ · {name}', edited: '{list} · Đã cập nhật · {name}', enriched: '{list} · Thêm alt · {name}', noted: '{list} · Ghi chú mới · {name}' },
     headlines: {
       added: '{name} đã được thêm vào **{list}**{scope}.',
+      addedByArtist: 'Artist tìm thấy {name} trong log và đề xuất đã được duyệt vào **{list}**{scope}.',
       removed: '{name} đã được gỡ khỏi **{list}**{scope}.',
       edited: '{name} trong **{list}**{scope} vừa được cập nhật{summary}.',
       enriched: 'Tớ tìm thêm được **{newCount}** alt của {name} trong **{list}**{scope}, giờ đang theo dõi **{total}** alt.',
@@ -410,20 +411,22 @@ export default {
     artist: {
       hero: {
         variants: [
-          'Artist lục log **{raid}** và thấy {name} giữ buff rất đều tay, nên đề xuất thêm vào {list}{scope}.',
-          'Đọc lại log **{raid}**, Artist để ý {name} phủ buff gần như kín cả trận, nên muốn đưa vào {list}{scope}.',
-          'Artist vừa đào được {name} trong log **{raid}**: buff nào cũng qua ngưỡng, nên đề xuất thêm vào {list}{scope}.',
-          'Xem xong log **{raid}**, Artist gửi lên {name}, một support đáng tin, để thêm vào {list}{scope}.',
+          'Artist vừa lục đống log **{raid}** và bắt gặp {name} giữ buff đều tăm tắp, nên gửi lên xin vào {list}{scope}.',
+          'Lần mò qua log **{raid}**, Artist thấy {name} phủ buff gần như kín cả trận, đánh quá chắc tay nên đề xuất thêm vào {list}{scope}.',
+          'Trong đống log **{raid}**, Artist đào ra {name} qua hết mọi ngưỡng buff đẹp mắt, gửi qua để duyệt vào {list}{scope}.',
+          'Artist soi kỹ log **{raid}** xong xuôi: {name} nuôi DPS mượt từ đầu tới cuối, xứng đáng có một chỗ trong {list}{scope}.',
+          'Đi dạo một vòng log **{raid}**, Artist nhặt được một support giữ buff cực gọn là {name}, đề xuất đưa vào {list}{scope}.',
+          'Artist vừa rà lại log **{raid}** và thấy {name} giữ nhịp buff vững suốt cả raid, nên gửi hồ sơ xin duyệt vào {list}{scope}.',
         ],
       },
-      fields: { buffs: 'Buff · trung bình 3 DPS cùng party' },
+      fields: { buffs: 'Chỉ số buff mà Artist thấy' },
       requester: {
-        public: 'Artist, gửi qua từ [log public]({url})',
-        publicNoLink: 'Artist, gửi qua từ log public',
-        local: 'Artist, gửi qua từ Local Reader',
+        public: 'Artist · gửi qua từ [log public]({url})',
+        publicNoLink: 'Artist · gửi qua từ log public',
+        local: 'Artist · gửi qua từ Local Reader',
       },
-      footer: 'Duyệt hoặc từ chối ở các nút bên dưới. Tên bị từ chối sẽ không được Artist đề xuất lại trong {days} ngày.',
-      decidedFooter: 'Đề xuất của Artist đã có kết quả.',
+      footer: 'Duyệt hoặc từ chối ở bên dưới. Nếu từ chối, Artist sẽ không đề xuất lại tên này trong {days} ngày.',
+      decidedFooter: 'Đề xuất của Artist đã được chốt.',
     },
     bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },
     public: {
