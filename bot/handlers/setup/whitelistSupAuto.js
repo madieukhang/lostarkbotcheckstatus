@@ -29,7 +29,6 @@ import { getUserLanguage, t } from '../../services/i18n/index.js';
 import { SUPPORT_SPECS_BY_CLASS } from '../../services/whitelist-sup-auto/evaluator.js';
 import {
   getWhitelistSupAutoConfig,
-
   resetWhitelistSupAutoThresholds,
   setSupportClassThresholds,
   setWhitelistSupAutoEnabled,

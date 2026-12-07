@@ -334,7 +334,7 @@ test('the notes name the buff order and the support build of each class in every
   }
 });
 
-test('the threshold table has a header of the three buffs and rows of percentages only', () => {
+test('the threshold table has a header of the buff columns and rows of percentages only', () => {
   const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
   const header = headerLine(panel);
   const positions = ['🎯', '⚔️', '✨'].map((icon) => header.indexOf(icon));
