@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildDecidedApprovalPayload,
+  buildListAddApprovalEmbed,
+} from '../bot/handlers/list/helpers.js';
+import { t } from '../bot/services/i18n/index.js';
+
+const OWNER_GUILD = { name: 'Game Is Life' };
+const LOG_URL = 'https://lostark.bible/logs/123456';
+
+function autoPayload(overrides = {}) {
+  return {
+    requestId: 'f10bafc2-5ce1-4cb4-9502-d6d95c69fe08',
+    guildId: 'owner-guild-1',
+    channelId: '',
+    type: 'white',
+    name: 'Protectionavi',
+    reason: 'Auto-whitelist (Public log) · Brand/Atk/Identity avg 3 DPS · Belgardin Hard: G1 97.5%/97.5%/83.5%',
+    raid: 'Belgardin Hard',
+    logsUrl: LOG_URL,
+    scope: 'global',
+    action: 'add',
+    source: 'auto-whitelist-public',
+    requestedByUserId: '390361918071635968',
+    requestedByDisplayName: 'Auto-whitelist (Public log)',
+    autoGates: [
+      { gate: 'G2', brandTenths: 984, buffAtkTenths: 991, identityTenths: 868, identityZ2Tenths: null },
+      { gate: 'G1', brandTenths: 975, buffAtkTenths: 975, identityTenths: 835, identityZ2Tenths: null },
+    ],
+    ...overrides,
+  };
+}
+
+const fieldByName = (embed, label) => embed.data.fields.find((field) => field.name.includes(label));
+const artistHeroes = (lang) => {
+  const pool = [0, 1, 2, 3, 4, 5].map((index) => t(`dialogue.approval.artist.hero.variants.${index}`, lang));
+  return pool.filter((line) => !line.startsWith('dialogue.'));
+};
+
+test('an auto-whitelist proposal opens with an Artist line that stays the same on every render', () => {
+  const first = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
+  const second = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
+
+  assert.equal(first.data.description, second.data.description);
+  assert.match(first.data.description, /Artist/);
+  assert.match(first.data.description, /Protectionavi/);
+  assert.doesNotMatch(first.data.description, /Một thành viên/);
+  assert.ok(artistHeroes('vi').length >= 3, 'the Artist hero has several lines to pick from');
+});
+
+test('different proposals can draw different Artist lines', () => {
+  const heroes = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((seed) => buildListAddApprovalEmbed(
+    OWNER_GUILD,
+    autoPayload({ requestId: `${seed}0000000-0000-4000-8000-000000000000` }),
+    { lang: 'vi' },
+  ).data.description));
+  assert.ok(heroes.size > 1);
+});
+
+test('the reason of a proposal is a buff table with one row per gate, G1 first', () => {
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
+  const lines = fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')).value.split('\n');
+
+  assert.equal(lines.length, 3);
+  for (const icon of ['🎯', '⚔️', '✨']) assert.ok(lines[0].includes(icon), `header shows ${icon}`);
+  assert.ok(lines[1].startsWith('`G1`'));
+  assert.ok(lines[2].startsWith('`G2`'));
+  assert.deepEqual(lines[1].match(/`[\d. ]+%`/g), ['`97.5%`', '`97.5%`', '`83.5%`']);
+  assert.deepEqual(lines[2].match(/`[\d. ]+%`/g), ['`98.4%`', '`99.1%`', '`86.8%`']);
+});
+
+test('a Bard proposal adds the Z2 column to the table', () => {
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload({
+    autoGates: [
+      { gate: 'G1', brandTenths: 967, buffAtkTenths: 952, identityTenths: 661, identityZ2Tenths: 640 },
+      { gate: 'G2', brandTenths: 979, buffAtkTenths: 962, identityTenths: 642, identityZ2Tenths: 1000 },
+    ],
+  }), { lang: 'vi' });
+  const lines = fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')).value.split('\n');
+
+  assert.ok(lines[0].includes('🎵'));
+  assert.equal(lines[1].match(/`[\d. ]+%`/g).length, 4);
+  // The Z2 column pads 64.0 to the width of 100.0, so both rows stay aligned.
+  assert.ok(lines[1].endsWith('` 64.0%`'));
+  assert.ok(lines[2].endsWith('`100.0%`'));
+});
+
+test('Artist is the requester, with the log it came from, and the card has no Request ID', () => {
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
+  const requester = fieldByName(embed, t('dialogue.approval.fields.requestedBy', 'vi'));
+
+  assert.match(requester.value, /Artist/);
+  assert.ok(requester.value.includes(LOG_URL));
+  assert.doesNotMatch(requester.value, /<@/);
+  assert.equal(fieldByName(embed, t('dialogue.approval.fields.requestId', 'vi')), undefined);
+  // A rejected name rests for the 14-day rejection cooldown before Artist proposes it again.
+  assert.equal(embed.data.footer.text, `🛡️ ${t('dialogue.approval.artist.footer', 'vi', { days: 14 })}`);
+});
+
+test('a Local Reader proposal names Local Reader as its source', () => {
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload({ source: 'auto-whitelist-local', logsUrl: '' }), { lang: 'vi' });
+  const requester = fieldByName(embed, t('dialogue.approval.fields.requestedBy', 'vi'));
+
+  assert.equal(requester.value, t('dialogue.approval.artist.requester.local', 'vi'));
+});
+
+test('a proposal saved before the table existed still shows its reason text', () => {
+  const payload = autoPayload({ autoGates: undefined });
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, payload, { lang: 'vi' });
+
+  assert.equal(fieldByName(embed, t('dialogue.approval.fields.reason', 'vi')).value, payload.reason);
+});
+
+test('a member request keeps the member hero, requester and Request ID', () => {
+  const payload = autoPayload({ source: '', autoGates: undefined, requestedByDisplayName: 'Linh', requestedByUserId: '111111111111111111' });
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, payload, { lang: 'vi' });
+
+  assert.match(embed.data.description, /Một thành viên/);
+  assert.ok(fieldByName(embed, t('dialogue.approval.fields.requestId', 'vi')));
+  assert.equal(embed.data.footer.text, `🛡️ ${t('dialogue.approval.footer', 'vi')}`);
+});
+
+test('a decided proposal keeps the table and drops the requester-channel footer', () => {
+  const { embeds } = buildDecidedApprovalPayload({
+    client: { guilds: { cache: new Map() } },
+    payload: autoPayload(),
+    outcome: 'rejected',
+    approver: 'officer#0001',
+    lang: 'vi',
+  });
+  const [embed] = embeds;
+
+  assert.ok(fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')));
+  assert.equal(embed.data.footer.text, t('dialogue.approval.artist.decidedFooter', 'vi'));
+});

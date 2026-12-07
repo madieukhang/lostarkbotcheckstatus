@@ -407,6 +407,24 @@ export default {
       hero: 'Tớ đã gửi {name} tới người duyệt cho **{list}**{scope}. Có kết quả tớ sẽ báo trong channel này.',
       footer: '⏳ Đang chờ người duyệt',
     },
+    artist: {
+      hero: {
+        variants: [
+          'Artist lục log **{raid}** và thấy {name} giữ buff rất đều tay, nên đề xuất thêm vào {list}{scope}.',
+          'Đọc lại log **{raid}**, Artist để ý {name} phủ buff gần như kín cả trận, nên muốn đưa vào {list}{scope}.',
+          'Artist vừa đào được {name} trong log **{raid}**: buff nào cũng qua ngưỡng, nên đề xuất thêm vào {list}{scope}.',
+          'Xem xong log **{raid}**, Artist gửi lên {name}, một support đáng tin, để thêm vào {list}{scope}.',
+        ],
+      },
+      fields: { buffs: 'Buff · trung bình 3 DPS cùng party' },
+      requester: {
+        public: 'Artist, gửi qua từ [log public]({url})',
+        publicNoLink: 'Artist, gửi qua từ log public',
+        local: 'Artist, gửi qua từ Local Reader',
+      },
+      footer: 'Duyệt hoặc từ chối ở các nút bên dưới. Tên bị từ chối sẽ không được Artist đề xuất lại trong {days} ngày.',
+      decidedFooter: 'Đề xuất của Artist đã có kết quả.',
+    },
     bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },
     public: {
       title: '{list} · {decision} · {name}',

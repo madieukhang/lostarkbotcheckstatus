@@ -54,6 +54,24 @@ function defaultWeekKey(now = new Date()) {
   return reset.toISOString().slice(0, 10);
 }
 
+/**
+ * The buff averages of each gate of a proposal, G1 first, as the approval
+ * card's buff table reads them.
+ * @param {Array<object>} gates - the raid's gate progress entries
+ * @returns {Array<{gate: string, brandTenths: number, buffAtkTenths: number, identityTenths: number, identityZ2Tenths: number|null}>}
+ */
+function toAutoGates(gates) {
+  return [...gates]
+    .sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
+    .map((entry) => ({
+      gate: entry.gate,
+      brandTenths: entry.brandTenths,
+      buffAtkTenths: entry.buffAtkTenths,
+      identityTenths: entry.identityTenths,
+      identityZ2Tenths: entry.identityZ2Tenths ?? null,
+    }));
+}
+
 function mergeGateProgress(existingEntries, incoming, weekKey) {
   // Keep only the current raid week's entries so stale clears from prior weeks
   // cannot satisfy Option A together with a new week's gate.
@@ -251,6 +269,7 @@ export function createAutoWhitelistSubmitter({
         type: 'white',
         name: supportName,
         reason: formatAutoWhitelistReason({ raidLabel, gates: raidGates, source }),
+        autoGates: toAutoGates(raidGates),
         raid: raidLabel,
         logsUrl,
         imageUrl: '',

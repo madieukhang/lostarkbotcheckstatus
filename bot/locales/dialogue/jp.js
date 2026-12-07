@@ -383,6 +383,24 @@ export default {
       hero: '{name} を **{list}**{scope} の承認者へお送りしましたわ。結果はこのチャンネルでお知らせしますの。',
       footer: '⏳ 承認者の判断をお待ちしていますわ',
     },
+    artist: {
+      hero: {
+        variants: [
+          'Artist が **{raid}** のログを調べたところ、{name} がバフを安定して維持していましたわ。{list}{scope} への追加を提案いたします。',
+          '**{raid}** のログを見返して、Artist は {name} がほぼ戦闘中ずっとバフを切らさなかったことに気づきましたの。{list}{scope} へ加えたいそうですわ。',
+          'Artist が **{raid}** のログから {name} を見つけましたわ。どのバフも基準を超えていたので、{list}{scope} への追加を提案いたします。',
+          '**{raid}** のログを読み終えて、Artist は頼れるサポートとして {name} を {list}{scope} へ推薦いたしますわ。',
+        ],
+      },
+      fields: { buffs: 'バフ · 同パーティ DPS 3人の平均' },
+      requester: {
+        public: 'Artist、[公開ログ]({url}) から送信',
+        publicNoLink: 'Artist、公開ログから送信',
+        local: 'Artist、Local Reader から送信',
+      },
+      footer: '下のボタンで承認または却下してくださいませ。却下した名前は {days} 日間 Artist から再提案されませんわ。',
+      decidedFooter: 'Artist の提案は決定済みですわ。',
+    },
     bulk: { title: '一括追加の承認 · {count} rows', outcome: '内訳: {breakdown}', reviewing: '**{count}** entries を確認中ですの。', local: 'サーバー内', more: '...ほか {count} rows' },
     public: {
       title: '{list} · {decision} · {name}',

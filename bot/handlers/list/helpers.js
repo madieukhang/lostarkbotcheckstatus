@@ -17,9 +17,15 @@ import Whitelist from '../../models/Whitelist.js';
 import Watchlist from '../../models/Watchlist.js';
 import { buildAlertEmbed, AlertSeverity, NoticeKind } from '../../utils/alertEmbed.js';
 import { COLORS, ICONS } from '../../utils/ui.js';
-import { codeSpanText, escapeEmbedText, escapeLinkBrackets } from '../../utils/discordText.js';
+import { codeSpanText, escapeEmbedText, escapeLinkBrackets, isSafeLogsUrl } from '../../utils/discordText.js';
 import { normalizeNameKey } from '../../utils/names.js';
-import { t } from '../../services/i18n/index.js';
+import { t, tPick } from '../../services/i18n/index.js';
+import {
+  buffColumnWidths,
+  buffTableHeader,
+  buffTableRow,
+} from '../../services/whitelist-sup-auto/buffTable.js';
+import { DEFAULT_REJECTION_COOLDOWN_MS } from '../../services/whitelist-sup-auto/store.js';
 import { formatLinkedCharacter, renderTrackedAltsField } from './trackedAltsRender.js';
 import { buildBroadcastEvidenceButton } from './evidence/broadcastButton.js';
 import { buildNoteCountLine } from './notes/entryNotes.js';
@@ -365,14 +371,85 @@ export function buildListEditSuccessEmbeds(entry, options = {}) {
   return [main, after];
 }
 
-// Title, hero and footer of an approval card for the approvers' DM and for
-// the requester's own copy of the same request.
+const REJECTION_COOLDOWN_DAYS = Math.round(DEFAULT_REJECTION_COOLDOWN_MS / (24 * 60 * 60 * 1000));
+
+/**
+ * Whether a request was raised by the support auto-whitelist (Artist reading
+ * a log) rather than by a member.
+ * @param {object} payload - the pending request
+ * @returns {boolean}
+ */
+export function isAutoWhitelistRequest(payload) {
+  return String(payload?.source || '').startsWith('auto-whitelist-');
+}
+
+// A stable number from the request id, so every approver and every redraw of
+// one proposal shows the same Artist line.
+function seedOf(text) {
+  let hash = 0;
+  for (const char of String(text || '')) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  return hash;
+}
+
+const tenthsText = (tenths) => (Math.trunc(Number(tenths) || 0) / 10).toFixed(1);
+
+function reasonField({ payload, lang }) {
+  return {
+    name: `📝 ${t('dialogue.approval.fields.reason', lang)}`,
+    value: escapeLinkBrackets(payload.reason || t('dialogue.broadcast.notAvailable', lang)).slice(0, 1024),
+    inline: false,
+  };
+}
+
+// An auto-whitelist proposal's buff table: one row per gate, G1 first, under
+// the same header icons as the /la-whitelist-sup-auto panel. Proposals saved
+// before the gates were stored fall back to their reason text.
+function autoGatesField(context) {
+  const { payload, lang } = context;
+  const gates = Array.isArray(payload.autoGates)
+    ? [...payload.autoGates].sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
+    : [];
+  if (gates.length === 0) return reasonField(context);
+  const rows = gates.map((gate) => ({
+    brand: tenthsText(gate.brandTenths),
+    buffAtk: tenthsText(gate.buffAtkTenths),
+    identity: tenthsText(gate.identityTenths),
+    ...(gate.identityZ2Tenths == null ? {} : { identityZ2: tenthsText(gate.identityZ2Tenths) }),
+  }));
+  const keys = ['brand', 'buffAtk', 'identity', ...(rows.some((row) => row.identityZ2) ? ['identityZ2'] : [])];
+  const widths = buffColumnWidths(rows, keys);
+  const lines = gates.map((gate, index) => buffTableRow(
+    `\`${codeSpanText(gate.gate)}\``,
+    rows[index],
+    keys.filter((key) => rows[index][key] !== undefined),
+    widths,
+  ));
+  return {
+    name: `📊 ${t('dialogue.approval.artist.fields.buffs', lang)}`,
+    value: [buffTableHeader(keys, widths), ...lines].join('\n'),
+    inline: false,
+  };
+}
+
+// Artist as the requester, with the log the proposal came from.
+function artistRequesterValue({ payload, lang }) {
+  if (payload.source !== 'auto-whitelist-public') return t('dialogue.approval.artist.requester.local', lang);
+  return isSafeLogsUrl(payload.logsUrl)
+    ? t('dialogue.approval.artist.requester.public', lang, { url: payload.logsUrl })
+    : t('dialogue.approval.artist.requester.publicNoLink', lang);
+}
+
+const approverTitle = ({ isEdit, listIcon, payload, lang }) => t(`dialogue.approval.${isEdit ? 'titleEdit' : 'titleAdd'}`, lang, {
+  icon: listIcon,
+  name: escapeLinkBrackets(payload.name),
+});
+
+// Title, hero, footer and the request fields of an approval card: the
+// approvers' DM for a member's request, the requester's own copy of it, and
+// the approvers' DM for a proposal Artist raised from a log.
 const APPROVAL_CARD_VIEWS = Object.freeze({
   approver: {
-    title: ({ isEdit, listIcon, payload, lang }) => t(`dialogue.approval.${isEdit ? 'titleEdit' : 'titleAdd'}`, lang, {
-      icon: listIcon,
-      name: escapeLinkBrackets(payload.name),
-    }),
+    title: approverTitle,
     hero: ({ isEdit, guild, payload, snapshot, listLabel, scopeTag, lang }) => t(`dialogue.approval.${isEdit ? 'heroEdit' : 'heroAdd'}`, lang, {
       guild: escapeEmbedText(guild?.name || payload.requestedByDisplayName || 'Auto-whitelist'),
       name: formatLinkedCharacter(payload.name, snapshot),
@@ -381,7 +458,9 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.footer', lang)}`,
     color: (listColor) => listColor,
-    showsRequester: true,
+    reason: reasonField,
+    requester: ({ payload }) => formatRequesterValue(payload.requestedByDisplayName, payload.requestedByUserId),
+    showsRequestId: true,
   },
   requester: {
     title: ({ payload, listLabel, lang }) => t('dialogue.approval.requester.title', lang, {
@@ -396,9 +475,32 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     footer: (lang) => t('dialogue.approval.requester.footer', lang),
     // Blurple marks a request still waiting, whatever list it targets.
     color: () => COLORS.info,
-    showsRequester: false,
+    reason: reasonField,
+    requester: null,
+    showsRequestId: true,
+  },
+  // No member asked and nobody waits in a channel, so the card names Artist
+  // and the log instead of a requester mention and a request id.
+  artist: {
+    title: approverTitle,
+    hero: ({ payload, snapshot, listLabel, scopeTag, lang }) => tPick('dialogue.approval.artist.hero', lang, {
+      name: formatLinkedCharacter(payload.name, snapshot),
+      raid: escapeEmbedText(payload.raid || ''),
+      list: listLabel,
+      scope: scopeTag,
+    }, { index: seedOf(payload.requestId) }),
+    footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.footer', lang, { days: REJECTION_COOLDOWN_DAYS })}`,
+    color: (listColor) => listColor,
+    reason: autoGatesField,
+    requester: artistRequesterValue,
+    showsRequestId: false,
   },
 });
+
+const approvalViewOf = (payload, forRequester) => {
+  if (forRequester) return APPROVAL_CARD_VIEWS.requester;
+  return isAutoWhitelistRequest(payload) ? APPROVAL_CARD_VIEWS.artist : APPROVAL_CARD_VIEWS.approver;
+};
 
 /**
  * Approval-DM card sent to senior + officer approvers when a non-bypass
@@ -422,6 +524,11 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
  * With `options.forRequester`, the same request renders as the requester's
  * own copy: a "sent for approval" title, hero and footer, and no
  * Requested by field.
+ *
+ * A support auto-whitelist proposal (`payload.source` `auto-whitelist-*`)
+ * renders as Artist's card: an Artist line as the hero, a buff table with one
+ * row per gate as the reason, Artist and the source log as the requester,
+ * and no Request ID, since no member waits on it.
  * @param {{name: string}} guild - the origin guild, named in the approver hero line
  * @param {object} payload - the pending add or edit request
  * @param {object} [options]
@@ -433,7 +540,7 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
  * @returns {import('discord.js').EmbedBuilder} the approval card
  */
 export function buildListAddApprovalEmbed(guild, payload, options = {}) {
-  const view = APPROVAL_CARD_VIEWS[options.forRequester ? 'requester' : 'approver'];
+  const view = approvalViewOf(payload, options.forRequester);
   const lang = options.lang || 'en';
   const isEdit = payload.action === 'edit';
 
@@ -458,7 +565,7 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
     { name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: `${listIcon} ${listLabel}`, inline: true },
     { name: `🗡️ ${t('dialogue.approval.fields.raid', lang)}`, value: payload.raid ? `\`${codeSpanText(payload.raid)}\`` : t('dialogue.broadcast.notAvailable', lang), inline: true },
     { name: `🌐 ${t('dialogue.approval.fields.scope', lang)}`, value: t(`dialogue.approval.scopeTag.${payload.scope === 'server' ? 'local' : 'global'}`, lang), inline: true },
-    { name: `📝 ${t('dialogue.approval.fields.reason', lang)}`, value: escapeLinkBrackets(payload.reason || t('dialogue.broadcast.notAvailable', lang)).slice(0, 1024), inline: false },
+    view.reason(context),
   ];
 
   // Tracked alts give the approver "is this the right person?" context
@@ -475,22 +582,23 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
   });
   fields.push(...[
     altsField,
-    view.showsRequester
+    view.requester
       ? {
           name: `👤 ${t('dialogue.approval.fields.requestedBy', lang)}`,
-          value: formatRequesterValue(payload.requestedByDisplayName, payload.requestedByUserId),
+          value: view.requester(context),
+          inline: false,
+        }
+      : null,
+    // Request ID stays below the business context and uses code formatting to
+    // remain visually distinct and support server-side row lookup.
+    view.showsRequestId
+      ? {
+          name: `🆔 ${t('dialogue.approval.fields.requestId', lang)}`,
+          value: `\`${payload.requestId}\``,
           inline: false,
         }
       : null,
   ].filter(Boolean));
-
-  // Request ID stays below the business context and uses code formatting to
-  // remain visually distinct and support server-side row lookup.
-  fields.push({
-    name: `🆔 ${t('dialogue.approval.fields.requestId', lang)}`,
-    value: `\`${payload.requestId}\``,
-    inline: false,
-  });
 
   // No titleIcon override: the list icon (⛔/✅/⚠️) already provides the title
   // cue. A second shield prefix would duplicate it; the footer carries the
@@ -572,7 +680,7 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
         inline: false,
       },
     )
-    .setFooter({ text: t('dialogue.approval.decided.footer', lang) });
+    .setFooter({ text: t(`dialogue.approval.${isAutoWhitelistRequest(payload) ? 'artist.decidedFooter' : 'decided.footer'}`, lang) });
 }
 
 /**

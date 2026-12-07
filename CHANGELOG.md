@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist approval card: a proposal now reads as Artist's, with one of several Artist lines in place of "a member of ...", the 3-DPS buff averages as a table with one row per gate under the same icons as the `/la-whitelist-sup-auto` panel (Bard adds Z2), Artist and the source log as the requester, and no Request ID. Proposals keep their gate averages (`autoGates`) so a decided card redraws the table; older proposals show their reason text. The panel and the card share one table renderer
+
 - Support auto-whitelist raids: Act 4 Hard no longer counts, and Belgardin Normal now does (as `Belgardin Nor`, both gates). The panel summary in English, Vietnamese and Japanese and the README say so.
 
 - Support auto-whitelist bridge: with `INTERNAL_API_SECRET` set, the bridge failed at startup ("sendListAddApprovalToApprovers is required") because the startup code never passed the approval DM sender to the proposal submitter. It now passes the same sender `/la-list add` uses, and a test starts the bridge with its real wiring and calls `/health`.

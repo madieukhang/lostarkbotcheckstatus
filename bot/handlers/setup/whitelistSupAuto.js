@@ -21,6 +21,12 @@ import { getClassEmoji } from '../../models/Class.js';
 import UserPreference from '../../models/UserPreference.js';
 import { getSupportIconEmoji } from '../../models/SupportIcon.js';
 import {
+  buffColumnWidths,
+  buffIcon,
+  buffTableHeader,
+  buffTableRow,
+} from '../../services/whitelist-sup-auto/buffTable.js';
+import {
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
   buildDefaultSupportThresholds,
@@ -66,12 +72,13 @@ const THRESHOLD_KEYS = Object.freeze(['brand', 'buffAtk', 'identity']);
 // from Serenade of Courage (Z1), so it is a column of its own after the shared
 // ones, filled on Bard's row only, and Bard's form edits it as a fourth input.
 const CLASS_EXTRA_THRESHOLDS = Object.freeze({
-  Bard: Object.freeze([{ key: 'identityZ2', iconKey: 'identity_z2', fallback: '🎵' }]),
+  Bard: Object.freeze([{ key: 'identityZ2' }]),
 });
-const Z2_ICON = CLASS_EXTRA_THRESHOLDS.Bard[0];
 // The table's columns after the shared ones, each with the class that has it.
 const EXTRA_COLUMNS = Object.freeze(Object.entries(CLASS_EXTRA_THRESHOLDS)
   .flatMap(([className, extras]) => extras.map((extra) => ({ ...extra, className }))));
+// Every column of the table, shared ones first.
+const TABLE_KEYS = Object.freeze([...THRESHOLD_KEYS, ...EXTRA_COLUMNS.map(({ key }) => key)]);
 
 // The name a class gives a shared threshold, where it differs from the column
 // name: Bard's identity column is Z1, told apart from Z2.
@@ -82,27 +89,8 @@ const CLASS_DEFAULTS = buildDefaultSupportThresholds();
 const extraThresholdsOf = (className) => CLASS_EXTRA_THRESHOLDS[className] ?? [];
 const formKeysOf = (className) => [...THRESHOLD_KEYS, ...extraThresholdsOf(className).map(({ key }) => key)];
 const fieldKeyOf = (className, key) => FIELD_NAME_KEY[className]?.[key] ?? key;
-const iconOf = ({ iconKey, fallback }) => getSupportIconEmoji(iconKey) || fallback;
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
-
-// The header icon of each buff column, shared by every support class: the
-// uploaded game icon when the bot has one, else the plain emoji.
-const THRESHOLD_ICON = Object.freeze({
-  brand: { iconKey: 'brand', fallback: '🎯' },
-  buffAtk: { iconKey: 'atk', fallback: '⚔️' },
-  identity: { iconKey: 'identity', fallback: '✨' },
-});
-
-// An icon is narrower than a value cell, so the header pads each icon on both
-// sides to sit above its column: one thin space per digit past the first of
-// the column's widest value, and one more after the icon. Measured on a
-// Discord desktop screenshot of the panel: without that last space each
-// header cell ran about 3 px short of its value cell, so the icons drifted
-// left column by column (1.5 px off at Brand, 11 px at Z2).
-const HEADER_PAD_STEP = '\u2005';
-// The header cell above the class column: an emoji as wide as a class icon.
-const HEADER_CORNER = '▪️';
 
 const STATE_STYLE = Object.freeze({
   on: { icon: '🟢', color: COLORS.success },
@@ -134,26 +122,12 @@ function buffOrder(lang) {
   ].join(' · ');
 }
 
-// The table's header line: a corner cell, then one icon per column, each
-// padded on both sides to sit above its values.
-function thresholdHeader(widths) {
-  const columns = [...THRESHOLD_KEYS.map((key) => ({ key, ...THRESHOLD_ICON[key] })), ...EXTRA_COLUMNS];
-  const cells = columns.map((column) => {
-    const pad = HEADER_PAD_STEP.repeat(widths[column.key] - 1);
-    return `${pad}${iconOf(column)}${pad}${HEADER_PAD_STEP}`;
-  });
-  return [HEADER_CORNER, ...cells].join(' · ');
-}
-
-// The digit count of the widest value in each column, over the classes that
-// have it. A column pads its narrower values to it, so a table whose values
-// are all as wide has no pad.
-function columnWidths(thresholds) {
-  const widest = (key, classNames) => Math.max(...classNames.map((className) => String(thresholds[className][key]).length));
-  return Object.fromEntries([
-    ...THRESHOLD_KEYS.map((key) => [key, widest(key, SUPPORT_CLASSES)]),
-    ...EXTRA_COLUMNS.map(({ key, className }) => [key, widest(key, [className])]),
-  ]);
+// Each class's values as table text, over the columns that class has.
+function tableRows(thresholds) {
+  return Object.fromEntries(SUPPORT_CLASSES.map((className) => [
+    className,
+    Object.fromEntries(formKeysOf(className).map((key) => [key, String(thresholds[className][key])])),
+  ]));
 }
 
 // The thresholds of a row named buff by buff, for text that has no table
@@ -173,11 +147,8 @@ function defaultsText(lang) {
 // A table row: the class icon, then its values under the header icons. A row
 // fills the shared columns and the columns only its class has. The class name
 // stands in while the class icon is not uploaded.
-function classLine(className, row, widths) {
-  const label = getClassEmoji(className) || `**${className}**`;
-  // A code span keeps no-break spaces, so a padded value stays right-aligned.
-  const cells = formKeysOf(className).map((key) => `\`${String(row[key]).padStart(widths[key], '\u00a0')}%\``);
-  return [label, ...cells].join(' · ');
+function classLine(className, values, widths) {
+  return buffTableRow(getClassEmoji(className) || `**${className}**`, values, formKeysOf(className), widths);
 }
 
 // The support build of each class with its icon, or the class icon while the
@@ -241,13 +212,14 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   const lastChange = panelConfig.updatedByUserId
     ? `<@${panelConfig.updatedByUserId}> ${relativeTime(panelConfig.updatedAt)}`.trim()
     : '';
-  const widths = columnWidths(panelConfig.thresholds);
+  const rows = tableRows(panelConfig.thresholds);
+  const widths = buffColumnWidths(Object.values(rows), TABLE_KEYS);
   const fields = [
     {
       name: `📊 ${text('panel.thresholds', lang)}`,
       value: [
-        thresholdHeader(widths),
-        ...SUPPORT_CLASSES.map((className) => classLine(className, panelConfig.thresholds[className], widths)),
+        buffTableHeader(TABLE_KEYS, widths),
+        ...SUPPORT_CLASSES.map((className) => classLine(className, rows[className], widths)),
       ].join('\n'),
     },
     {
@@ -255,8 +227,8 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
       value: text('panel.notes.value', lang, {
         order: buffOrder(lang),
         builds: supportBuildList(),
-        z1: iconOf(THRESHOLD_ICON.identity),
-        z2: iconOf(Z2_ICON),
+        z1: buffIcon('identity'),
+        z2: buffIcon('identityZ2'),
       }),
     },
     { name: `🕒 ${text('panel.lastChange', lang)}`, value: lastChange },

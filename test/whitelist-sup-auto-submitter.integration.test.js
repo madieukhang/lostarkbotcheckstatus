@@ -155,10 +155,18 @@ test('Option A requires every gate of a Hard/NM clear before raising one Pending
   assert.equal(sentPayloads[0].type, 'white');
   assert.equal(sentPayloads[0].raid, 'Kazeros Hard');
   assert.match(sentPayloads[0].reason, /G1 .*G2/);
+  // The approval card draws its buff table from these, G1 first.
+  assert.deepEqual(sentPayloads[0].autoGates.map((entry) => entry.gate), ['G1', 'G2']);
+  assert.ok(sentPayloads[0].autoGates.every((entry) => Number.isInteger(entry.brandTenths)
+    && Number.isInteger(entry.buffAtkTenths)
+    && Number.isInteger(entry.identityTenths)
+    && entry.identityZ2Tenths === null));
 
   const savedPending = await PendingApproval.findOne({ requestId: sentPayloads[0].requestId }).lean();
   assert.ok(savedPending);
   assert.equal(savedPending.name, 'Aurelia');
+  // A decided card is redrawn from the saved request, so the gates must survive the save.
+  assert.deepEqual(savedPending.autoGates, sentPayloads[0].autoGates);
 
   // Re-submitting while pending is deduplicated.
   const dup = await submitter.evaluateCandidates({

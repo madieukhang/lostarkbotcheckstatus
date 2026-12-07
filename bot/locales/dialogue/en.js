@@ -483,6 +483,24 @@ export default {
       hero: 'I sent {name} to the approvers for the **{list}**{scope}. I will post their decision in this channel.',
       footer: '⏳ Waiting on an approver',
     },
+    artist: {
+      hero: {
+        variants: [
+          'Artist dug through the **{raid}** logs and found {name} keeping buffs up steadily, so Artist proposes adding them to the {list}{scope}.',
+          'Going over the **{raid}** logs, Artist noticed {name} kept buffs up nearly all fight, and would like them on the {list}{scope}.',
+          'Artist turned up {name} in the **{raid}** logs: every buff cleared the bar, so Artist proposes adding them to the {list}{scope}.',
+          'After reading the **{raid}** logs, Artist puts {name} forward, a support worth trusting, for the {list}{scope}.',
+        ],
+      },
+      fields: { buffs: 'Buffs · average of the 3 DPS in the party' },
+      requester: {
+        public: 'Artist, sent from a [public log]({url})',
+        publicNoLink: 'Artist, sent from a public log',
+        local: 'Artist, sent from Local Reader',
+      },
+      footer: 'Approve or reject below. Artist will not propose a rejected name again for {days} days.',
+      decidedFooter: 'Artist\'s proposal has been decided.',
+    },
     bulk: {
       title: 'Bulk add approval · {count} rows',
       outcome: 'Outcome: {breakdown}',

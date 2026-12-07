@@ -44,6 +44,17 @@ const pendingApprovalSchema = new mongoose.Schema({
   reason: { type: String, default: '' },
   raid: { type: String, default: '' },
   logsUrl: { type: String, default: '' },
+  /** Auto-whitelist proposals only: each gate's 3-DPS buff averages, in tenths of a percent, for the card's buff table */
+  autoGates: {
+    type: [new mongoose.Schema({
+      gate: { type: String, required: true },
+      brandTenths: { type: Number, required: true },
+      buffAtkTenths: { type: Number, required: true },
+      identityTenths: { type: Number, required: true },
+      identityZ2Tenths: { type: Number, default: null },
+    }, { _id: false })],
+    default: undefined,
+  },
   imageUrl: { type: String, default: '' },
   // Rehost refs · populated when image was rehosted to evidence channel.
   // If set, the persisted entry will use these instead of imageUrl, so the
