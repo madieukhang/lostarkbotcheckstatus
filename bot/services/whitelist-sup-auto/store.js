@@ -52,25 +52,6 @@ export function normalizeWhitelistSupAutoConfig(doc) {
 }
 
 /**
- * Whether a class threshold row matches the built-in defaults.
- * @param {{ brand: number, buffAtk: number, identity: number, identityZ2?: number }} row
- * @param {string} [className]
- * @returns {boolean}
- */
-export function isDefaultThresholdRow(row, className = '') {
-  const baseMatches = (
-    row?.brand === DEFAULT_SUPPORT_THRESHOLDS.brand
-    && row?.buffAtk === DEFAULT_SUPPORT_THRESHOLDS.buffAtk
-    && row?.identity === DEFAULT_SUPPORT_THRESHOLDS.identity
-  );
-  if (!baseMatches) return false;
-  if (className === 'Bard' || row?.identityZ2 !== undefined) {
-    return (row?.identityZ2 ?? DEFAULT_BARD_IDENTITY_Z2) === DEFAULT_BARD_IDENTITY_Z2;
-  }
-  return true;
-}
-
-/**
  * Load the shared auto-whitelist config (returns defaults if not yet persisted).
  * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
  * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
