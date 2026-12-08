@@ -35,8 +35,17 @@ function snapshotModel(lean) {
 }
 
 test('the approver DM shows the class of the requested character', async () => {
+  const now = Date.parse('2026-12-09T00:02:00Z');
+  const freshSnapshot = {
+    name: 'Burgerxucxich',
+    classId: 'berserker',
+    itemLevel: 1750,
+    combatScore: '3604.39',
+    world: 'Thaemine',
+    updatedAt: new Date(now - 60 * 60 * 1000),
+  };
   const sent = [];
-  const RosterSnapshotModel = snapshotModel(async () => ({ name: 'Burgerxucxich', classId: 'berserker' }));
+  const RosterSnapshotModel = snapshotModel(async () => freshSnapshot);
   const rosterReads = [];
   const services = createApprovalServices({
     client: { users: { fetch: async (id) => ({ id, send: async (message) => { sent.push(message); return { channelId: 'dm', id: 'msg' }; } }) } },
@@ -44,16 +53,17 @@ test('the approver DM shows the class of the requested character', async () => {
     getApproverRecipientIdsFn: () => ['approver'],
     RosterSnapshotModel,
     buildRosterCharactersFn: async (name) => { rosterReads.push(name); return { hasValidRoster: false }; },
+    nowFn: () => now,
   });
 
   const result = await services.sendListAddApprovalToApprovers({ id: 'origin-guild', name: 'Guild' }, PAYLOAD);
 
   assert.equal(result.success, true);
-  assert.equal(rosterReads.length, 0, 'a saved snapshot needs no roster read');
+  assert.equal(rosterReads.length, 0, 'a fresh complete saved snapshot needs no roster read');
   assert.deepEqual(RosterSnapshotModel.calls, [{ name: 'Burgerxucxich' }]);
   assert.ok(sent[0].embeds[0].toJSON().description.includes(CLASSED_NAME));
   // The requester's own copy reuses this read instead of a second one.
-  assert.deepEqual(result.snapshot, { name: 'Burgerxucxich', classId: 'berserker' });
+  assert.deepEqual(result.snapshot, freshSnapshot);
 });
 
 test('the approver DM still goes out when the snapshot read and the roster read both fail', async () => {
@@ -125,6 +135,121 @@ test('a requested name with stray spaces or decomposed accents still finds its r
 
   assert.equal(result.snapshot?.classId, 'bard');
   assert.ok(sent[0].embeds[0].toJSON().description.includes('Bard **['), sent[0].embeds[0].toJSON().description);
+});
+
+test('a thin saved snapshot missing CP and server refreshes from the roster before sending the approval DM', async () => {
+  const now = Date.parse('2026-12-09T00:02:00Z');
+  const sent = [];
+  const saved = [];
+  const rosterReads = [];
+  const RosterSnapshotModel = snapshotModel(async () => ({
+    name: 'Aürélià',
+    classId: 'valkyrie',
+    itemLevel: 1716.67,
+    combatScore: '',
+    world: '',
+    updatedAt: new Date(now - 5 * 60 * 1000),
+  }));
+  const roster = {
+    hasValidRoster: true,
+    rosterCharacters: [
+      { name: 'Aürélià', classId: 'valkyrie', itemLevel: '1750', combatScore: '≈3604.39', world: 'Thaemine' },
+    ],
+  };
+  const services = createApprovalServices({
+    client: { users: { fetch: async (id) => ({ id, send: async (message) => { sent.push(message); return { channelId: 'dm', id: 'msg' }; } }) } },
+    getUserLanguageFn: async () => 'vi',
+    getApproverRecipientIdsFn: () => ['approver'],
+    RosterSnapshotModel,
+    buildRosterCharactersFn: async (name, options) => { rosterReads.push({ name, options }); return roster; },
+    upsertRosterSnapshotsFn: async (characters, rosterName) => { saved.push({ characters, rosterName }); },
+    nowFn: () => now,
+  });
+
+  const result = await services.sendListAddApprovalToApprovers(
+    { id: 'origin-guild', name: 'Guild' },
+    { ...PAYLOAD, name: 'Aürélià', type: 'white', raid: 'Kazeros Hard' },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(rosterReads.length, 1);
+  assert.equal(saved.length, 1);
+  const fieldValues = sent[0].embeds[0].toJSON().fields.map((field) => field.value);
+  assert.ok(fieldValues.includes('`1750.00`'), `expected refreshed ilvl 1750.00, got ${JSON.stringify(fieldValues)}`);
+  assert.ok(fieldValues.includes('`≈3604.39 CP`'), `expected CP field, got ${JSON.stringify(fieldValues)}`);
+  assert.ok(fieldValues.includes('`Thaemine`'), `expected Server field, got ${JSON.stringify(fieldValues)}`);
+});
+
+test('a stale complete snapshot older than 24h refreshes from the roster before sending the approval DM', async () => {
+  const now = Date.parse('2026-12-09T00:02:00Z');
+  const sent = [];
+  const rosterReads = [];
+  const RosterSnapshotModel = snapshotModel(async () => ({
+    name: 'Aürélià',
+    classId: 'valkyrie',
+    itemLevel: 1716.67,
+    combatScore: '≈3100.00',
+    world: 'Thaemine',
+    updatedAt: new Date(now - 25 * 60 * 60 * 1000),
+  }));
+  const roster = {
+    hasValidRoster: true,
+    rosterCharacters: [
+      { name: 'Aürélià', classId: 'valkyrie', itemLevel: '1750', combatScore: '≈3604.39', world: 'Thaemine' },
+    ],
+  };
+  const services = createApprovalServices({
+    client: { users: { fetch: async (id) => ({ id, send: async (message) => { sent.push(message); return { channelId: 'dm', id: 'msg' }; } }) } },
+    getUserLanguageFn: async () => 'vi',
+    getApproverRecipientIdsFn: () => ['approver'],
+    RosterSnapshotModel,
+    buildRosterCharactersFn: async (name) => { rosterReads.push(name); return roster; },
+    upsertRosterSnapshotsFn: async () => {},
+    nowFn: () => now,
+  });
+
+  const result = await services.sendListAddApprovalToApprovers(
+    { id: 'origin-guild', name: 'Guild' },
+    { ...PAYLOAD, name: 'Aürélià', type: 'white', raid: 'Kazeros Hard' },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(rosterReads.length, 1);
+  const fieldValues = sent[0].embeds[0].toJSON().fields.map((field) => field.value);
+  assert.ok(fieldValues.includes('`1750.00`'), `expected refreshed ilvl 1750.00, got ${JSON.stringify(fieldValues)}`);
+  assert.ok(fieldValues.includes('`≈3604.39 CP`'), `expected refreshed CP, got ${JSON.stringify(fieldValues)}`);
+});
+
+test('when refreshing a stale or thin snapshot fails, the approval DM falls back to the saved snapshot', async () => {
+  const now = Date.parse('2026-12-09T00:02:00Z');
+  const sent = [];
+  let rosterReads = 0;
+  const staleSaved = {
+    name: 'Aürélià',
+    classId: 'valkyrie',
+    itemLevel: 1716.67,
+    combatScore: '',
+    world: '',
+    updatedAt: new Date(now - 25 * 60 * 60 * 1000),
+  };
+  const services = createApprovalServices({
+    client: { users: { fetch: async (id) => ({ id, send: async (message) => { sent.push(message); return { channelId: 'dm', id: 'msg' }; } }) } },
+    getUserLanguageFn: async () => 'en',
+    getApproverRecipientIdsFn: () => ['approver'],
+    RosterSnapshotModel: snapshotModel(async () => staleSaved),
+    buildRosterCharactersFn: async () => { rosterReads += 1; throw new Error('timeout'); },
+    nowFn: () => now,
+  });
+
+  const result = await services.sendListAddApprovalToApprovers(
+    { id: 'origin-guild', name: 'Guild' },
+    { ...PAYLOAD, name: 'Aürélià', type: 'white', raid: 'Kazeros Hard' },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(rosterReads, 1);
+  assert.deepEqual(result.snapshot, staleSaved);
+  assert.ok(sent[0].embeds[0].toJSON().description.includes('Valkyrie **['), sent[0].embeds[0].toJSON().description);
 });
 
 function recordLookups() {

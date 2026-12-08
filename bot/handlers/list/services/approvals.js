@@ -30,9 +30,11 @@ import RosterSnapshot from '../../../models/RosterSnapshot.js';
 import UserPreference from '../../../models/UserPreference.js';
 import {
   findRosterSnapshot as findSnapshot,
+  higherItemLevel,
   upsertRosterSnapshots,
 } from '../../../services/roster/rosterSnapshots.js';
 import { buildRosterCharacters } from '../../../services/roster/buildRosterCharacters.js';
+import { normalizeCombatScore, parsePositiveNumber } from '../../../services/roster/parsers.js';
 import { getGuildLanguage, getUserLanguage, t } from '../../../services/i18n/index.js';
 import { editPayload } from '../../../utils/interactionReplies.js';
 import { codeSpanText, escapeEmbedText, escapeLinkBrackets, storedText } from '../../../utils/discordText.js';
@@ -54,6 +56,33 @@ export function createApprovalMessageUpdater({ interaction, payload, lang, syncA
 
 // The add is waiting on this read, so it gets a short budget.
 const SUBMIT_ROSTER_READ_TIMEOUT_MS = 8000;
+// Refresh cached approval snapshots older than 24h (or missing stats shown on
+// the approval card) so cards do not display lagging search-index or old ilvl.
+const APPROVAL_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function needsApprovalSnapshotRefresh(snapshot, nowMs) {
+  if (!snapshot) return true;
+  const hasStats = Boolean(snapshot.classId)
+    && parsePositiveNumber(snapshot.itemLevel) > 0
+    && Boolean(normalizeCombatScore(snapshot.combatScore))
+    && Boolean(String(snapshot.world || '').trim());
+  if (!hasStats) return true;
+  const updatedAtMs = new Date(snapshot.updatedAt ?? NaN).getTime();
+  return !Number.isFinite(updatedAtMs) || nowMs - updatedAtMs > APPROVAL_SNAPSHOT_MAX_AGE_MS;
+}
+
+function mergeRefreshedSnapshot(saved, fresh) {
+  if (!fresh) return saved || null;
+  if (!saved) return fresh;
+  return {
+    ...saved,
+    ...fresh,
+    classId: String(fresh.classId || saved.classId || '').trim(),
+    itemLevel: higherItemLevel(saved.itemLevel, fresh.itemLevel),
+    combatScore: normalizeCombatScore(fresh.combatScore) || normalizeCombatScore(saved.combatScore),
+    world: String(fresh.world || saved.world || '').trim(),
+  };
+}
 
 const DECISION_SEVERITY = Object.freeze({
   approved: AlertSeverity.SUCCESS,
@@ -136,24 +165,34 @@ export function createApprovalServices({
   RosterSnapshotModel = RosterSnapshot,
   buildRosterCharactersFn = buildRosterCharacters,
   upsertRosterSnapshotsFn = upsertRosterSnapshots,
+  nowFn = () => Date.now(),
 }) {
   const findRosterSnapshot = (name) => findSnapshot(name, { RosterSnapshotModel });
 
-  // A name the bot never looked up has no saved class. One bounded roster
-  // read at submit gives the requester card and the approver DMs its class
-  // icon and saves it for later cards; a failed or slow read only drops the icon.
+  // Read a fresh roster snapshot when none exists yet, when the saved one lacks
+  // stats shown on the approval card (class, item level, CP, server), or when it
+  // is older than 24h; a failed or slow read falls back to any saved snapshot.
   async function findOrReadRosterSnapshot(name) {
     const saved = await findRosterSnapshot(name);
-    if (saved) return saved;
+    if (!needsApprovalSnapshotRefresh(saved, nowFn())) return saved;
     try {
-      const roster = await buildRosterCharactersFn(name, { timeoutMs: SUBMIT_ROSTER_READ_TIMEOUT_MS });
-      if (!roster?.hasValidRoster) return null;
-      await upsertRosterSnapshotsFn(roster.rosterCharacters, name);
+      const roster = await buildRosterCharactersFn(name, {
+        timeoutMs: SUBMIT_ROSTER_READ_TIMEOUT_MS,
+        hiddenRosterFallback: true,
+        retryOnRateLimit: false,
+      });
+      if (!roster?.hasValidRoster) return saved || null;
+      try {
+        await upsertRosterSnapshotsFn(roster.rosterCharacters, name);
+      } catch (err) {
+        console.warn('[list] Snapshot save after approval roster read failed (non-fatal):', err.message);
+      }
       const key = normalizeNameKey(name);
-      return roster.rosterCharacters.find((record) => normalizeNameKey(record?.name) === key) || null;
+      const fresh = roster.rosterCharacters.find((record) => normalizeNameKey(record?.name) === key) || null;
+      return mergeRefreshedSnapshot(saved, fresh);
     } catch (err) {
       console.warn('[list] Roster read for the approval card failed (non-fatal):', err.message);
-      return null;
+      return saved || null;
     }
   }
 
