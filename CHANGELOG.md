@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist submitter: log one concise per-batch summary with each support's raid, gate, outcome, and exact tenths on `below_threshold` (without Discord or guild IDs).
+
 - Wording pass on the en, vi and jp bot text: list separators use a colon instead of a spaced hyphen, borrowed English words read in the target language (Japanese list terms, Vietnamese "cập nhật"), and help labels match across languages
 
 - Locale wording polish across English, Vietnamese, and Japanese: replaced lingering English-in-Japanese patches across help, setup, list, scan, enrich, search, and approval notices with consistent polite Artist Japanese; aligned Vietnamese and Japanese `/la-help` multiadd and syncimages labels with actual button and counter text; standardized Vietnamese spelling (`xóa`, `hủy`, `tùy`, `khóa`); and removed spaced-hyphen separators across all three packs while keeping key parity and placeholder contracts intact.
