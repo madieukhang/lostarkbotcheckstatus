@@ -255,7 +255,8 @@ test('a quick add answers privately and leaves the request message unrecorded', 
   assert.equal(embed.title, '📨 Blacklist · Sent for approval · Mokoko');
   // Blurple marks the waiting state; the blacklist red belongs to the decision.
   assert.equal(embed.color, COLORS.info);
-  assert.match(embed.description, /^I sent \*\*\[Mokoko\]\(.+\)\*\* to the approvers for the \*\*Blacklist\*\* `\[Global\]`/);
+  // The Scope field carries the scope, so the hero line ends at the list name.
+  assert.match(embed.description, /^I sent \*\*\[Mokoko\]\(.+\)\*\* to the approvers for the \*\*Blacklist\*\*\. /);
   const names = embed.fields.map((field) => field.name);
   for (const expected of ['📒 List', '🗡️ Raid', '🌐 Scope', '📝 Reason']) assert.ok(names.includes(expected), `missing ${expected}`);
   assert.ok(!names.some((name) => /Requested by/.test(name)));

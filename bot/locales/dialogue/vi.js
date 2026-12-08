@@ -384,8 +384,8 @@ export default {
   },
   approval: {
     titleAdd: '{icon} Duyệt thêm · {name}', titleEdit: '{icon} Duyệt chỉnh sửa · {name}',
-    heroAdd: 'Một thành viên ở **{guild}** muốn thêm {name} vào {list}{scope}.',
-    heroEdit: 'Một thành viên ở **{guild}** muốn sửa {name} trong {list}{scope}.',
+    heroAdd: 'Một thành viên ở **{guild}** muốn thêm {name} vào {list}.',
+    heroEdit: 'Một thành viên ở **{guild}** muốn sửa {name} trong {list}.',
     scopeTag: { local: 'Nội bộ server', global: 'Toàn cục' },
     fields: { list: 'List', raid: 'Raid', scope: 'Scope', reason: 'Lý do', requestedBy: 'Người yêu cầu', requestId: 'Request ID', server: 'Server', total: 'Tổng cộng', trackedAlts: 'Alt đang track' },
     footer: 'Duyệt hoặc từ chối ở các nút bên dưới. Người yêu cầu sẽ nhận kết quả trong channel của họ.',
@@ -405,18 +405,18 @@ export default {
     },
     requester: {
       title: '📨 {list} · Đã gửi duyệt · {name}',
-      hero: 'Tớ đã gửi {name} tới người duyệt cho **{list}**{scope}. Có kết quả tớ sẽ báo trong channel này.',
+      hero: 'Tớ đã gửi {name} tới người duyệt cho **{list}**. Có kết quả tớ sẽ báo trong channel này.',
       footer: '⏳ Đang chờ người duyệt',
     },
     artist: {
       hero: {
         variants: [
-          'Artist vừa lục đống log **{raid}** và bắt gặp {name} giữ buff đều tăm tắp, nên gửi lên xin vào {list}{scope}.',
-          'Lần mò qua log **{raid}**, Artist thấy {name} phủ buff gần như kín cả trận, đánh quá chắc tay nên đề xuất thêm vào {list}{scope}.',
-          'Trong đống log **{raid}**, Artist đào ra {name} qua hết mọi ngưỡng buff đẹp mắt, gửi qua để duyệt vào {list}{scope}.',
-          'Artist soi kỹ log **{raid}** xong xuôi: {name} nuôi DPS mượt từ đầu tới cuối, xứng đáng có một chỗ trong {list}{scope}.',
-          'Đi dạo một vòng log **{raid}**, Artist nhặt được một support giữ buff cực gọn là {name}, đề xuất đưa vào {list}{scope}.',
-          'Artist vừa rà lại log **{raid}** và thấy {name} giữ nhịp buff vững suốt cả raid, nên gửi hồ sơ xin duyệt vào {list}{scope}.',
+          'Artist vừa lục đống log **{raid}** và bắt gặp {name} giữ buff đều tăm tắp, nên gửi lên xin vào {list}.',
+          'Lần mò qua log **{raid}**, Artist thấy {name} phủ buff gần như kín cả trận, đánh quá chắc tay nên đề xuất thêm vào {list}.',
+          'Trong đống log **{raid}**, Artist đào ra {name} qua hết mọi ngưỡng buff đẹp mắt, gửi qua để duyệt vào {list}.',
+          'Artist soi kỹ log **{raid}** xong xuôi: {name} nuôi DPS mượt từ đầu tới cuối, xứng đáng có một chỗ trong {list}.',
+          'Đi dạo một vòng log **{raid}**, Artist nhặt được một support giữ buff cực gọn là {name}, đề xuất đưa vào {list}.',
+          'Artist vừa rà lại log **{raid}** và thấy {name} giữ nhịp buff vững suốt cả raid, nên gửi hồ sơ xin duyệt vào {list}.',
         ],
       },
       fields: { buffs: 'Chỉ số buff mà Artist thấy' },

@@ -460,8 +460,8 @@ export default {
   approval: {
     titleAdd: '{icon} Add approval · {name}',
     titleEdit: '{icon} Edit approval · {name}',
-    heroAdd: 'A member of **{guild}** asked to add {name} to the {list}{scope}.',
-    heroEdit: 'A member of **{guild}** asked to edit {name} on the {list}{scope}.',
+    heroAdd: 'A member of **{guild}** asked to add {name} to the {list}.',
+    heroEdit: 'A member of **{guild}** asked to edit {name} on the {list}.',
     scopeTag: { local: 'Local', global: 'Global' },
     fields: { list: 'List', raid: 'Raid', scope: 'Scope', reason: 'Reason', requestedBy: 'Requested by', requestId: 'Request ID', server: 'Server', total: 'Total', trackedAlts: 'Tracked alts' },
     footer: 'Approve or reject below. The requester hears back in their channel.',
@@ -481,18 +481,18 @@ export default {
     },
     requester: {
       title: '📨 {list} · Sent for approval · {name}',
-      hero: 'I sent {name} to the approvers for the **{list}**{scope}. I will post their decision in this channel.',
+      hero: 'I sent {name} to the approvers for the **{list}**. I will post their decision in this channel.',
       footer: '⏳ Waiting on an approver',
     },
     artist: {
       hero: {
         variants: [
-          'Artist dug through the **{raid}** logs and spotted {name} keeping buffs steady all fight, proposing them for the {list}{scope}.',
-          'Sifting through the **{raid}** logs, Artist noticed {name} kept buff coverage tight from pull to clear, and proposes adding them to the {list}{scope}.',
-          'Artist turned up {name} in the **{raid}** logs with every buff clearing the bar, and sent them over for the {list}{scope}.',
-          'After checking the **{raid}** logs closely, Artist found {name} feeding the party cleanly the whole raid, worth a spot on the {list}{scope}.',
-          'Rummaging through the **{raid}** logs, Artist picked out a dependable support in {name} and proposes them for the {list}{scope}.',
-          'Artist combed back through the **{raid}** logs and saw {name} hold solid buff uptime every gate, putting their name up for the {list}{scope}.',
+          'Artist dug through the **{raid}** logs and spotted {name} keeping buffs steady all fight, proposing them for the {list}.',
+          'Sifting through the **{raid}** logs, Artist noticed {name} kept buff coverage tight from pull to clear, and proposes adding them to the {list}.',
+          'Artist turned up {name} in the **{raid}** logs with every buff clearing the bar, and sent them over for the {list}.',
+          'After checking the **{raid}** logs closely, Artist found {name} feeding the party cleanly the whole raid, worth a spot on the {list}.',
+          'Rummaging through the **{raid}** logs, Artist picked out a dependable support in {name} and proposes them for the {list}.',
+          'Artist combed back through the **{raid}** logs and saw {name} hold solid buff uptime every gate, putting their name up for the {list}.',
         ],
       },
       fields: { buffs: 'Buffs Artist saw' },

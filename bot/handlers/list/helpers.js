@@ -16,7 +16,7 @@ import Blacklist from '../../models/Blacklist.js';
 import Whitelist from '../../models/Whitelist.js';
 import Watchlist from '../../models/Watchlist.js';
 import { buildAlertEmbed, AlertSeverity, NoticeKind } from '../../utils/alertEmbed.js';
-import { COLORS, ICONS } from '../../utils/ui.js';
+import { COLORS, ICONS, padInlineRow } from '../../utils/ui.js';
 import { codeSpanText, escapeEmbedText, escapeLinkBrackets, isSafeLogsUrl } from '../../utils/discordText.js';
 import { normalizeNameKey } from '../../utils/names.js';
 import { t, tPick } from '../../services/i18n/index.js';
@@ -26,7 +26,7 @@ import {
   buffTableRow,
 } from '../../services/whitelist-sup-auto/buffTable.js';
 import { DEFAULT_REJECTION_COOLDOWN_MS } from '../../services/whitelist-sup-auto/store.js';
-import { formatLinkedCharacter, renderTrackedAltsField } from './trackedAltsRender.js';
+import { formatLinkedCharacter, formatRosterStatBadges, renderTrackedAltsField } from './trackedAltsRender.js';
 import { buildBroadcastEvidenceButton } from './evidence/broadcastButton.js';
 import { buildNoteCountLine } from './notes/entryNotes.js';
 import {
@@ -461,11 +461,10 @@ const approverTitle = ({ isEdit, listIcon, payload, lang }) => t(`dialogue.appro
 const APPROVAL_CARD_VIEWS = Object.freeze({
   approver: {
     title: approverTitle,
-    hero: ({ isEdit, guild, payload, snapshot, listLabel, scopeTag, lang }) => t(`dialogue.approval.${isEdit ? 'heroEdit' : 'heroAdd'}`, lang, {
+    hero: ({ isEdit, guild, payload, snapshot, listLabel, lang }) => t(`dialogue.approval.${isEdit ? 'heroEdit' : 'heroAdd'}`, lang, {
       guild: escapeEmbedText(guild?.name || payload.requestedByDisplayName || 'Auto-whitelist'),
       name: formatLinkedCharacter(payload.name, snapshot),
       list: listLabel,
-      scope: scopeTag,
     }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.footer', lang)}`,
     color: (listColor) => listColor,
@@ -478,10 +477,9 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
       list: listLabel,
       name: escapeLinkBrackets(payload.name),
     }),
-    hero: ({ payload, snapshot, listLabel, scopeTag, lang }) => t('dialogue.approval.requester.hero', lang, {
+    hero: ({ payload, snapshot, listLabel, lang }) => t('dialogue.approval.requester.hero', lang, {
       name: formatLinkedCharacter(payload.name, snapshot),
       list: listLabel,
-      scope: scopeTag,
     }),
     footer: (lang) => t('dialogue.approval.requester.footer', lang),
     // Blurple marks a request still waiting, whatever list it targets.
@@ -494,11 +492,10 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
   // and the log instead of a requester mention and a request id.
   artist: {
     title: approverTitle,
-    hero: ({ payload, snapshot, listLabel, scopeTag, lang }) => tPick('dialogue.approval.artist.hero', lang, {
+    hero: ({ payload, snapshot, listLabel, lang }) => tPick('dialogue.approval.artist.hero', lang, {
       name: formatLinkedCharacter(payload.name, snapshot),
       raid: escapeEmbedText(payload.raid || ''),
       list: listLabel,
-      scope: scopeTag,
     }, { index: seedOf(payload.requestId) }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.footer', lang, { days: REJECTION_COOLDOWN_DAYS })}`,
     color: (listColor) => listColor,
@@ -507,6 +504,24 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     showsRequestId: false,
   },
 });
+
+/**
+ * Item level, CP and Server from the character's roster snapshot, the second
+ * inline row of an approval card. Values the snapshot lacks are left out, and
+ * no snapshot means no row.
+ * @param {object|null} snapshot - the RosterSnapshot the card already loads
+ * @param {string} lang - language of the card
+ * @returns {Array<object>} inline embed fields
+ */
+function approvalStatFields(snapshot, lang) {
+  const { itemLevel, combatPower } = formatRosterStatBadges(snapshot);
+  const world = String(snapshot?.world || '').trim();
+  return [
+    itemLevel && { name: `📊 ${t('dialogue.broadcast.fields.itemLevel', lang)}`, value: itemLevel, inline: true },
+    combatPower && { name: `⚔️ ${t('dialogue.broadcast.fields.combatPower', lang)}`, value: combatPower, inline: true },
+    world && { name: `🌍 ${t('dialogue.approval.fields.server', lang)}`, value: `\`${codeSpanText(world)}\``, inline: true },
+  ].filter(Boolean);
+}
 
 const approvalViewOf = (payload, forRequester) => {
   if (forRequester) return APPROVAL_CARD_VIEWS.requester;
@@ -519,8 +534,9 @@ const approvalViewOf = (payload, forRequester) => {
  * many of these per day; the layout is optimised for fast scan:
  *
  *   - Title bar: shield icon + action verb + entry name
- *   - Hero line: who/where/which list + scope tag (`[Local]`/`[Global]`)
- *   - Inline meta (3-up): Type · Raid · Scope
+ *   - Hero line: who/where/which list (the Scope field carries the scope)
+ *   - Inline meta (3-up): Type · Raid · Scope, then Item level · CP ·
+ *     Server from the roster snapshot when one exists
  *   - Reason: full-width field, capped at 1024
  *   - Tracked alts: linked roster names so the approver can verify
  *     the request maps to the right account in one click
@@ -562,20 +578,20 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
   };
   const { icon: listIcon, color: listColor } = listContext;
   const listLabel = t(`dialogue.broadcast.list.${payload.type}`, lang);
-  const scopeTag = payload.scope === 'server'
-    ? ` \`[${t('dialogue.approval.scopeTag.local', lang)}]\``
-    : payload.scope === 'global'
-      ? ` \`[${t('dialogue.approval.scopeTag.global', lang)}]\``
-      : '';
-  const context = { guild, payload, snapshot: options.snapshot || null, isEdit, listIcon, listLabel, scopeTag, lang };
+  const snapshot = options.snapshot || null;
+  const context = { guild, payload, snapshot, isEdit, listIcon, listLabel, lang };
 
   const title = options.title || view.title(context);
   const heroLine = view.hero(context);
 
+  // The Scope field carries the scope, so the hero line does not repeat it.
   const fields = [
-    { name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: `${listIcon} ${listLabel}`, inline: true },
-    { name: `🗡️ ${t('dialogue.approval.fields.raid', lang)}`, value: payload.raid ? `\`${codeSpanText(payload.raid)}\`` : t('dialogue.broadcast.notAvailable', lang), inline: true },
-    { name: `🌐 ${t('dialogue.approval.fields.scope', lang)}`, value: t(`dialogue.approval.scopeTag.${payload.scope === 'server' ? 'local' : 'global'}`, lang), inline: true },
+    ...padInlineRow([
+      { name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: `${listIcon} ${listLabel}`, inline: true },
+      { name: `🗡️ ${t('dialogue.approval.fields.raid', lang)}`, value: payload.raid ? `\`${codeSpanText(payload.raid)}\`` : t('dialogue.broadcast.notAvailable', lang), inline: true },
+      { name: `🌐 ${t('dialogue.approval.fields.scope', lang)}`, value: t(`dialogue.approval.scopeTag.${payload.scope === 'server' ? 'local' : 'global'}`, lang), inline: true },
+      ...approvalStatFields(snapshot, lang),
+    ]),
     view.reason(context),
   ];
 

@@ -360,8 +360,8 @@ export default {
   },
   approval: {
     titleAdd: '{icon} 追加承認 · {name}', titleEdit: '{icon} 編集承認 · {name}',
-    heroAdd: '**{guild}** のメンバーが {name} を {list}{scope} へ追加したいそうですわ。',
-    heroEdit: '**{guild}** のメンバーが {list}{scope} の {name} を編集したいそうですの。',
+    heroAdd: '**{guild}** のメンバーが {name} を {list} へ追加したいそうですわ。',
+    heroEdit: '**{guild}** のメンバーが {list} の {name} を編集したいそうですの。',
     scopeTag: { local: 'サーバー内', global: 'グローバル' },
     fields: { list: 'リスト', raid: 'レイド', scope: '範囲', reason: '理由', requestedBy: '申請者', requestId: '申請 ID', server: 'サーバー', total: '合計', trackedAlts: '追跡中の別キャラ' },
     footer: '下のボタンで承認または却下してくださいませ。結果は申請者のチャンネルでお知らせしますわ。',
@@ -381,18 +381,18 @@ export default {
     },
     requester: {
       title: '📨 {list} · 承認待ち · {name}',
-      hero: '{name} を **{list}**{scope} の承認者へお送りしましたわ。結果はこのチャンネルでお知らせしますの。',
+      hero: '{name} を **{list}** の承認者へお送りしましたわ。結果はこのチャンネルでお知らせしますの。',
       footer: '⏳ 承認者の判断をお待ちしていますわ',
     },
     artist: {
       hero: {
         variants: [
-          'Artist が **{raid}** のログを掘り起こしたところ、{name} が安定してバフを維持していましたわ。{list}{scope} への追加を提案いたします。',
-          '**{raid}** のログを見返していたら、{name} が戦闘の最初から最後までバフを途切れさせずに回していましたの。{list}{scope} へ加えたいですわ。',
-          'Artist が **{raid}** のログから {name} を見つけましたわ。どのバフも基準をしっかり超えていたので、{list}{scope} へ推薦いたします。',
-          '**{raid}** のログをじっくり確認いたしましたわ。{name} はパーティをしっかり支えていたので、{list}{scope} にふさわしいですの。',
-          '**{raid}** のログを漁っていた Artist が、頼れるサポートの {name} を見つけてきましたわ。{list}{scope} への登録を提案いたします。',
-          'Artist が **{raid}** のログを改めて調べたところ、{name} は全関門で安定したバフ回しでしたの。{list}{scope} へお送りいたしますわ。',
+          'Artist が **{raid}** のログを掘り起こしたところ、{name} が安定してバフを維持していましたわ。{list} への追加を提案いたします。',
+          '**{raid}** のログを見返していたら、{name} が戦闘の最初から最後までバフを途切れさせずに回していましたの。{list} へ加えたいですわ。',
+          'Artist が **{raid}** のログから {name} を見つけましたわ。どのバフも基準をしっかり超えていたので、{list} へ推薦いたします。',
+          '**{raid}** のログをじっくり確認いたしましたわ。{name} はパーティをしっかり支えていたので、{list} にふさわしいですの。',
+          '**{raid}** のログを漁っていた Artist が、頼れるサポートの {name} を見つけてきましたわ。{list} への登録を提案いたします。',
+          'Artist が **{raid}** のログを改めて調べたところ、{name} は全関門で安定したバフ回しでしたの。{list} へお送りいたしますわ。',
         ],
       },
       fields: { buffs: 'Artist が見たバフ' },

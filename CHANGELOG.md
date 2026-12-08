@@ -1,5 +1,7 @@
 # Changelog
 
+- List approval card: the hero line no longer repeats the scope the Scope field already shows, and a second inline row adds the character's Item level, CP and Server from its roster snapshot (left out when the bot has no snapshot).
+
 - Support auto-whitelist submitter: log one concise per-batch summary with each support's raid, gate, outcome, and exact tenths on `below_threshold` (without Discord or guild IDs).
 
 - Wording pass on the en, vi and jp bot text: list separators use a colon instead of a spaced hyphen, borrowed English words read in the target language (Japanese list terms, Vietnamese "cập nhật"), and help labels match across languages
