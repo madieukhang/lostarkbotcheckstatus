@@ -26,6 +26,10 @@ const LOOKUP_UNAVAILABLE = 'unavailable';
 // A snapshot older than this is looked up again when its name is checked, so
 // names that keep showing up in checks refresh without a background job.
 const STALE_SNAPSHOT_MS = 7 * 24 * 60 * 60 * 1000;
+// A thin snapshot (missing CP or server, e.g. from offline search-direct)
+// upgrades sooner when the worker is back online, while still waiting 24h so
+// hidden-roster characters do not retry on every check.
+const THIN_SNAPSHOT_REFRESH_MS = 24 * 60 * 60 * 1000;
 // Stale names refreshed per check, oldest first, in one parallel round.
 const STALE_REFRESH_LIMIT = 3;
 
@@ -53,17 +57,27 @@ const DEEP_RECOVERY_STRATEGIES = Object.freeze([
   { label: 'Prefix-indel recovery', recover: recoverViaPrefixIndel },
 ]);
 
+function isThinSnapshot(item) {
+  return !normalizeCombatScore(item?.snapCombatScore) || !String(item?.snapWorld || '').trim();
+}
+
 /**
- * Checked names whose class and item level came from a snapshot older than a
- * week, oldest first. A result without a snapshot date is left alone.
+ * Checked names whose snapshot should be refreshed, oldest first: any snapshot
+ * older than a week, plus thin snapshots (missing CP or server) older than 24h
+ * when the worker is online. A result without a snapshot date is left alone.
  * @param {object[]} results - list-check results
- * @param {number} [now=Date.now()] - current time in ms
+ * @param {{now?: number, workerOnline?: boolean}} [options]
  * @returns {object[]} at most STALE_REFRESH_LIMIT results
  */
-function selectStaleSnapshotItems(results, now = Date.now()) {
+function selectStaleSnapshotItems(results, { now = Date.now(), workerOnline = false } = {}) {
   return results
     .map((item) => ({ item, updatedAt: new Date(item.snapUpdatedAt ?? NaN).getTime() }))
-    .filter(({ item, updatedAt }) => item.snapClassId && item.snapItemLevel && now - updatedAt > STALE_SNAPSHOT_MS)
+    .filter(({ item, updatedAt }) => {
+      if (!item.snapClassId || !item.snapItemLevel || !Number.isFinite(updatedAt)) return false;
+      const ageMs = now - updatedAt;
+      if (ageMs > STALE_SNAPSHOT_MS) return true;
+      return workerOnline && isThinSnapshot(item) && ageMs > THIN_SNAPSHOT_REFRESH_MS;
+    })
     .sort((a, b) => a.updatedAt - b.updatedAt)
     .slice(0, STALE_REFRESH_LIMIT)
     .map(({ item }) => item);
@@ -103,12 +117,14 @@ function applyStaleRefresh(item, { classId, itemLevel, combatScore, world }) {
   item.snapItemLevel = higherItemLevel(item.snapItemLevel, itemLevel);
   const cleanedCombatScore = normalizeCombatScore(combatScore);
   if (cleanedCombatScore) item.snapCombatScore = cleanedCombatScore;
+  const normalizedWorld = String(world || '').trim();
+  if (normalizedWorld) item.snapWorld = normalizedWorld;
   return {
     name: item.name,
     classId: item.snapClassId,
     itemLevel: item.snapItemLevel,
     combatScore: item.snapCombatScore,
-    world: world || '',
+    world: normalizedWorld,
   };
 }
 
@@ -140,8 +156,8 @@ export async function enrichListCheckResults(
   const itemsNeedingEnrichment = results.filter(
     (item) => !item.snapClassId || !item.snapItemLevel
   );
-  const staleItems = selectStaleSnapshotItems(results);
-  if (itemsNeedingEnrichment.length === 0 && staleItems.length === 0) {
+  const hasRefreshCandidates = selectStaleSnapshotItems(results, { workerOnline: true }).length > 0;
+  if (itemsNeedingEnrichment.length === 0 && !hasRefreshCandidates) {
     return { correctionApplied: false, correctionMs: 0 };
   }
 
@@ -150,6 +166,10 @@ export async function enrichListCheckResults(
   // lightweight search endpoint.
   const health = await getWorkerHealth()
     .catch(() => ({ online: false, reason: 'health-check-threw' }));
+  const staleItems = selectStaleSnapshotItems(results, { workerOnline: health.online });
+  if (itemsNeedingEnrichment.length === 0 && staleItems.length === 0) {
+    return { correctionApplied: false, correctionMs: 0 };
+  }
   const concurrency = config.listcheckRosterLookupConcurrency;
   const lookupTimeoutMs = config.listcheckRosterLookupTimeoutMs;
   const deepLimit = config.listcheckSimilarLookupLimit;
@@ -184,6 +204,7 @@ export async function enrichListCheckResults(
     verificationSource,
   ) {
     const cleanedCombatScore = normalizeCombatScore(combatScore);
+    const normalizedWorld = String(world || '').trim();
     Object.assign(item, {
       identityVerified: true,
       identityVerificationSource: verificationSource,
@@ -193,6 +214,7 @@ export async function enrichListCheckResults(
       } : {}),
       ...(typeof itemLevel === 'number' && itemLevel > 0 ? { snapItemLevel: itemLevel } : {}),
       ...(cleanedCombatScore ? { snapCombatScore: cleanedCombatScore } : {}),
+      ...(normalizedWorld ? { snapWorld: normalizedWorld } : {}),
     });
     pendingSnapshots.set(normalizeNameKey(item.name), {
       name: item.name,

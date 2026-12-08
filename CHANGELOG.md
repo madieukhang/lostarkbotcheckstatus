@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-check` snapshot refresh: keep the 7-day cadence for complete snapshots while allowing thin snapshots missing CP or server (such as offline search-direct records) to upgrade after 24 hours when the scrape worker is online, within the existing 3-name per-check cap.
+
 - List approval card snapshots: always perform one bounded live roster read before sending approval DMs so Item level, CP, and Server reflect current `lostark.bible` data (updating the stored `RosterSnapshot`), falling back to any saved snapshot if the read fails or times out.
 
 - `/la-list remove`: Senior approvers (`SENIOR_APPROVER_IDS`) can now remove any entry across Blacklist, Whitelist, and Watchlist regardless of who added it; non-Senior officers and regular members keep the existing ownership rules.

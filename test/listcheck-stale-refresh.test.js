@@ -17,7 +17,7 @@ const { default: WorkerHeartbeat } = await import('../bot/models/WorkerHeartbeat
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // A checked name whose class and item level came from a snapshot of the given age.
-const checkedName = (name, ageDays, itemLevel = 1725) => ({
+const checkedName = (name, ageDays, itemLevel = 1725, extra = {}) => ({
   name,
   identityVerified: true,
   identityVerificationSource: 'roster-snapshot',
@@ -25,8 +25,10 @@ const checkedName = (name, ageDays, itemLevel = 1725) => ({
   snapClassName: 'Bard',
   snapItemLevel: itemLevel,
   snapCombatScore: '4100',
+  snapWorld: 'Thaemine',
   snapUpdatedAt: new Date(Date.now() - ageDays * DAY_MS),
   discoveredAlts: [],
+  ...extra,
 });
 
 // Bible's name search answers from `hits` (queried name -> one suggestion);
@@ -100,4 +102,116 @@ test('a check refreshes stale names alongside the names it resolves', async (t) 
   await enrichListCheckResults([fresh, stale]);
   assert.equal(fresh.snapItemLevel, 1740);
   assert.equal(stale.snapItemLevel, 1755);
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+function rosterPageHtml({ name, classId, ilvl, score, world }) {
+  return `<!doctype html><html><head><title>${name} (NA) | lostark.bible</title></head><body>`
+    + `<a href="/character/NA/${encodeURIComponent(name)}"><div class="text-lg font-semibold">${name}`
+    + `<span>${ilvl}</span><span>${score}</span></div></a>`
+    + `<script>header:{rosterLevel:140,stronghold:{level:47,name:"AltWorld"},world:"${world}",class:"${classId}",ilvl:${ilvl}},`
+    + `roster:[{id:1,name:"${name}",class:"${classId}",ilvl:${ilvl},combatPower:{id:1,score:3604.39},combatPowerIsEstimate:true}]</script>`
+    + `</body></html>`;
+}
+
+function mockOnlineWorkerRoster(t, rosterHtmlByName = {}) {
+  clearNameSuggestionCache();
+  t.after(clearNameSuggestionCache);
+  t.mock.method(WorkerHeartbeat, 'findOne', () => ({ lean: async () => ({ lastSeenAt: new Date() }) }));
+  const fetchedUrls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const rawUrl = String(url);
+    fetchedUrls.push(rawUrl);
+    const match = rawUrl.match(/\/character\/NA\/([^/]+)\/roster$/);
+    if (match) {
+      const name = decodeURIComponent(match[1]);
+      if (rosterHtmlByName[name]) {
+        return new Response(rosterHtmlByName[name], { status: 200, headers: { 'content-type': 'text/html' } });
+      }
+    }
+    return Response.json({ type: 'result', result: JSON.stringify([[]]) });
+  });
+  const writes = [];
+  t.mock.method(RosterSnapshot, 'bulkWrite', async (operations) => {
+    writes.push(...operations.map((operation) => ({
+      name: operation.updateOne.filter.name,
+      ...operation.updateOne.update.$set,
+    })));
+    return {};
+  });
+  return { fetchedUrls, writes };
+}
+
+test('when the worker is online, a thin snapshot older than 24h upgrades to full ilvl, CP, and server', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t, {
+    Aürélià: rosterPageHtml({
+      name: 'Aürélià',
+      classId: 'valkyrie',
+      ilvl: '1750',
+      score: '≈3604.39',
+      world: 'Thaemine',
+    }),
+  });
+  const thin = checkedName('Aürélià', 2, 1716.67, {
+    snapClassId: 'valkyrie',
+    snapClassName: 'Valkyrie',
+    snapCombatScore: '',
+    snapWorld: '',
+  });
+
+  await enrichListCheckResults([thin]);
+
+  assert.equal(fetchedUrls.length, 1);
+  assert.equal(thin.snapItemLevel, 1750);
+  assert.equal(thin.snapCombatScore, '≈3604.39');
+  assert.equal(thin.snapWorld, 'Thaemine');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].itemLevel, 1750);
+  assert.equal(writes[0].combatScore, '≈3604.39');
+  assert.equal(writes[0].world, 'Thaemine');
+});
+
+test('when the worker is online, a thin snapshot younger than 24h waits before retrying', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t);
+  const recentThin = checkedName('Hiddenalt', 0, 1730, {
+    snapCombatScore: '',
+    snapWorld: '',
+    snapUpdatedAt: new Date(Date.now() - 6 * HOUR_MS),
+  });
+
+  await enrichListCheckResults([recentThin]);
+
+  assert.deepEqual(fetchedUrls, []);
+  assert.deepEqual(writes, []);
+});
+
+test('when the worker is offline, a thin snapshot from this week is left alone', async (t) => {
+  const { queried, writes } = mockBible(t, {
+    Aürélià: { name: 'Aürélià', cls: 'valkyrie', itemLevel: 1750 },
+  });
+  const thin = checkedName('Aürélià', 2, 1716.67, {
+    snapClassId: 'valkyrie',
+    snapClassName: 'Valkyrie',
+    snapCombatScore: '',
+    snapWorld: '',
+  });
+
+  await enrichListCheckResults([thin]);
+
+  assert.deepEqual(queried, []);
+  assert.deepEqual(writes, []);
+});
+
+test('when the worker is online, a complete snapshot from this week stays untouched', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t);
+  const complete = checkedName('Shawlion', 2, 1750, {
+    snapCombatScore: '4100',
+    snapWorld: 'Thaemine',
+  });
+
+  await enrichListCheckResults([complete]);
+
+  assert.deepEqual(fetchedUrls, []);
+  assert.deepEqual(writes, []);
 });
