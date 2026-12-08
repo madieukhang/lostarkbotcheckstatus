@@ -23,6 +23,8 @@ import {
   DEFAULT_AGGREGATION_MODE,
   evaluateSupportCandidate,
   formatAutoWhitelistReason,
+  formatTenthsPercent,
+  resolveEligibleRaid,
 } from './evaluator.js';
 import { getWhitelistSupAutoConfig } from './store.js';
 
@@ -83,6 +85,28 @@ function mergeGateProgress(existingEntries, incoming, weekKey) {
   return filtered.slice(-MAX_STORED_GATE_ENTRIES);
 }
 
+function formatBelowThresholdMetrics(metrics) {
+  if (!metrics) return '';
+  const base = `${formatTenthsPercent(metrics.brandTenths)}/${formatTenthsPercent(metrics.buffAtkTenths)}/${formatTenthsPercent(metrics.identityTenths)}`;
+  return metrics.identityZ2Tenths != null
+    ? `${base}/${formatTenthsPercent(metrics.identityZ2Tenths)}`
+    : base;
+}
+
+function formatEvaluateLogItem(entry) {
+  const name = entry.supportName || '?';
+  const raid = entry.raid || '?';
+  const gate = entry.gate || '?';
+  const statusTag = entry.reason ? `${entry.status}/${entry.reason}` : entry.status;
+  if (entry.reason === 'below_threshold' && entry.metrics) {
+    return `${name} ${raid} ${gate}: ${statusTag} (${formatBelowThresholdMetrics(entry.metrics)})`;
+  }
+  if (Array.isArray(entry.remainingGates) && entry.remainingGates.length > 0) {
+    return `${name} ${raid} ${gate}: ${statusTag} (remaining=${entry.remainingGates.join(',')})`;
+  }
+  return `${name} ${raid} ${gate}: ${statusTag}`;
+}
+
 /**
  * Create the candidate batch evaluator + approval submitter.
  * @param {object} deps
@@ -95,6 +119,7 @@ function mergeGateProgress(existingEntries, incoming, weekKey) {
  * @param {() => Date} [deps.nowFn]
  * @param {'unweighted'|'weighted'} [deps.aggregationMode]
  * @param {string} [deps.ownerGuildId]
+ * @param {Console} [deps.logger]
  * @returns {{ evaluateCandidates: Function }}
  */
 export function createAutoWhitelistSubmitter({
@@ -107,6 +132,7 @@ export function createAutoWhitelistSubmitter({
   nowFn = () => new Date(),
   aggregationMode = DEFAULT_AGGREGATION_MODE,
   ownerGuildId = '',
+  logger = console,
 } = {}) {
   if (typeof sendListAddApprovalToApprovers !== 'function') {
     throw new Error('[whitelist-sup-auto] sendListAddApprovalToApprovers is required');
@@ -154,14 +180,33 @@ export function createAutoWhitelistSubmitter({
   }
 
   async function processSingleCandidate(candidate, sharedConfig, batchContext) {
-    const { source, weekKey, reportedByDiscordId, now, canPropose = true } = batchContext;
+    const { source, weekKey, reportedByDiscordId, now, canPropose = true, logItems = null } = batchContext;
+    const recordLog = (outcome, meta = {}) => {
+      logItems?.push({
+        supportName: outcome.supportName,
+        raid: outcome.raid || meta.raid || '',
+        gate: outcome.gate || meta.gate || '',
+        status: outcome.status,
+        reason: outcome.reason || '',
+        remainingGates: outcome.remainingGates || null,
+        metrics: meta.metrics || null,
+      });
+      return outcome;
+    };
+
     const evaluation = evaluateSupportCandidate(candidate, sharedConfig, { aggregationMode });
     if (!evaluation.ok) {
-      return {
-        supportName: String(candidate?.support?.name || '').trim(),
-        status: 'skipped',
-        reason: evaluation.reason,
-      };
+      const resolvedRaid = resolveEligibleRaid(candidate?.raidKey, candidate?.difficulty)?.label
+        || [candidate?.raidKey, candidate?.difficulty].filter(Boolean).join(':');
+      const rawGate = String(candidate?.gate || '').trim().toUpperCase();
+      return recordLog(
+        {
+          supportName: String(candidate?.support?.name || '').trim(),
+          status: 'skipped',
+          reason: evaluation.reason,
+        },
+        { raid: resolvedRaid, gate: rawGate, metrics: evaluation.metrics || null },
+      );
     }
 
     const { supportName, className, raidLabel, requiredGates, gate, metrics } = evaluation;
@@ -169,16 +214,16 @@ export function createAutoWhitelistSubmitter({
 
     const collision = await findExistingListCollision(supportName);
     if (collision) {
-      return { supportName, status: 'skipped', reason: collision };
+      return recordLog({ supportName, status: 'skipped', reason: collision }, { raid: raidLabel, gate });
     }
 
     if (await hasPendingWhitelistProposal(supportName)) {
-      return { supportName, status: 'skipped', reason: 'pending_exists' };
+      return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
     }
 
     const currentState = await StateModel.findOne({ nameKey }).lean();
     if (currentState?.rejectedUntil && new Date(currentState.rejectedUntil).getTime() > now.getTime()) {
-      return { supportName, status: 'skipped', reason: 'rejection_cooldown' };
+      return recordLog({ supportName, status: 'skipped', reason: 'rejection_cooldown' }, { raid: raidLabel, gate });
     }
 
     const incomingGate = {
@@ -215,23 +260,23 @@ export function createAutoWhitelistSubmitter({
     const passedGateSet = new Set(raidGates.map((entry) => entry.gate));
     const remainingGates = requiredGates.filter((required) => !passedGateSet.has(required));
     if (remainingGates.length > 0) {
-      return {
+      return recordLog({
         supportName,
         status: 'gate_recorded',
         raid: raidLabel,
         gate,
         remainingGates,
-      };
+      });
     }
 
     if (!canPropose) {
-      return {
+      return recordLog({
         supportName,
         status: 'deferred',
         reason: 'proposal_budget_exhausted',
         raid: raidLabel,
         gate,
-      };
+      });
     }
 
     // Atomically claim the proposal lease so concurrent syncs from party mates
@@ -249,13 +294,13 @@ export function createAutoWhitelistSubmitter({
       { returnDocument: 'after' },
     ).lean();
     if (!claimed) {
-      return { supportName, status: 'skipped', reason: 'proposal_in_flight' };
+      return recordLog({ supportName, status: 'skipped', reason: 'proposal_in_flight' }, { raid: raidLabel, gate });
     }
 
     try {
       if (await hasPendingWhitelistProposal(supportName)) {
         await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } });
-        return { supportName, status: 'skipped', reason: 'pending_exists' };
+        return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
       }
 
       const logsUrl = raidGates.map((entry) => entry.logsUrl).find(Boolean) || '';
@@ -289,11 +334,14 @@ export function createAutoWhitelistSubmitter({
       const delivery = await sendListAddApprovalToApprovers(ownerGuild, payload);
       if (!delivery?.success) {
         await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } });
-        return {
-          supportName,
-          status: 'delivery_failed',
-          reason: delivery?.reason || 'approver_dm_failed',
-        };
+        return recordLog(
+          {
+            supportName,
+            status: 'delivery_failed',
+            reason: delivery?.reason || 'approver_dm_failed',
+          },
+          { raid: raidLabel, gate },
+        );
       }
 
       await persistDeliveredApprovalFn(PendingModel, payload, delivery);
@@ -312,12 +360,15 @@ export function createAutoWhitelistSubmitter({
         },
       );
 
-      return {
-        supportName,
-        status: 'proposed',
-        requestId,
-        raid: raidLabel,
-      };
+      return recordLog(
+        {
+          supportName,
+          status: 'proposed',
+          requestId,
+          raid: raidLabel,
+        },
+        { gate },
+      );
     } catch (err) {
       await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } }).catch(() => {});
       throw err;
@@ -331,22 +382,25 @@ export function createAutoWhitelistSubmitter({
    */
   async function evaluateCandidates(batch = {}) {
     await connectDBFn();
-    const sharedConfig = await getConfigFn();
-    if (!sharedConfig.enabled) {
-      return { enabled: false, results: [] };
-    }
-
     const now = nowFn();
     const source = batch.source === 'public' ? 'public' : 'local';
     const weekKey = String(batch.weekKey || '').trim() || defaultWeekKey(now);
+    const candidates = Array.isArray(batch.candidates) ? batch.candidates : [];
+
+    const sharedConfig = await getConfigFn();
+    if (!sharedConfig.enabled) {
+      logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} enabled=false count=${candidates.length}`);
+      return { enabled: false, results: [] };
+    }
+
     const reportedByDiscordId = String(batch.reportedByDiscordId || '').trim();
     const maxProposals = Number.isInteger(batch.maxProposals) && batch.maxProposals >= 0
       ? batch.maxProposals
       : null;
-    const candidates = Array.isArray(batch.candidates) ? batch.candidates : [];
 
     let remainingProposals = maxProposals;
     const results = [];
+    const logItems = [];
     for (const candidate of candidates) {
       const outcome = await processSingleCandidate(candidate, sharedConfig, {
         source,
@@ -354,12 +408,15 @@ export function createAutoWhitelistSubmitter({
         reportedByDiscordId,
         now,
         canPropose: remainingProposals === null || remainingProposals > 0,
+        logItems,
       });
       if (outcome.status === 'proposed' && remainingProposals !== null) {
         remainingProposals = Math.max(0, remainingProposals - 1);
       }
       results.push(outcome);
     }
+    const itemsText = logItems.map(formatEvaluateLogItem).join('; ');
+    logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} count=${results.length} items=[${itemsText}]`);
     return { enabled: true, results };
   }
 

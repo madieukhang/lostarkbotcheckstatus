@@ -348,3 +348,91 @@ test('maxProposals caps proposals within a single batch while still recording ga
   const supTwoState = await WhitelistSupAutoState.findOne({ nameKey: 'suptwo' }).lean();
   assert.equal(supTwoState?.gateProgress?.length, 2);
 });
+
+test('evaluateCandidates logs one concise summary line per batch with per-gate outcomes and below_threshold tenths without Discord IDs', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const logs = [];
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    logger: { log: (...args) => logs.push(args.join(' ')) },
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async () => ({
+      success: true,
+      deliveredApproverIds: ['approver-1'],
+      deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: 'msg-log-1' }],
+    }),
+  });
+
+  const lowValk = goodCandidate({
+    raidKey: 'serca',
+    difficulty: 'Nightmare',
+    gate: 'G2',
+    support: { name: 'LowValk', className: 'Valkyrie', spec: 'Liberator' },
+    dpsRows: [
+      { totalDmg: 10000, brandDmg: 9650, buffAtkDmg: 8940, identityDmg: 6680 },
+      { totalDmg: 10000, brandDmg: 9650, buffAtkDmg: 8940, identityDmg: 6680 },
+      { totalDmg: 10000, brandDmg: 9650, buffAtkDmg: 8940, identityDmg: 6680 },
+    ],
+  });
+  const lowBard = goodCandidate({
+    raidKey: 'serca',
+    difficulty: 'Nightmare',
+    gate: 'G1',
+    support: { name: 'LowBard', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: [
+      {
+        totalDmg: 10000,
+        brandDmg: 9500,
+        buffAtkDmg: 9200,
+        identityDmg: 7000,
+        bardZ: {
+          effectiveDenom: 10000,
+          z1: { b1: 0, b2: 0, b3: 6500 },
+          z2: { b1: 0, b2: 0, b3: 5500 },
+        },
+      },
+      {
+        totalDmg: 10000,
+        brandDmg: 9500,
+        buffAtkDmg: 9200,
+        identityDmg: 7000,
+        bardZ: {
+          effectiveDenom: 10000,
+          z1: { b1: 0, b2: 0, b3: 6500 },
+          z2: { b1: 0, b2: 0, b3: 5500 },
+        },
+      },
+      {
+        totalDmg: 10000,
+        brandDmg: 9500,
+        buffAtkDmg: 9200,
+        identityDmg: 7000,
+        bardZ: {
+          effectiveDenom: 10000,
+          z1: { b1: 0, b2: 0, b3: 6500 },
+          z2: { b1: 0, b2: 0, b3: 5500 },
+        },
+      },
+    ],
+  });
+
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-02',
+    reportedByDiscordId: '998877665544332211',
+    candidates: [
+      goodCandidate({ raidKey: 'serca', difficulty: 'Nightmare', gate: 'G1', support: { name: 'GoodValk', className: 'Valkyrie', spec: 'Liberator' } }),
+      lowValk,
+      lowBard,
+    ],
+  });
+
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /\[whitelist-sup-auto\] evaluate source=public week=2026-12-02 count=3/);
+  assert.match(logs[0], /GoodValk Serca NM G1: gate_recorded/);
+  assert.match(logs[0], /LowValk Serca NM G2: skipped\/below_threshold \(96\.5%\/89\.4%\/66\.8%\)/);
+  assert.match(logs[0], /LowBard Serca NM G1: skipped\/below_threshold \(95\.0%\/92\.0%\/65\.0%\/55\.0%\)/);
+  assert.equal(logs[0].includes('998877665544332211'), false, 'never log Discord IDs');
+  assert.equal(logs[0].includes('owner-guild-1'), false, 'never log guild IDs');
+});
