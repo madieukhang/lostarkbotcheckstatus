@@ -1,6 +1,6 @@
 # Changelog
 
-- List approval card snapshots: refresh cached `RosterSnapshot` records before sending approval DMs when the saved snapshot is older than 24 hours or missing item level, CP, or server (such as thin search-index snapshots), falling back to the saved snapshot if the bounded roster read fails.
+- List approval card snapshots: always perform one bounded live roster read before sending approval DMs so Item level, CP, and Server reflect current `lostark.bible` data (updating the stored `RosterSnapshot`), falling back to any saved snapshot if the read fails or times out.
 
 - `/la-list remove`: Senior approvers (`SENIOR_APPROVER_IDS`) can now remove any entry across Blacklist, Whitelist, and Watchlist regardless of who added it; non-Senior officers and regular members keep the existing ownership rules.
 

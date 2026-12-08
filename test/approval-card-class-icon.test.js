@@ -34,36 +34,49 @@ function snapshotModel(lean) {
   };
 }
 
-test('the approver DM shows the class of the requested character', async () => {
+test('the approver DM always refreshes a saved snapshot and updates the stored cache', async () => {
   const now = Date.parse('2026-12-09T00:02:00Z');
-  const freshSnapshot = {
+  const recentSaved = {
     name: 'Burgerxucxich',
     classId: 'berserker',
-    itemLevel: 1750,
+    itemLevel: 1740,
+    combatScore: '3500.00',
+    world: 'Thaemine',
+    updatedAt: new Date(now - 10 * 60 * 1000),
+  };
+  const refreshedRecord = {
+    name: 'Burgerxucxich',
+    classId: 'berserker',
+    itemLevel: '1750',
     combatScore: '3604.39',
     world: 'Thaemine',
-    updatedAt: new Date(now - 60 * 60 * 1000),
   };
   const sent = [];
-  const RosterSnapshotModel = snapshotModel(async () => freshSnapshot);
+  const saved = [];
+  const RosterSnapshotModel = snapshotModel(async () => recentSaved);
   const rosterReads = [];
   const services = createApprovalServices({
     client: { users: { fetch: async (id) => ({ id, send: async (message) => { sent.push(message); return { channelId: 'dm', id: 'msg' }; } }) } },
     getUserLanguageFn: async () => 'en',
     getApproverRecipientIdsFn: () => ['approver'],
     RosterSnapshotModel,
-    buildRosterCharactersFn: async (name) => { rosterReads.push(name); return { hasValidRoster: false }; },
-    nowFn: () => now,
+    buildRosterCharactersFn: async (name, options) => {
+      rosterReads.push({ name, options });
+      return { hasValidRoster: true, rosterCharacters: [refreshedRecord] };
+    },
+    upsertRosterSnapshotsFn: async (characters, rosterName) => { saved.push({ characters, rosterName }); },
   });
 
   const result = await services.sendListAddApprovalToApprovers({ id: 'origin-guild', name: 'Guild' }, PAYLOAD);
 
   assert.equal(result.success, true);
-  assert.equal(rosterReads.length, 0, 'a fresh complete saved snapshot needs no roster read');
-  assert.deepEqual(RosterSnapshotModel.calls, [{ name: 'Burgerxucxich' }]);
+  assert.equal(rosterReads.length, 1, 'approval cards always refresh live even when a recent snapshot exists');
+  assert.equal(saved.length, 1);
   assert.ok(sent[0].embeds[0].toJSON().description.includes(CLASSED_NAME));
-  // The requester's own copy reuses this read instead of a second one.
-  assert.deepEqual(result.snapshot, freshSnapshot);
+  const fieldValues = sent[0].embeds[0].toJSON().fields.map((field) => field.value);
+  assert.ok(fieldValues.includes('`1750.00`'), `expected refreshed ilvl 1750.00, got ${JSON.stringify(fieldValues)}`);
+  assert.ok(fieldValues.includes('`3604.39 CP`'), `expected refreshed CP, got ${JSON.stringify(fieldValues)}`);
+  assert.equal(result.snapshot.itemLevel, 1750);
 });
 
 test('the approver DM still goes out when the snapshot read and the roster read both fail', async () => {
@@ -163,7 +176,6 @@ test('a thin saved snapshot missing CP and server refreshes from the roster befo
     RosterSnapshotModel,
     buildRosterCharactersFn: async (name, options) => { rosterReads.push({ name, options }); return roster; },
     upsertRosterSnapshotsFn: async (characters, rosterName) => { saved.push({ characters, rosterName }); },
-    nowFn: () => now,
   });
 
   const result = await services.sendListAddApprovalToApprovers(
@@ -205,7 +217,6 @@ test('a stale complete snapshot older than 24h refreshes from the roster before 
     RosterSnapshotModel,
     buildRosterCharactersFn: async (name) => { rosterReads.push(name); return roster; },
     upsertRosterSnapshotsFn: async () => {},
-    nowFn: () => now,
   });
 
   const result = await services.sendListAddApprovalToApprovers(
@@ -238,7 +249,6 @@ test('when refreshing a stale or thin snapshot fails, the approval DM falls back
     getApproverRecipientIdsFn: () => ['approver'],
     RosterSnapshotModel: snapshotModel(async () => staleSaved),
     buildRosterCharactersFn: async () => { rosterReads += 1; throw new Error('timeout'); },
-    nowFn: () => now,
   });
 
   const result = await services.sendListAddApprovalToApprovers(

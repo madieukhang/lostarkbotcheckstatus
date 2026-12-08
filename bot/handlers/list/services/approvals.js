@@ -34,7 +34,7 @@ import {
   upsertRosterSnapshots,
 } from '../../../services/roster/rosterSnapshots.js';
 import { buildRosterCharacters } from '../../../services/roster/buildRosterCharacters.js';
-import { normalizeCombatScore, parsePositiveNumber } from '../../../services/roster/parsers.js';
+import { normalizeCombatScore } from '../../../services/roster/parsers.js';
 import { getGuildLanguage, getUserLanguage, t } from '../../../services/i18n/index.js';
 import { editPayload } from '../../../utils/interactionReplies.js';
 import { codeSpanText, escapeEmbedText, escapeLinkBrackets, storedText } from '../../../utils/discordText.js';
@@ -56,20 +56,6 @@ export function createApprovalMessageUpdater({ interaction, payload, lang, syncA
 
 // The add is waiting on this read, so it gets a short budget.
 const SUBMIT_ROSTER_READ_TIMEOUT_MS = 8000;
-// Refresh cached approval snapshots older than 24h (or missing stats shown on
-// the approval card) so cards do not display lagging search-index or old ilvl.
-const APPROVAL_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-function needsApprovalSnapshotRefresh(snapshot, nowMs) {
-  if (!snapshot) return true;
-  const hasStats = Boolean(snapshot.classId)
-    && parsePositiveNumber(snapshot.itemLevel) > 0
-    && Boolean(normalizeCombatScore(snapshot.combatScore))
-    && Boolean(String(snapshot.world || '').trim());
-  if (!hasStats) return true;
-  const updatedAtMs = new Date(snapshot.updatedAt ?? NaN).getTime();
-  return !Number.isFinite(updatedAtMs) || nowMs - updatedAtMs > APPROVAL_SNAPSHOT_MAX_AGE_MS;
-}
 
 function mergeRefreshedSnapshot(saved, fresh) {
   if (!fresh) return saved || null;
@@ -165,35 +151,34 @@ export function createApprovalServices({
   RosterSnapshotModel = RosterSnapshot,
   buildRosterCharactersFn = buildRosterCharacters,
   upsertRosterSnapshotsFn = upsertRosterSnapshots,
-  nowFn = () => Date.now(),
 }) {
   const findRosterSnapshot = (name) => findSnapshot(name, { RosterSnapshotModel });
 
-  // Read a fresh roster snapshot when none exists yet, when the saved one lacks
-  // stats shown on the approval card (class, item level, CP, server), or when it
-  // is older than 24h; a failed or slow read falls back to any saved snapshot.
+  // Always attempt one bounded live roster read before rendering an approval
+  // card so Item level, CP, and Server reflect lostark.bible now and refresh
+  // the cached snapshot; a failed or slow read falls back to any saved record.
   async function findOrReadRosterSnapshot(name) {
-    const saved = await findRosterSnapshot(name);
-    if (!needsApprovalSnapshotRefresh(saved, nowFn())) return saved;
+    const savedPromise = findRosterSnapshot(name);
+    let roster = null;
     try {
-      const roster = await buildRosterCharactersFn(name, {
+      roster = await buildRosterCharactersFn(name, {
         timeoutMs: SUBMIT_ROSTER_READ_TIMEOUT_MS,
         hiddenRosterFallback: true,
         retryOnRateLimit: false,
       });
-      if (!roster?.hasValidRoster) return saved || null;
-      try {
-        await upsertRosterSnapshotsFn(roster.rosterCharacters, name);
-      } catch (err) {
-        console.warn('[list] Snapshot save after approval roster read failed (non-fatal):', err.message);
-      }
-      const key = normalizeNameKey(name);
-      const fresh = roster.rosterCharacters.find((record) => normalizeNameKey(record?.name) === key) || null;
-      return mergeRefreshedSnapshot(saved, fresh);
     } catch (err) {
       console.warn('[list] Roster read for the approval card failed (non-fatal):', err.message);
-      return saved || null;
     }
+    const saved = await savedPromise;
+    if (!roster?.hasValidRoster) return saved || null;
+    try {
+      await upsertRosterSnapshotsFn(roster.rosterCharacters, name);
+    } catch (err) {
+      console.warn('[list] Snapshot save after approval roster read failed (non-fatal):', err.message);
+    }
+    const key = normalizeNameKey(name);
+    const fresh = roster.rosterCharacters.find((record) => normalizeNameKey(record?.name) === key) || null;
+    return mergeRefreshedSnapshot(saved, fresh);
   }
 
   async function deliverApprovalDms({ approverIds, buildMessage, logPrefix }) {
