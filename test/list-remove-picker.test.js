@@ -194,3 +194,77 @@ test('a picker left unanswered expires quietly and drops its buttons', async (t)
   assert.equal(notice.embeds[0].toJSON().fields, undefined, 'no raw error field');
   assert.deepEqual(notice.components, []);
 });
+
+test('senior approvers can remove entries added by another member across all lists', async (t) => {
+  const blackEntry = {
+    _id: 'f'.repeat(24), name: 'Daivuong', reason: 'Bad run',
+    scope: 'global', addedByUserId: 'owner-a', addedByTag: 'OwnerA',
+  };
+  const whiteEntry = {
+    _id: '1'.repeat(24), name: 'Daivuong', reason: 'Good sup',
+    scope: 'global', addedByUserId: 'owner-b', addedByTag: 'OwnerB',
+  };
+  const watchEntry = {
+    _id: '2'.repeat(24), name: 'Daivuong', reason: 'Watch closely',
+    scope: 'global', addedByUserId: 'owner-c', addedByTag: 'OwnerC',
+  };
+  mockListModels(t, { blackEntries: [blackEntry], whiteEntry, watchEntry });
+
+  const deletes = [];
+  const broadcasts = [];
+  for (const [listType, model] of [['black', Blacklist], ['white', Whitelist], ['watch', Watchlist]]) {
+    t.mock.method(model, 'deleteOne', async (filter) => {
+      deletes.push({ listType, id: filter._id });
+      return { deletedCount: 1 };
+    });
+  }
+  const handlers = createRemoveHandlers({
+    services: {
+      broadcastListChange: (...args) => {
+        broadcasts.push(args);
+        return Promise.resolve();
+      },
+    },
+  });
+
+  const { updates, interaction } = createRemoveInteraction({
+    userId: 'senior-1',
+    name: 'Daivuong',
+    pickCustomId: 'remove_all',
+  });
+  await handlers.handleListRemoveCommand(interaction);
+
+  assert.deepEqual(deletes, [
+    { listType: 'black', id: blackEntry._id },
+    { listType: 'white', id: whiteEntry._id },
+    { listType: 'watch', id: watchEntry._id },
+  ]);
+  assert.equal(broadcasts.length, 3);
+  assert.equal(updates.length, 1);
+  assert.doesNotMatch(updates[0].embeds[0].toJSON().title, /blocked/i);
+});
+
+test('non-senior officers and regular members still cannot remove another member owned entry', async (t) => {
+  const ownedEntry = {
+    _id: '3'.repeat(24), name: 'Daivuong', reason: 'Other member report',
+    scope: 'global', addedByUserId: 'owner-a', addedByTag: 'OwnerA',
+  };
+
+  for (const callerId of ['officer-1', 'stranger-1']) {
+    mockListModels(t, { blackEntries: [ownedEntry] });
+    const { deletes, broadcasts, handlers } = trackRemovals(t);
+    const { replies, interaction } = createRemoveInteraction({
+      userId: callerId,
+      name: 'Daivuong',
+    });
+    await handlers.handleListRemoveCommand(interaction);
+
+    assert.deepEqual(deletes, [], `${callerId} must not delete another user's entry`);
+    assert.equal(broadcasts.length, 0);
+    assert.equal(replies.length, 1);
+    const card = replies[0].embeds[0].toJSON();
+    assert.match(card.title, /Removal blocked/i, callerId);
+    assert.match(card.fields[0].value, /Senior approver/i, `${callerId}: blocked copy should name Senior approver`);
+    assert.doesNotMatch(JSON.stringify(card), /OwnerA|owner-a/, `${callerId}: must not leak reporter`);
+  }
+});

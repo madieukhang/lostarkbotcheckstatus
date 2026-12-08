@@ -1,8 +1,8 @@
 /**
  * handlers/list/remove/index.js
- * /la-list remove: deletes a list entry, allowed only for the user who added
- * it (officers/seniors fall back to custodians for legacy entries that
- * predate ownership tracking). Shows a multi-list confirm picker when the
+ * /la-list remove: deletes a list entry, allowed for the user who added it
+ * or any Senior approver (officers/seniors fall back to custodians for
+ * legacy entries that predate ownership tracking). Shows a multi-list confirm picker when the
  * name exists on more than one list or scope, then removes the chosen one
  * and broadcasts the change.
  */
@@ -47,6 +47,7 @@ import {
   updateEmbed,
 } from '../../../utils/interactionReplies.js';
 import { getUserLanguage, t, tPick } from '../../../services/i18n/index.js';
+import { isSeniorApprover } from '../../../utils/approverRoles.js';
 import { getListContext, isOfficerOrSenior } from '../helpers.js';
 
 const REMOVE_RESULT_PRESENTATIONS = [
@@ -329,7 +330,7 @@ export function createRemoveHandlers({ services }) {
           if (!isOfficerOrSenior(interaction.user.id)) {
             return { ok: false, reason: 'legacy', entry, type, label, icon };
           }
-        } else if (entry.addedByUserId !== interaction.user.id) {
+        } else if (entry.addedByUserId !== interaction.user.id && !isSeniorApprover(interaction.user.id)) {
           return { ok: false, reason: 'not-owner', entry, type, label, icon };
         }
 

@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list remove`: Senior approvers (`SENIOR_APPROVER_IDS`) can now remove any entry across Blacklist, Whitelist, and Watchlist regardless of who added it; non-Senior officers and regular members keep the existing ownership rules.
+
 - List approval card: the hero line no longer repeats the scope the Scope field already shows, and a second inline row adds the character's Item level, CP and Server from its roster snapshot (left out when the bot has no snapshot).
 
 - Support auto-whitelist submitter: log one concise per-batch summary with each support's raid, gate, outcome, and exact tenths on `below_threshold` (without Discord or guild IDs).
