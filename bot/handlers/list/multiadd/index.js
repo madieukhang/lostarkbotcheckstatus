@@ -43,6 +43,15 @@ export function createMultiaddHandlers({ client, services }) {
     multiaddPending.delete(requestId);
   }
 
+  function storeMultiaddPending(requestId, entry) {
+    clearMultiaddPending(requestId);
+    const expiryTimer = setTimeout(() => {
+      multiaddPending.delete(requestId);
+    }, MULTIADD_PENDING_TTL_MS);
+    expiryTimer.unref?.();
+    multiaddPending.set(requestId, { ...entry, expiryTimer });
+  }
+
   async function handleTemplateAction(interaction, lang) {
     try {
       await editPayload(interaction, await buildTemplateReply(lang));
@@ -95,11 +104,7 @@ export function createMultiaddHandlers({ client, services }) {
 
     const requestId = randomUUID();
     await connectDB();
-    const expiryTimer = setTimeout(() => {
-      multiaddPending.delete(requestId);
-    }, MULTIADD_PENDING_TTL_MS);
-
-    multiaddPending.set(requestId, {
+    storeMultiaddPending(requestId, {
       rows: parsed.rows,
       errors: parsed.errors,
       requesterId: interaction.user.id,
@@ -108,7 +113,6 @@ export function createMultiaddHandlers({ client, services }) {
       requesterDisplayName: getInteractionDisplayName(interaction),
       guildId: interaction.guild.id,
       channelId: interaction.channelId,
-      expiryTimer,
     });
 
     await editPayload(interaction, buildPreviewReply(parsed, requestId, lang));
@@ -139,6 +143,7 @@ export function createMultiaddHandlers({ client, services }) {
     client,
     multiaddPending,
     clearMultiaddPending,
+    storeMultiaddPending,
     sendBulkApprovalToApprovers,
     syncApproverDmMessages,
     broadcastBulkAdd,

@@ -107,8 +107,12 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
       return;
     }
     const firstLine = (result.content || 'unknown error').split('\n')[0];
-    const reason = firstLine.replace(/\*\*/g, '').replace(/[⚠️❌🛡️⛔✅]/gu, '').trim();
-    results.skipped.push({ name: row.name, reason: reason.slice(0, 80) });
+    const reason = firstLine.replace(/\*\*/g, '').replace(/[⚠️❌🛡️⛔✅]/gu, '').trim().slice(0, 80);
+    if (result.retryable) {
+      results.retryable.push({ row, name: row.name, reason });
+      return;
+    }
+    results.skipped.push({ name: row.name, reason });
   }
 
   async function executeBulkRow(row, meta, defaultScope, results, beforeWrite) {
@@ -120,6 +124,10 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
       recordBulkRowResult(results, row, scope, result);
     } catch (err) {
       if (err.code === 'APPROVAL_LEASE_LOST') throw err;
+      if (err.code === 11000) {
+        results.skipped.push({ name: row.name, reason: 'duplicate (already in list)' });
+        return;
+      }
       console.error(`[multiadd] Row ${row.rowNum} "${row.name}" failed:`, err);
       results.failed.push({ name: row.name, error: err.message || 'unknown error' });
     }
@@ -133,7 +141,7 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
   }
 
   async function executeBulkMultiadd(rows, meta, onProgress = null, { beforeWrite = async () => {} } = {}) {
-    const results = { added: [], skipped: [], failed: [], rehostWarnings: [] };
+    const results = { added: [], skipped: [], retryable: [], failed: [], rehostWarnings: [] };
     const guildDefaultScope = await resolveGuildDefaultScope(meta.guildId);
 
     for (let i = 0; i < rows.length; i++) {
@@ -148,8 +156,9 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
   }
 
   function buildBulkSummaryEmbed(results, meta, lang = 'en') {
-    const totalAttempted = results.added.length + results.skipped.length + results.failed.length;
-    const hasFailures = results.failed.length > 0;
+    const retryable = results.retryable || [];
+    const totalAttempted = results.added.length + results.skipped.length + retryable.length + results.failed.length;
+    const hasFailures = results.failed.length > 0 || retryable.length > 0;
     const color = hasFailures ? COLORS.warning : results.added.length > 0 ? COLORS.success : COLORS.danger;
     const successRate = totalAttempted > 0
       ? Math.round((results.added.length / totalAttempted) * 100)
@@ -188,6 +197,14 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
         formatLine: (row) => `• **${escapeLinkBrackets(row.name)}** · ${row.reason}`,
         name: `⚠️ ${t('dialogue.multiadd.summary.skipped', lang, { count: results.skipped.length })}`,
         lang,
+      }),
+      buildBulkDetailField({
+        items: retryable,
+        limit: 10,
+        formatLine: (row) => `• **${escapeLinkBrackets(row.name)}** · ${row.reason}`,
+        name: `🔄 ${t('dialogue.multiadd.summary.retryable', lang, { count: retryable.length })}`,
+        lang,
+        tail: `\n*${t('dialogue.multiadd.summary.retryHint', lang)}*`,
       }),
       buildBulkDetailField({
         items: results.failed,

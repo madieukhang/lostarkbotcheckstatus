@@ -686,7 +686,7 @@ export default {
       publicRejected: { title: 'Lô thêm hàng loạt bị từ chối', description: 'Senior đã từ chối lô **{count} dòng** này, nên các list không đổi.' }, processing: { title: 'Đã duyệt, đang thêm {count} dòng', description: 'Tớ đang ghi lô này vào list…' }, approvedBy: 'Duyệt bởi', publicApproved: { title: 'Lô thêm hàng loạt đã được duyệt', description: 'Senior đã duyệt lô này; kết quả nằm ở thẻ bên dưới.' },
     },
     summary: {
-      title: 'Thêm hàng loạt hoàn tất · {added}/{total}', none: 'Không có dòng nào được xử lý.', headline: 'Đã thêm **{added}** / **{total}** dòng ({rate}%)', footer: 'Gửi bởi {user} · kiểm tra lại bằng /la-list view', added: 'Đã thêm ({count})', skipped: 'Đã bỏ qua ({count})', failed: 'Thất bại ({count})', imageFailed: 'Lưu ảnh vào kho thất bại ({count})', imageLegacy: 'Entry đã được thêm, nhưng các ảnh này vẫn dùng link tạm thời và có thể hết hạn sau khoảng 24 giờ.', more: '... và {count} mục khác',
+      title: 'Thêm hàng loạt hoàn tất · {added}/{total}', none: 'Không có dòng nào được xử lý.', headline: 'Đã thêm **{added}** / **{total}** dòng ({rate}%)', footer: 'Gửi bởi {user} · kiểm tra lại bằng /la-list view', added: 'Đã thêm ({count})', skipped: 'Đã bỏ qua ({count})', retryable: 'Chờ thử lại ({count})', retryHint: 'Các dòng này vẫn được giữ lại vì lostark.bible tạm lỗi. Bấm Thử lại khi hoạt động bình thường nhé.', failed: 'Thất bại ({count})', imageFailed: 'Lưu ảnh vào kho thất bại ({count})', imageLegacy: 'Entry đã được thêm, nhưng các ảnh này vẫn dùng link tạm thời và có thể hết hạn sau khoảng 24 giờ.', more: '... và {count} mục khác',
     },
   },
   syncImages: {

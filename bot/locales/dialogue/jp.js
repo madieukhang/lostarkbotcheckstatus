@@ -657,7 +657,7 @@ export default {
       rejectedTitle: '一括追加 · 却下 · {count} 行', rejectedDescription: '<@{user}> が一括追加依頼を却下しましたわ。', rowsDiscarded: '破棄した行', rejectedFooter: '一括承認完了 · 依頼を閉じましたの · データベース変更なし', publicRejected: { title: '一括追加は却下されましたわ', description: 'Senior がこの **{count}行** の一括追加を却下したため、リストは変わっておりませんの。' }, processing: { title: '承認済み、{count} 行を追加中ですの', description: 'この一括追加をリストに書き込んでおりますわ…' }, approvedBy: '承認者', publicApproved: { title: '一括追加が承認されましたわ', description: 'Senior がこの一括追加を承認しましたの。結果は下のカードをご覧くださいませ。' },
     },
     summary: {
-      title: '一括追加完了 · {added}/{total}', none: '処理された行はありませんの。', headline: '**{total}** 行中 **{added}** 行を追加しましたわ ({rate}%)', footer: '{user} が送信 · /la-list view で確認', added: '追加 ({count})', skipped: 'スキップ ({count})', failed: '失敗 ({count})', imageFailed: '証拠画像の保管に失敗 ({count})', imageLegacy: '項目は追加できましたが、これらの画像は一時リンクのままのため約24時間後に期限切れになる可能性がありますわ。', more: '...ほか {count} 件',
+      title: '一括追加完了 · {added}/{total}', none: '処理された行はありませんの。', headline: '**{total}** 行中 **{added}** 行を追加しましたわ ({rate}%)', footer: '{user} が送信 · /la-list view で確認', added: '追加 ({count})', skipped: 'スキップ ({count})', retryable: '再試行待ち ({count})', retryHint: 'lostark.bible が一時的に応答しなかったため、これらの行は保留しておりますわ。復旧後に再試行を押してくださいませ。', failed: '失敗 ({count})', imageFailed: '証拠画像の保管に失敗 ({count})', imageLegacy: '項目は追加できましたが、これらの画像は一時リンクのままのため約24時間後に期限切れになる可能性がありますわ。', more: '...ほか {count} 件',
     },
   },
   syncImages: {

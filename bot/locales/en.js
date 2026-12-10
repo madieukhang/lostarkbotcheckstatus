@@ -28,6 +28,7 @@ const en = {
       approveAdd: 'Approve · Add {count}',
       confirmAdd: 'Confirm Add {count}',
       confirmAddCompact: 'Confirm · Add {count}',
+      retryRows: 'Retry · {count}',
       savePartial: 'Save partial · {count}',
       continueScan: 'Continue scan',
       stopScan: 'Stop scan',

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 
 import { connectDB } from '../../../db.js';
@@ -22,6 +24,23 @@ import {
 import { buildDeliveryFailedAlert } from '../services/mutationFlow.js';
 import { buildImageQuotaAlert, takeEvidenceUploads } from '../../../utils/evidenceQuota.js';
 
+const FALLBACK_PENDING_TTL_MS = 5 * 60 * 1000;
+
+function buildDirectRetryRow(requestId, count, lang) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`multiadd_confirm:${requestId}`)
+      .setLabel(t('common.actions.retryRows', lang, { count }))
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('🔄'),
+    new ButtonBuilder()
+      .setCustomId(`multiadd_cancel:${requestId}`)
+      .setLabel(t('common.actions.cancel', lang))
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('✖️'),
+  );
+}
+
 const MULTIADD_CONFIRM_STATE_RULES = Object.freeze([
   { state: 'expired', matches: ({ pending }) => !pending },
   {
@@ -39,9 +58,7 @@ export function resolveMultiaddConfirmState(context) {
 async function settleMultiaddConfirmState({
   state,
   interaction,
-  requestId,
   lang,
-  clearMultiaddPending,
 }) {
   switch (state) {
     case 'expired':
@@ -60,7 +77,6 @@ async function settleMultiaddConfirmState({
       });
       return false;
     case 'cancel':
-      clearMultiaddPending(requestId);
       await updatePayload(interaction, {
         content: '',
         embeds: [buildAlertEmbed({
@@ -82,6 +98,14 @@ export function createMultiaddConfirmButtonHandler(deps) {
     client,
     multiaddPending,
     clearMultiaddPending,
+    storeMultiaddPending = (id, entry) => {
+      clearMultiaddPending(id);
+      const expiryTimer = setTimeout(() => {
+        multiaddPending.delete(id);
+      }, FALLBACK_PENDING_TTL_MS);
+      expiryTimer.unref?.();
+      multiaddPending.set(id, { ...entry, expiryTimer });
+    },
     sendBulkApprovalToApprovers,
     broadcastBulkAdd,
     executeBulkMultiadd,
@@ -90,23 +114,25 @@ export function createMultiaddConfirmButtonHandler(deps) {
 
   return async function handleMultiaddConfirmButton(interaction) {
     const [prefix, requestId] = interaction.customId.split(':');
-    const lang = await getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
+    // Claim terminal states synchronously before the first await so concurrent
+    // Confirm or Cancel clicks cannot race and double-execute the batch.
     const pending = multiaddPending.get(requestId);
     const state = resolveMultiaddConfirmState({
       prefix,
       pending,
       userId: interaction.user.id,
     });
+    if (state === 'confirm' || state === 'cancel') {
+      clearMultiaddPending(requestId);
+    }
+
+    const lang = await getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
     const shouldConfirm = await settleMultiaddConfirmState({
       state,
       interaction,
-      requestId,
       lang,
-      clearMultiaddPending,
     });
     if (!shouldConfirm) return;
-
-    clearMultiaddPending(requestId);
 
     const imageCount = pending.rows.filter((row) => row.image).length;
     if (!takeEvidenceUploads(pending.requesterId, imageCount)) {
@@ -159,12 +185,35 @@ export function createMultiaddConfirmButtonHandler(deps) {
         requestedByDisplayName: pending.requesterDisplayName,
       }).catch((err) => console.warn('[multiadd] Bulk broadcast failed:', err.message));
 
+      const retryableRows = (results.retryable || []).map(({ row }) => row).filter(Boolean);
+      let components = [];
+      if (retryableRows.length > 0) {
+        const retryRequestId = randomUUID();
+        storeMultiaddPending(retryRequestId, {
+          ...pending,
+          rows: retryableRows,
+          errors: [],
+        });
+        components = [buildDirectRetryRow(retryRequestId, retryableRows.length, lang)];
+      }
+
       const summaryEmbed = buildBulkSummaryEmbed(results, pending, lang);
-      await editPayload(interaction, {
-        content: null,
-        embeds: [summaryEmbed],
-        components: [],
-      });
+      try {
+        await editPayload(interaction, {
+          content: null,
+          embeds: [summaryEmbed],
+          components,
+        });
+      } catch (err) {
+        // The 15-minute interaction token can expire after DB writes commit;
+        // fall back to requester DM so ephemeral skip reasons stay private.
+        console.warn('[multiadd] Final confirm card update failed after writes, falling back to DM:', err.message);
+        try {
+          await interaction.user?.send?.({ embeds: [summaryEmbed], components });
+        } catch (dmErr) {
+          console.warn('[multiadd] Fallback DM for direct bulk summary also failed:', dmErr.message);
+        }
+      }
       return;
     }
 
@@ -185,6 +234,7 @@ export function createMultiaddConfirmButtonHandler(deps) {
 
       const guild = interaction.guild || (await client.guilds.fetch(pending.guildId).catch(() => null));
       const rehostedRows = [];
+      const lastImageIndex = pending.rows.reduce((last, row, idx) => (row.image ? idx : last), -1);
       for (let i = 0; i < pending.rows.length; i++) {
         const row = pending.rows[i];
         let rehost = null;
@@ -200,7 +250,7 @@ export function createMultiaddConfirmButtonHandler(deps) {
           ...row,
           _rehost: rehost,
         });
-        if (i < pending.rows.length - 1) {
+        if (row.image && i < lastImageIndex) {
           await sleep(200);
         }
       }
@@ -253,6 +303,8 @@ export function createMultiaddConfirmButtonHandler(deps) {
         return;
       }
 
+      // Senior DMs are already live; a failure saving DM message references
+      // must not fall into the catch block and delete the PendingApproval.
       await PendingApproval.updateOne(
         { requestId },
         {
@@ -261,7 +313,7 @@ export function createMultiaddConfirmButtonHandler(deps) {
             approverDmMessages: sent.deliveredDmMessages,
           },
         }
-      );
+      ).catch((err) => console.warn('[multiadd] Approval DMs sent, but saving DM references failed:', err.message));
 
       const waitEmbed = createArtistEmbed()
         .setTitle(`⏳ ${t('dialogue.multiadd.confirm.awaiting.title', lang)}`)

@@ -28,6 +28,7 @@ const jp = {
       approveAdd: '承認 · {count} 件追加',
       confirmAdd: '{count} 件追加を確定',
       confirmAddCompact: '確定 · {count} 件追加',
+      retryRows: '再試行 · {count} 件',
       savePartial: '途中保存 · {count}',
       continueScan: 'スキャン続行',
       stopScan: 'スキャン停止',

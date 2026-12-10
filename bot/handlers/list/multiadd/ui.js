@@ -30,12 +30,12 @@ export async function buildTemplateReply(lang = 'en') {
     .addFields(
       {
         name: `✅ ${t('dialogue.multiadd.template.required', lang)}`,
-        value: '`name` · `type` · `reason`',
+        value: '`name` · `type` · `reason` · `raid`',
         inline: true,
       },
       {
         name: `🔹 ${t('dialogue.multiadd.template.optional', lang)}`,
-        value: '`raid` · `logs` · `image` · `scope`',
+        value: '`logs` · `image` · `scope`',
         inline: true,
       },
       {

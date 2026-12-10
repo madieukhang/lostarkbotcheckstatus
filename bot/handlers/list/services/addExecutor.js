@@ -174,6 +174,7 @@ function buildBibleUnavailableResult(lang) {
   const { title, description, tip } = t('dialogue.search.bibleUnavailable', lang);
   return {
     ok: false,
+    retryable: true,
     content: description,
     embeds: [buildAlertEmbed({ kind: NoticeKind.BUSY, title, description, tip })],
   };
@@ -610,7 +611,7 @@ export function createListAddExecutor({ client, broadcastListChange }) {
     const entryScope = resolveEntryScope(payload);
     const duplicateQuery = buildScopedListQuery(
       payload.type,
-      buildNameRosterQuery(name),
+      buildNameRosterQuery([name, ...roster.allCharacters]),
       entryScope.guildId,
       { ownerSeesAll: false }
     );

@@ -28,6 +28,7 @@ const vi = {
       approveAdd: 'Duyệt · thêm {count}',
       confirmAdd: 'Xác nhận thêm {count}',
       confirmAddCompact: 'Xác nhận · thêm {count}',
+      retryRows: 'Thử lại · {count}',
       savePartial: 'Lưu tạm · {count}',
       continueScan: 'Quét tiếp',
       stopScan: 'Dừng quét',

@@ -1,3 +1,4 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 
 import GuildConfig from '../../../models/GuildConfig.js';
@@ -71,6 +72,35 @@ function buildRejectBreakdown(rows = []) {
   return ['black', 'watch', 'white']
     .filter((type) => counts[type] > 0)
     .map((type) => `${listTypeIcon(type)} **${counts[type]}**`);
+}
+
+function buildPartialRetryRow(requestId, count, lang) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`multiaddapprove_approve:${requestId}`)
+      .setLabel(t('common.actions.retryRows', lang, { count }))
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('🔄'),
+    new ButtonBuilder()
+      .setCustomId(`multiaddapprove_reject:${requestId}`)
+      .setLabel(t('common.actions.reject', lang))
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('✖️'),
+  );
+}
+
+function toStoredBulkRow(row) {
+  return {
+    name: row.name,
+    type: row.type,
+    reason: row.reason,
+    raid: row.raid || '',
+    logsUrl: row.logs || '',
+    imageUrl: row.image || '',
+    imageMessageId: row.imageMessageId || '',
+    imageChannelId: row.imageChannelId || '',
+    scope: row.scope || '',
+  };
 }
 
 export function createMultiaddApprovalButtonHandler(deps) {
@@ -159,6 +189,45 @@ export function createMultiaddApprovalButtonHandler(deps) {
       }));
 
       const results = await executeBulkMultiadd(rows, meta, null, { beforeWrite: () => claim.assertOwned() });
+      const retryableRows = (results.retryable || []).map(({ row }) => row).filter(Boolean);
+
+      const buildApprovedSummary = (targetLang) => {
+        const embed = buildBulkSummaryEmbed(results, meta, targetLang);
+        embed.addFields({ name: `👤 ${t('dialogue.multiadd.approval.approvedBy', targetLang)}`, value: `<@${interaction.user.id}>`, inline: false });
+        return embed;
+      };
+
+      if (retryableRows.length > 0) {
+        // Keep unapplied Bible-outage rows on PendingApproval so Seniors can
+        // retry only the remaining rows once lostark.bible recovers.
+        await claim.release(
+          { bulkRows: retryableRows.map(toStoredBulkRow) },
+          { clearDecision: true },
+        );
+        if ((results.added?.length || 0) > 0) {
+          broadcastBulkAdd(results.added, {
+            guildId: payload.guildId,
+            requestedByDisplayName: payload.requestedByDisplayName,
+          }).catch((err) => console.warn('[multiadd] Bulk broadcast failed:', err.message));
+        }
+
+        await editPayload(interaction, {
+          content: null,
+          embeds: [buildApprovedSummary(lang)],
+          components: [buildPartialRetryRow(requestId, retryableRows.length, lang)],
+        }).catch(() => {});
+
+        await syncApproverDmMessages(
+          payload,
+          (targetLang) => ({
+            embeds: [buildApprovedSummary(targetLang)],
+            components: [buildPartialRetryRow(requestId, retryableRows.length, targetLang)],
+          }),
+          { excludeMessageId: interaction.message?.id || '' }
+        ).catch((err) => console.warn('[multiadd] DM sync failed:', err.message));
+        return;
+      }
+
       await claim.complete();
 
       broadcastBulkAdd(results.added, {
@@ -166,11 +235,6 @@ export function createMultiaddApprovalButtonHandler(deps) {
         requestedByDisplayName: payload.requestedByDisplayName,
       }).catch((err) => console.warn('[multiadd] Bulk broadcast failed:', err.message));
 
-      const buildApprovedSummary = (targetLang) => {
-        const embed = buildBulkSummaryEmbed(results, meta, targetLang);
-        embed.addFields({ name: `👤 ${t('dialogue.multiadd.approval.approvedBy', targetLang)}`, value: `<@${interaction.user.id}>`, inline: false });
-        return embed;
-      };
       const summaryEmbed = buildApprovedSummary(lang);
 
       await editPayload(interaction, {

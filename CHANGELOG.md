@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list multiadd` & list add hardening: keep `PendingApproval` alive with a Retry button when `lostark.bible` fails mid-batch (and queue retryable rows with DM fallback on 15-minute token expiry for direct Officer confirms), claim preview confirm/cancel synchronously before the first `await` to block double-click races, widen list duplicate lookup to `[name, ...roster.allCharacters]` and classify Mongo `E11000` races as skipped duplicates, keep delivered bulk `PendingApproval` documents intact if saving DM references fails, skip unnecessary 200 ms rehost delays on image-less rows, and move `raid` to Required columns on the template embed.
+
 - `/la-check` snapshot refresh: keep the 7-day cadence for complete snapshots while allowing thin snapshots missing CP or server (such as offline search-direct records) to upgrade after 24 hours when the scrape worker is online, within the existing 3-name per-check cap.
 
 - List approval card snapshots: always perform one bounded live roster read before sending approval DMs so Item level, CP, and Server reflect current `lostark.bible` data (updating the stored `RosterSnapshot`), falling back to any saved snapshot if the read fails or times out.

@@ -860,7 +860,7 @@ export default {
     },
     summary: {
       title: 'Bulk add complete · {added}/{total}', none: 'No rows were processed.', headline: '**{added}** of **{total}** rows added ({rate}%)',
-      footer: 'Submitted by {user} · verify with /la-list view', added: 'Added ({count})', skipped: 'Skipped ({count})', failed: 'Failed ({count})',
+      footer: 'Submitted by {user} · verify with /la-list view', added: 'Added ({count})', skipped: 'Skipped ({count})', retryable: 'Retry later ({count})', retryHint: 'These rows stayed pending while lostark.bible was unavailable. Click Retry when it recovers.', failed: 'Failed ({count})',
       imageFailed: 'Could not archive image ({count})', imageLegacy: 'Entries were added, but these images stayed as temporary links and may expire after about 24 hours.', more: '... and {count} more',
     },
   },
