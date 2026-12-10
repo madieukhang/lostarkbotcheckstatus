@@ -16,6 +16,7 @@ import {
   finishOutageNotification,
   finishRecoveryNotification,
   observeServerStatus,
+  readServerStatus,
 } from '../bot/monitor/stateStore.js';
 
 test('maintenance window ends at Thursday 07:00 UTC', () => {
@@ -251,6 +252,10 @@ function memoryMonitorState() {
   };
   return {
     docs,
+    findOne(filter) {
+      const doc = docs.get(filter.serverName);
+      return { lean: async () => (doc ? { ...doc } : null) };
+    },
     async findOneAndUpdate(filter, update, options = {}) {
       let doc = docs.get(filter.serverName);
       if (doc && !matches(doc, filter)) return null;
@@ -469,4 +474,39 @@ test('a downtime inside the weekly window posts one scheduled close notice', asy
   assert.doesNotMatch(JSON.stringify(sent[0].embeds[0].data), /dialogue\./, 'every scheduled string resolves');
   await tickAt(90_000, 4);
   assert.equal(sent.length, 1, 'the scheduled close is announced once');
+});
+
+test('the server status read reports down, and stale when the monitor has gone quiet', async () => {
+  const model = memoryMonitorState();
+  const at = new Date('2026-11-04T09:00:00Z');
+  const read = (now = at) => readServerStatus({ server: 'Thaemine', ServerMonitorState: model, now: () => now });
+
+  assert.deepEqual(await read(), {
+    ok: true, server: 'Thaemine', status: null, recoveryPending: false, down: false, stale: true, lastCheckTime: null,
+  });
+
+  model.docs.set('Thaemine', { serverName: 'Thaemine', lastStatus: STATUS.MAINTENANCE, recoveryPending: true, lastCheckTime: new Date('2026-11-04T08:59:00Z') });
+  const down = await read();
+  assert.equal(down.down, true);
+  assert.equal(down.stale, false);
+  assert.equal(down.status, STATUS.MAINTENANCE);
+  assert.equal(down.lastCheckTime, '2026-11-04T08:59:00.000Z');
+
+  // An unknown read keeps the last definitive status, so the down answer holds.
+  await observeServerStatus({ server: 'Thaemine', status: STATUS.UNKNOWN, ServerMonitorState: model, now: () => at });
+  assert.equal((await read()).down, true);
+
+  // A monitor that stopped checking is stale and answers not down, so callers fail open.
+  const quiet = await read(new Date('2026-11-04T09:20:00Z'));
+  assert.equal(quiet.stale, true);
+  assert.equal(quiet.down, false);
+
+  model.docs.set('Thaemine', { serverName: 'Thaemine', lastStatus: STATUS.ONLINE, recoveryPending: false, lastCheckTime: at });
+  assert.equal((await read()).down, false);
+
+  // Online with its recovery alert still owed is online.
+  model.docs.set('Thaemine', { serverName: 'Thaemine', lastStatus: STATUS.ONLINE, recoveryPending: true, lastCheckTime: at });
+  const owed = await read();
+  assert.equal(owed.down, false);
+  assert.equal(owed.recoveryPending, true);
 });

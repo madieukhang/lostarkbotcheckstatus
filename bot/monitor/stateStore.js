@@ -4,6 +4,9 @@ import ServerMonitorStateDefault from '../models/ServerMonitorState.js';
 import { STATUS } from './serverStatus.js';
 
 const DEFAULT_ALERT_CLAIM_MS = 2 * 60 * 1000;
+// The monitor checks at least every two minutes; a last check older than five
+// of those means it has stopped (chosen).
+export const SERVER_STATUS_STALE_MS = 10 * 60 * 1000;
 const DOWN_STATUSES = new Set([STATUS.OFFLINE, STATUS.MAINTENANCE]);
 const OUTAGE_NOTICE = Object.freeze({ scheduled: 'scheduled', scheduledSent: 'scheduledSent', sent: 'sent' });
 const NO_OUTAGE_NOTICE = Object.freeze({ shouldNotifyOutage: false, outageClaimId: null, outageScheduled: false });
@@ -53,6 +56,40 @@ async function claimOutageNotice({
     shouldNotifyOutage: true,
     outageClaimId: claimId,
     outageScheduled: claimed.outageNotice === OUTAGE_NOTICE.scheduled,
+  };
+}
+
+/**
+ * The monitor's view of one server, for the RaidManage bridge. status is the
+ * last definitive read (an unknown read keeps it); down is true only for a
+ * fresh maintenance or offline status, so a server that is back while its
+ * recovery alert is still owed is not down. stale is true when the monitor
+ * never read the server or stopped checking, and then down is false so
+ * callers fail open.
+ * @param {object} options
+ * @param {string} options.server - monitored server name
+ * @param {object} [options.ServerMonitorState] - injectable model
+ * @param {Function} [options.now] - clock
+ * @param {number} [options.staleMs=SERVER_STATUS_STALE_MS]
+ * @returns {Promise<{ok: true, server: string, status: string|null, recoveryPending: boolean, down: boolean, stale: boolean, lastCheckTime: string|null}>}
+ */
+export async function readServerStatus({
+  server,
+  ServerMonitorState = ServerMonitorStateDefault,
+  now = () => new Date(),
+  staleMs = SERVER_STATUS_STALE_MS,
+} = {}) {
+  const doc = await ServerMonitorState.findOne({ serverName: server }).lean();
+  const lastCheckTime = doc?.lastCheckTime ? new Date(doc.lastCheckTime) : null;
+  const stale = !lastCheckTime || now().getTime() - lastCheckTime.getTime() > staleMs;
+  return {
+    ok: true,
+    server,
+    status: doc?.lastStatus ?? null,
+    recoveryPending: doc?.recoveryPending === true,
+    down: !stale && DOWN_STATUSES.has(doc?.lastStatus),
+    stale,
+    lastCheckTime: lastCheckTime ? lastCheckTime.toISOString() : null,
   };
 }
 

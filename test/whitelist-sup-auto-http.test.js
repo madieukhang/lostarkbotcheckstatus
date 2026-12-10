@@ -111,3 +111,27 @@ test('an oversized body gets a 413 answer, and an unknown internal path is 404 w
     await handle.stop();
   }
 });
+
+test('GET /internal/server-status needs the Bearer secret and returns the monitor read', async () => {
+  const handle = startWhitelistSupAutoHttpServer({
+    secret: TEST_SECRET,
+    port: 0,
+    host: '127.0.0.1',
+    log: { log() {}, error() {} },
+    getConfig: async () => ({ enabled: true }),
+    evaluateCandidates: async () => ({ enabled: true, results: [] }),
+    getServerStatus: async () => ({ ok: true, server: 'Thaemine', status: 'maintenance', recoveryPending: true, down: true, stale: false, lastCheckTime: '2026-11-04T08:59:00.000Z' }),
+  });
+  const { port } = await handle.ready;
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    assert.equal((await fetch(`${base}/internal/server-status`)).status, 401);
+    const res = await fetch(`${base}/internal/server-status`, { headers: { Authorization: `Bearer ${TEST_SECRET}` } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, server: 'Thaemine', status: 'maintenance', recoveryPending: true, down: true, stale: false, lastCheckTime: '2026-11-04T08:59:00.000Z' });
+    const post = await fetch(`${base}/internal/server-status`, { method: 'POST', headers: { Authorization: `Bearer ${TEST_SECRET}` } });
+    assert.equal(post.status, 405);
+  } finally {
+    await handle.stop();
+  }
+});

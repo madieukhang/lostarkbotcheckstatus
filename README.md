@@ -283,7 +283,7 @@ Copy `.env.example` to `.env` and fill it in. Only the first three are required.
 | `CHECK_INTERVAL` | `30` | Status check interval in seconds during maintenance or a pending recovery (min 10) |
 | `GEMINI_API_KEY` | - | Gemini API key for OCR |
 | `SCRAPERAPI_KEY`, `SCRAPERAPI_KEY_2`, `SCRAPERAPI_KEY_3` | - | ScraperAPI keys, tried in order on 403/503 (the next one after a 429 or an invalid key) |
-| `INTERNAL_API_SECRET` | - | Shared Bearer secret (16 characters or more) for the internal HTTP bridge that receives support auto-whitelist candidates from RaidManage. Unset: the HTTP server does not start |
+| `INTERNAL_API_SECRET` | - | Shared Bearer secret (16 characters or more) for the internal HTTP bridge that receives support auto-whitelist candidates from RaidManage and answers `GET /internal/server-status` (the monitor's Thaemine read, so RaidManage can skip reminders during downtime). Unset: the HTTP server does not start |
 | `INTERNAL_API_PORT`, `INTERNAL_API_HOST` | `PORT` or `3000`, `0.0.0.0` | Listen port and host of that bridge |
 
 <details>

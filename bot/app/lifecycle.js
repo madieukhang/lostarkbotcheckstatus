@@ -24,6 +24,7 @@ import { getWhitelistSupAutoConfig } from '../services/whitelist-sup-auto/store.
 import { createAutoWhitelistSubmitter } from '../services/whitelist-sup-auto/submitter.js';
 import { createApprovalServices } from '../handlers/list/services/approvals.js';
 import { startWhitelistSupAutoHttpServer } from '../services/whitelist-sup-auto/httpServer.js';
+import { readServerStatus } from '../monitor/stateStore.js';
 
 const MIN_INTERNAL_API_SECRET_LENGTH = 16;
 
@@ -79,6 +80,8 @@ export function startWhitelistSupAutoBridge(client, {
       getConfig: getConfigFn,
       evaluateCandidates: submitter.evaluateCandidates,
       attachProposalEvidence: submitter.attachProposalEvidence,
+      // RaidManage skips its world-event reminders while this server is down.
+      getServerStatus: () => readServerStatus({ server: config.targetServers[0] }),
       log: logger,
     });
     if (!handle) {
