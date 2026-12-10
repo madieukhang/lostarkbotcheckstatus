@@ -163,12 +163,16 @@ test('the panel offers one edit button per class, a switch naming its target sta
   assert.notEqual(embedOf(off).color, embedOf(on).color);
 });
 
-test('the buff photo state sits on its own line as the camera icon and the state, with no label', () => {
+test('the three switches share the first line: the feature, 📸 and 🔀, each with its state and no label', () => {
   for (const lang of SUPPORTED_LANGUAGES) {
-    for (const captureEvidence of [false, true]) {
-      const state = t(`dialogue.whitelistSupAuto.panel.${captureEvidence ? 'on' : 'off'}`, lang);
-      const lines = embedOf(buildWhitelistSupAutoPanel(makeConfig({ captureEvidence }), lang)).description.split('\n');
-      assert.equal(lines[1], `📸 **${state}**`, `${lang} captureEvidence=${captureEvidence}`);
+    const word = (on) => t(`dialogue.whitelistSupAuto.panel.${on ? 'on' : 'off'}`, lang);
+    for (const [enabled, captureEvidence, altEnabled] of [[false, false, true], [true, true, false]]) {
+      const config = makeConfig({ enabled, captureEvidence, altBranch: { ...DEFAULT_ALT, enabled: altEnabled } });
+      const firstLine = embedOf(buildWhitelistSupAutoPanel(config, lang)).description.split('\n')[0];
+      assert.equal(
+        firstLine,
+        `${enabled ? '🟢' : '⚪'} **${word(enabled)}** · 📸 **${word(captureEvidence)}** · 🔀 **${word(altEnabled)}**`,
+      );
     }
   }
 });
@@ -566,7 +570,7 @@ test('a Bard form saves Z2 with the other three, and a bad Z2 is named and saves
   assert.equal(description.includes(t('dialogue.whitelistSupAuto.fields.identityZ1', 'en')), false);
 });
 
-test('the shared alt branch is the last table row and its state is the third status line', () => {
+test('the shared alt branch is the last table row and its state ends the status line', () => {
   for (const lang of SUPPORTED_LANGUAGES) {
     for (const enabled of [false, true]) {
       const config = makeConfig({ altBranch: { enabled, brand: 91, buffAtk: 92, identity: 81, identityZ2: 82 } });
@@ -574,7 +578,7 @@ test('the shared alt branch is the last table row and its state is the third sta
       assert.ok(altLine(payload).startsWith('🔀'), altLine(payload));
       assert.deepEqual(altLine(payload).match(/\d+(?=%`)/g), ['91', '92', '81', '82']);
       const state = t(`dialogue.whitelistSupAuto.panel.${enabled ? 'on' : 'off'}`, lang);
-      assert.equal(embedOf(payload).description.split('\n')[2], `🔀 **${state}**`, `${lang} enabled=${enabled}`);
+      assert.ok(embedOf(payload).description.split('\n')[0].endsWith(`🔀 **${state}**`), `${lang} enabled=${enabled}`);
     }
   }
 });

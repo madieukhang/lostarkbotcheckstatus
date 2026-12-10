@@ -260,7 +260,7 @@ const stateOf = (enabled) => (enabled ? 'on' : 'off');
 export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = false } = {}) {
   const state = stateOf(panelConfig.enabled);
   const { icon, color } = STATE_STYLE[state];
-  const statusLines = [
+  const statusParts = [
     `${icon} **${text(`panel.${state}`, lang)}**`,
     `📸 **${text(`panel.${stateOf(panelConfig.captureEvidence)}`, lang)}**`,
     `${ALT_ICON} **${text(`panel.${stateOf(panelConfig.altBranch.enabled)}`, lang)}**`,
@@ -299,7 +299,8 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
     .setTitle(`✅ ${text('panel.title', lang)}`)
-    .setDescription([...statusLines, text('panel.summary', lang)].join('\n'))
+    // The three switch states are short, so they share one line.
+    .setDescription([statusParts.join(' · '), text('panel.summary', lang)].join('\n'))
     .addFields(fields)
     .setColor(confirmReset ? COLORS.warning : color);
   return {
