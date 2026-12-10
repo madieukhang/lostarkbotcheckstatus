@@ -1,5 +1,7 @@
 # Changelog
 
+- Auto-whitelist bridge: an oversized request now gets its 413 answer instead of a reset connection, and an unknown internal path answers 404 instead of 405.
+
 - Auto-whitelist: gates two syncs report at the same time are both kept, a gate of another raid recorded while the approver DM goes out is no longer wiped, and a sync only clears its own proposal lease.
 
 - List approvals: when Bible fails for a moment during Approve, the request stays open and the approver card offers Retry instead of closing it as returned.

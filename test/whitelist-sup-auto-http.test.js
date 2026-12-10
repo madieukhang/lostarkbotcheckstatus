@@ -81,3 +81,33 @@ test('enforces Bearer auth, serves health/config/evaluate, and rejects oversized
     await handle.stop();
   }
 });
+
+test('an oversized body gets a 413 answer, and an unknown internal path is 404 while a known one with the wrong method is 405', async () => {
+  const handle = startWhitelistSupAutoHttpServer({
+    secret: TEST_SECRET,
+    port: 0,
+    host: '127.0.0.1',
+    log: { log() {}, error() {} },
+    getConfig: async () => ({ enabled: true }),
+    evaluateCandidates: async () => ({ enabled: true, results: [] }),
+  });
+  const { port } = await handle.ready;
+  const base = `http://127.0.0.1:${port}`;
+  const auth = { Authorization: `Bearer ${TEST_SECRET}` };
+  try {
+    const oversized = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidates: [], pad: 'x'.repeat(256 * 1024) }),
+    });
+    assert.equal(oversized.status, 413);
+
+    const unknown = await fetch(`${base}/internal/whitelist-sup-auto/nope`, { headers: auth });
+    assert.equal(unknown.status, 404);
+
+    const wrongMethod = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, { headers: auth });
+    assert.equal(wrongMethod.status, 405);
+  } finally {
+    await handle.stop();
+  }
+});

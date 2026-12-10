@@ -11,6 +11,9 @@ import http from 'node:http';
 
 const MIN_SECRET_LENGTH = 16;
 const MAX_BODY_BYTES = 64 * 1024;
+// An oversized body is read and dropped up to this many times the limit, so
+// the 413 answer reaches the client; past it the socket is cut (chosen).
+const DRAIN_LIMIT_FACTOR = 16;
 const MAX_EVIDENCE_BYTES = 6 * 1024 * 1024;
 const MAX_CANDIDATES_PER_BATCH = 64;
 const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
@@ -48,24 +51,24 @@ function readRawBody(req, maxBytes) {
     const chunks = [];
     let totalBytes = 0;
     let settled = false;
+    const tooLarge = () => Object.assign(new Error('request body too large'), { status: 413 });
 
     req.on('data', (chunk) => {
       if (settled) return;
       totalBytes += chunk.length;
-      if (totalBytes > maxBytes) {
+      if (totalBytes > maxBytes * DRAIN_LIMIT_FACTOR) {
         settled = true;
-        const err = new Error('request body too large');
-        err.status = 413;
-        reject(err);
+        reject(tooLarge());
         req.destroy();
         return;
       }
-      chunks.push(chunk);
+      if (totalBytes <= maxBytes) chunks.push(chunk);
     });
     req.on('end', () => {
       if (settled) return;
       settled = true;
-      resolve(Buffer.concat(chunks));
+      if (totalBytes > maxBytes) reject(tooLarge());
+      else resolve(Buffer.concat(chunks));
     });
     req.on('error', (err) => {
       if (settled) return;
@@ -226,16 +229,20 @@ export function startWhitelistSupAutoHttpServer({
         return;
       }
 
-      for (const route of internalRoutes) {
-        if (route.method !== req.method) continue;
-        const matched = route.match(pathname);
-        if (matched) {
-          await route.handle(req, res, matched);
-          return;
-        }
+      const pathRoutes = internalRoutes
+        .map((route) => ({ route, matched: route.match(pathname) }))
+        .filter((entry) => entry.matched);
+      const hit = pathRoutes.find((entry) => entry.route.method === req.method);
+      if (hit) {
+        await hit.route.handle(req, res, hit.matched);
+        return;
       }
 
-      sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+      // A known path with another method is 405; an unknown path is 404.
+      sendJson(res, pathRoutes.length > 0 ? 405 : 404, {
+        ok: false,
+        error: pathRoutes.length > 0 ? 'method_not_allowed' : 'not_found',
+      });
     } catch (err) {
       log.error('[whitelist-sup-auto/http] handler failed:', err?.message || err);
       if (!res.headersSent) {
