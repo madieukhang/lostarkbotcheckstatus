@@ -1,5 +1,7 @@
 # Changelog
 
+- List approvals: when an approved edit closes with a notice (entry gone or changed, move blocked, scope race, Trusted block), every approver DM shows it instead of the others staying on "Processing".
+
 - Auto-whitelist bridge: an oversized request now gets its 413 answer instead of a reset connection, and an unknown internal path answers 404 instead of 405.
 
 - Auto-whitelist: gates two syncs report at the same time are both kept, a gate of another raid recorded while the approver DM goes out is no longer wiped, and a sync only clears its own proposal lease.

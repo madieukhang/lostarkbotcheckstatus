@@ -189,6 +189,7 @@ for (const currentType of ['black', 'white']) {
       requestId: 'pending',
       completeApproval: async () => { closed = true; },
       beforeWrite: async () => {},
+      syncApproverDmMessages: async () => {},
       broadcastListChange: () => assert.fail('No broadcast on a blocked edit'),
       lang: 'en',
     });

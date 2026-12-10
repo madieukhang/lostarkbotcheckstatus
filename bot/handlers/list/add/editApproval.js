@@ -28,15 +28,22 @@ function buildApprovalAlertPayload({ embed, status, lang }) {
   };
 }
 
+// Close the request and redraw every approver DM, the clicked one in its
+// viewer's language and the others in each approver's own, so no peer DM is
+// left on the processing card.
 async function closeApprovalWithAlert({
   interaction,
-  embed,
+  payload,
+  syncApproverDmMessages,
+  buildEmbed,
   status = 'Failed',
   lang,
   completeApproval,
 }) {
   await completeApproval();
-  await editPayload(interaction, buildApprovalAlertPayload({ embed, status, lang }));
+  const build = (targetLang) => buildApprovalAlertPayload({ embed: buildEmbed(targetLang), status, lang: targetLang });
+  await editPayload(interaction, build(lang));
+  await syncApproverDmMessages(payload, build, { excludeMessageId: interaction.message?.id || '' });
 }
 
 function buildLocalizedAlert(kind, key, lang, values = {}) {
@@ -98,6 +105,7 @@ async function rejectBlockedTypeChange({
   newModel,
   lang,
   completeApproval,
+  syncApproverDmMessages,
 }) {
   const nameMatch = {
     $or: [{ name: existingEntry.name }, { allCharacters: existingEntry.name }],
@@ -112,11 +120,13 @@ async function rejectBlockedTypeChange({
   if (targetDupe) {
     await closeApprovalWithAlert({
       interaction,
+      payload,
+      syncApproverDmMessages,
       completeApproval,
-      embed: buildLocalizedAlert(
+      buildEmbed: (targetLang) => buildLocalizedAlert(
         NoticeKind.INPUT,
         'dialogue.listEdit.moveBlocked',
-        lang,
+        targetLang,
         { name: existingEntry.name }
       ),
       lang,
@@ -204,10 +214,8 @@ async function applyApprovedInPlaceUpdate(args) {
     if (write.matchedCount !== 1) {
       const stillListed = await args.oldModel.exists({ _id: args.existingEntry._id });
       await closeApprovalWithAlert({
-        interaction: args.interaction,
-        completeApproval: args.completeApproval,
-        embed: buildLocalizedAlert(NoticeKind.EXPIRED, `dialogue.listEdit.${stillListed ? 'entryChanged' : 'originalMissing'}`, args.lang),
-        lang: args.lang,
+        ...args,
+        buildEmbed: (targetLang) => buildLocalizedAlert(NoticeKind.EXPIRED, `dialogue.listEdit.${stillListed ? 'entryChanged' : 'originalMissing'}`, targetLang),
       });
       return false;
     }
@@ -215,10 +223,8 @@ async function applyApprovedInPlaceUpdate(args) {
   } catch (err) {
     if (err.code !== 11000 || !updateFields.scope) throw err;
     await closeApprovalWithAlert({
-      interaction: args.interaction,
-      completeApproval: args.completeApproval,
-      embed: buildLocalizedAlert(NoticeKind.EXPIRED, 'dialogue.listEdit.scopeRaced', args.lang),
-      lang: args.lang,
+      ...args,
+      buildEmbed: (targetLang) => buildLocalizedAlert(NoticeKind.EXPIRED, 'dialogue.listEdit.scopeRaced', targetLang),
     });
     return false;
   }
@@ -324,14 +330,18 @@ export async function handleApprovedEditRequest({
     }
     await closeApprovalWithAlert({
       interaction,
+      payload,
+      syncApproverDmMessages,
       completeApproval,
-      embed: buildLocalizedAlert(NoticeKind.EXPIRED, 'dialogue.listEdit.originalMissing', lang),
+      buildEmbed: (targetLang) => buildLocalizedAlert(NoticeKind.EXPIRED, 'dialogue.listEdit.originalMissing', targetLang),
       lang,
     });
     return;
   }
 
-  const args = { interaction, payload, existingEntry, oldModel, newModel, lang, completeApproval, beforeWrite };
+  const args = {
+    interaction, payload, existingEntry, oldModel, newModel, lang, completeApproval, beforeWrite, syncApproverDmMessages,
+  };
   const isTypeChange = payload.currentType && payload.currentType !== payload.type;
   const isScopeChange = payload.type === 'black' && payload.scope
     && payload.scope !== (existingEntry.scope || 'global');
@@ -339,12 +349,10 @@ export async function handleApprovedEditRequest({
     // Trusted membership may have changed while the request was waiting.
     const trustedNow = await findTrustedEditConflict(existingEntry, payload.additionalNames || []);
     if (trustedNow) {
+      const record = await findRosterSnapshot(existingEntry.name);
       await closeApprovalWithAlert({
-        interaction, lang, status: 'Blocked', completeApproval,
-        embed: buildTrustedBlockEmbed(existingEntry.name, trustedNow.reason, {
-          lang,
-          record: await findRosterSnapshot(existingEntry.name),
-        }),
+        interaction, payload, syncApproverDmMessages, lang, status: 'Blocked', completeApproval,
+        buildEmbed: (targetLang) => buildTrustedBlockEmbed(existingEntry.name, trustedNow.reason, { lang: targetLang, record }),
       });
       return;
     }
