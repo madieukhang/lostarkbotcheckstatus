@@ -530,3 +530,25 @@ test('Edit stays closed while the request waits on the duplicate keep or add-to-
   assert.equal(store.get().reason, 'Left G2 after first wipe');
   assert.match(followUps.at(-1).embeds[0].toJSON().title, /in progress/i);
 });
+
+test('a saved approver edit does not redraw a card another approver decided meanwhile', async (tCtx) => {
+  const store = setupDbMocks(tCtx, regularPayload(), 'en');
+  const { handleListAddEditModal } = createListAddEditHandlers({
+    client: { guilds: { cache: new Map() } },
+    syncApproverDmMessages: async () => assert.fail('a decided card must not go back to pending buttons'),
+    findRosterSnapshot: async () => {
+      store.get().processingAction = 'listadd_approve';
+      return null;
+    },
+  });
+  await handleListAddEditModal({
+    customId: 'listadd_edit_modal:req-regular-1',
+    user: { id: 'approver-1', tag: 'mod#1' },
+    message: { id: 'msg-1' },
+    fields: modalFields({ reason: 'Updated reason' }),
+    deferUpdate: async () => {},
+    editReply: async () => assert.fail('a decided card must not go back to pending buttons'),
+    followUp: async () => {},
+  });
+  assert.equal(store.get().reason, 'Updated reason');
+});

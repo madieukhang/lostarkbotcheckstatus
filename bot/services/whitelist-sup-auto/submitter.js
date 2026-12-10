@@ -22,6 +22,7 @@ import { archiveImageBuffer } from '../../utils/imageRehost.js';
 import { buildListAddApprovalEmbed } from '../../handlers/list/helpers.js';
 import { buildListAddApprovalActionRow } from '../../handlers/list/services/approvals.js';
 import { persistDeliveredApproval } from '../../handlers/list/services/mutationFlow.js';
+import { isAwaitingDecision } from '../../handlers/list/services/pendingApprovalAccess.js';
 import {
   DEFAULT_AGGREGATION_MODE,
   evaluateSupportCandidate,
@@ -532,6 +533,9 @@ export function createAutoWhitelistSubmitter({
       logger?.warn?.('[whitelist-sup-auto] Snapshot lookup after evidence attach failed (non-fatal):', err?.message || err);
       return null;
     });
+    if (!(await isAwaitingDecision(PendingModel, trimmedId))) {
+      return { ok: true, status: 'attached', imageMessageId: archived.messageId };
+    }
     await syncApproverDmMessages(updated, (targetLang) => ({
       content: null,
       embeds: [buildListAddApprovalEmbed(ownerGuild, updated, { snapshot, lang: targetLang })],

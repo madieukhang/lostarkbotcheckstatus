@@ -39,6 +39,7 @@ import { buildApprovalAccessAlert } from '../services/approvalInteraction.js';
 import {
   PENDING_APPROVAL_ACCESS,
   resolvePendingApprovalAccess,
+  isAwaitingDecision,
 } from '../services/pendingApprovalAccess.js';
 
 export const APPROVAL_EDIT_IDS = Object.freeze({
@@ -288,6 +289,8 @@ export function createListAddEditHandlers({
       console.warn('[list] Snapshot lookup after approval edit failed (non-fatal):', err?.message || err);
       return null;
     });
+    // The snapshot read leaves time for another approver to decide.
+    if (!(await isAwaitingDecision(PendingApprovalModel, requestId, new Date(now())))) return;
     const buildUpdatedMessage = (targetLang) => ({
       content: null,
       embeds: [buildListAddApprovalEmbed(guild, updated, { snapshot, lang: targetLang })],

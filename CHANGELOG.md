@@ -1,5 +1,7 @@
 # Changelog
 
+- List approvals: an approver edit or an auto-whitelist buff photo that lands while another approver decides no longer turns the decided DM back into Approve and Reject buttons.
+
 - `/la-roster`: a guild hit stored with a decomposed accented name shows its item level again, and scan candidate counts compare names the same way the scans do; failed downloads free their connection and idle sessions no longer hold the process open.
 
 - Roster snapshots: a lookup that could not read a character's class or item level no longer blanks the values an earlier lookup stored.

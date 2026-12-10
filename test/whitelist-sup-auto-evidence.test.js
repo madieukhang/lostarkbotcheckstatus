@@ -124,6 +124,7 @@ function makeInMemoryPendingModel(initial = null) {
       select() { return this; },
       lean: async () => (matches(filter) ? structuredClone(doc) : null),
     }),
+    exists: async (filter) => (matches(filter) ? { _id: 'pending' } : null),
     findOneAndUpdate: (filter, update) => ({
       lean: async () => {
         if (!matches(filter)) return null;
@@ -406,4 +407,33 @@ test('HTTP bridge exposes captureEvidence on /config and accepts authenticated P
 test('archiveImageBuffer rejects non-image buffers cleanly', async () => {
   const res = await archiveImageBuffer(Buffer.from('plain text'), null, {});
   assert.equal(res, null);
+});
+
+test('attachProposalEvidence does not redraw a card an approver decided while the snapshot was read', async () => {
+  const PendingModel = makeInMemoryPendingModel({
+    requestId: '22222222-2222-4222-8222-222222222222', guildId: OWNER_GUILD.id, type: 'white', name: 'Protectionavi',
+    reason: 'Auto-whitelist', raid: 'Belgardin Hard', imageUrl: '', imageMessageId: '', imageChannelId: '',
+    scope: 'global', action: 'add', source: 'auto-whitelist-public', requestedByDisplayName: 'Auto-whitelist (Public log)',
+    processingAction: '', processingUntil: null, approverIds: ['app-1'], dmMessages: [],
+  });
+  const submitter = createAutoWhitelistSubmitter({
+    client: { guilds: { cache: new Map([[OWNER_GUILD.id, OWNER_GUILD]]) } },
+    ownerGuildId: OWNER_GUILD.id,
+    sendListAddApprovalToApprovers: async () => ({ success: true }),
+    syncApproverDmMessages: async () => assert.fail('a decided card must not go back to pending buttons'),
+    findRosterSnapshot: async () => {
+      // An approver clicks Approve while the snapshot is read.
+      PendingModel.get().processingAction = 'listadd_approve';
+      return null;
+    },
+    archiveImageBufferFn: async () => ({ messageId: 'arc-msg-66', channelId: 'arc-ch-66', freshUrl: 'https://cdn.example/66.png' }),
+    connectDBFn: async () => {},
+    logger: { log() {}, warn() {} },
+    models: { PendingApproval: PendingModel },
+  });
+  const result = await submitter.attachProposalEvidence({
+    requestId: '22222222-2222-4222-8222-222222222222', buffer: PNG_1X1, filename: 'sup-buffs.png',
+  });
+  assert.equal(result.ok, true);
+  assert.equal(PendingModel.get().imageMessageId, 'arc-msg-66');
 });

@@ -135,6 +135,25 @@ export async function claimApproval({
   return { status: PENDING_APPROVAL_ACCESS.authorized, payload, claim };
 }
 
+/**
+ * Whether a request still waits on an approver: it exists, no decision holds
+ * it and it is not in the duplicate keep or add-to-history phase. A redraw of
+ * the pending card checks this right before it runs, so a card decided in the
+ * meantime is not turned back into Approve and Reject buttons.
+ * @param {import('mongoose').Model} PendingApprovalModel - PendingApproval model
+ * @param {string} requestId - the request
+ * @param {Date} [now] - clock for lease expiry
+ * @returns {Promise<boolean>} true when the pending card may be drawn
+ */
+export async function isAwaitingDecision(PendingApprovalModel, requestId, now = new Date()) {
+  return Boolean(await PendingApprovalModel.exists({
+    requestId,
+    processingAction: { $in: [null, ''] },
+    duplicateEntryId: { $in: [null, ''] },
+    $or: [{ processingUntil: null }, { processingUntil: { $lte: now } }],
+  }));
+}
+
 /** Release unfinished decisions for retry; preserve their chosen action after partial writes. */
 export async function runClaimedApproval(claim, execute) {
   try { return await execute(); }
