@@ -42,12 +42,14 @@ for (const delivered of [true, false]) {
     const saved = [];
     t.mock.method(PendingApproval, 'create', async payload => { saved.push(payload); });
     let requested;
+    let requestedOptions;
     const replies = [];
     const handler = createListEditCommandHandler({
       client: {},
       broadcastListChange: () => assert.fail('Pending edit must not broadcast'),
-      sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sendListAddApprovalToApprovers: async (_guild, payload, options) => {
         requested = payload;
+        requestedOptions = options;
         return { success: delivered, deliveredApproverIds: ['officer'], deliveredDmMessages: [] };
       },
     });
@@ -65,6 +67,8 @@ for (const delivered of [true, false]) {
     assert.equal(requested.action, 'edit');
     assert.equal(requested.existingEntryId, entry._id);
     assert.deepEqual(requested.additionalNames, ['Newalt']);
+    // Each approver DM picks its own language, so no title comes pre-translated.
+    assert.equal(requestedOptions?.title, undefined);
     const card = buildListAddApprovalEmbed({ name: 'Guild' }, requested).toJSON();
     assert.ok(card.fields.some(field => field.value.includes('Newalt')));
     assert.equal(entry.scope, 'server');

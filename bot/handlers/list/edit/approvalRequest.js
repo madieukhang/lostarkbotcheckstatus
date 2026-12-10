@@ -78,10 +78,8 @@ export async function sendListEditApprovalRequest({
     scope: targetScope || newScope || existingObj.scope || editGuildDefaultScope,
   });
 
-  const sent = await sendListAddApprovalToApprovers(interaction.guild, payload, {
-    title: t('dialogue.listEdit.approval.requiredTitle', lang),
-    lang,
-  });
+  // Each approver DM takes the edit title in that approver's language.
+  const sent = await sendListAddApprovalToApprovers(interaction.guild, payload);
 
   if (!sent.success) {
     await editAlert(interaction, buildDeliveryFailedAlert('dialogue.listEdit.approval.deliveryFailed', sent, lang));

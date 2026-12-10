@@ -600,7 +600,7 @@ export default {
     },
     change: { reason: '📝 **Reason:** `{old}` → `{next}`', list: '📒 **List:** `{old}` → `{next}`', raid: '🗡️ **Raid:** `{old}` → `{next}`', evidence: '📎 **Evidence:** updated', scope: '🌐 **Scope:** `{old}` → `{next}`', append: 'Append alts: {names}', appendWithDuplicates: 'Append alts: {names} (skipped duplicates: {duplicates})' },
     applyFailed: { title: 'Edit failed', description: 'I could not apply the edit.', tip: 'Try again in a few minutes' },
-    approval: { requiredTitle: 'List edit · Approval required', deliveryFailed: { title: 'I could not pass that edit on', description: 'No approver received this edit request.', tip: 'Nothing was changed; try again, or go straight to an officer' }, sent: { title: 'Edit request sent', description: 'An approver has been notified. The edit will apply after approval.', pending: 'Pending changes ({count})' } },
+    approval: { deliveryFailed: { title: 'I could not pass that edit on', description: 'No approver received this edit request.', tip: 'Nothing was changed; try again, or go straight to an officer' }, sent: { title: 'Edit request sent', description: 'An approver has been notified. The edit will apply after approval.', pending: 'Pending changes ({count})' } },
   },
   listAdd: {
     command: {

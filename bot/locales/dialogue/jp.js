@@ -484,7 +484,7 @@ export default {
       scopeNotApplicable: { title: '範囲はここでは使えませんの', description: '`scope` オプションは Blacklist 専用ですの。{list} の項目は常に全体共有ですわ。', tip: 'scope を外すか、サーバー限定にするなら type:black にしてくださいませ' }, scopeBlockedGlobal: '同名の全体共有 Blacklist 項目がすでにありますの。', scopeBlockedServer: 'このサーバーに同名のサーバー限定 Blacklist 項目がありますわ。', scopeBlocked: { title: '範囲を変更できませんの', tip: '競合している項目を削除するか、手動で統合してくださいませ' }, noEffective: { title: '実際の変更はありませんの', description: '入力値は現在の項目と同じですわ。' },
     },
     change: { reason: '📝 **理由:** `{old}` → `{next}`', list: '📒 **リスト:** `{old}` → `{next}`', raid: '🗡️ **レイド:** `{old}` → `{next}`', evidence: '📎 **証拠:** 更新しましたわ', scope: '🌐 **範囲:** `{old}` → `{next}`', append: '別キャラ追加: {names}', appendWithDuplicates: '別キャラ追加: {names}（重複スキップ: {duplicates}）' },
-    applyFailed: { title: '編集に失敗しましたの', description: '変更を適用できませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, approval: { requiredTitle: 'リスト編集 · 承認が必要ですの', deliveryFailed: { title: 'その編集をお渡しできませんでしたの', description: 'この編集申請はどの承認者にも届きませんでしたわ。', tip: '変更は適用されておりませんの。再試行するか Officer にご連絡くださいませ' }, sent: { title: '編集申請を送りましたわ', description: '承認者に通知しましたの。承認後に変更が適用されますわ。', pending: '承認待ちの変更 ({count})' } },
+    applyFailed: { title: '編集に失敗しましたの', description: '変更を適用できませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, approval: { deliveryFailed: { title: 'その編集をお渡しできませんでしたの', description: 'この編集申請はどの承認者にも届きませんでしたわ。', tip: '変更は適用されておりませんの。再試行するか Officer にご連絡くださいませ' }, sent: { title: '編集申請を送りましたわ', description: '承認者に通知しましたの。承認後に変更が適用されますわ。', pending: '承認待ちの変更 ({count})' } },
   },
   listAdd: {
     command: {

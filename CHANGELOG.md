@@ -1,5 +1,7 @@
 # Changelog
 
+- List edit approvals: each approver DM shows the edit approval title in that approver's own language, the same title the card keeps when redrawn.
+
 - List approvals: when an approved edit closes with a notice (entry gone or changed, move blocked, scope race, Trusted block), every approver DM shows it instead of the others staying on "Processing".
 
 - Auto-whitelist bridge: an oversized request now gets its 413 answer instead of a reset connection, and an unknown internal path answers 404 instead of 405.
