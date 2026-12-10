@@ -1,5 +1,7 @@
 # Changelog
 
+- Server monitor: the weekly maintenance now gets its own `@here` notice when Thaemine closes for it (🗓️ "closed for weekly maintenance"), separate from the unscheduled maintenance and crash notices; it is posted once, from the second down read.
+
 - List approvals: an approver edit or an auto-whitelist buff photo that lands while another approver decides no longer turns the decided DM back into Approve and Reject buttons.
 
 - `/la-roster`: a guild hit stored with a decomposed accented name shows its item level again, and scan candidate counts compare names the same way the scans do; failed downloads free their connection and idle sessions no longer hold the process open.

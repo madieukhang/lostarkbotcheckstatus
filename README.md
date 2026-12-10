@@ -10,7 +10,7 @@ with screenshots (Gemini OCR) or typed names, with Stronghold-based alt detectio
 
 ## Features
 
-- **Server monitor**: watches Thaemine and posts `@here` when it comes back online. Outside the weekly schedule it also posts once when the server goes down: "unscheduled maintenance" when the status page shows the maintenance wrench, "down" when it shows none.
+- **Server monitor**: watches Thaemine and posts `@here` when it comes back online. It also posts once when the server goes down: inside the weekly schedule a "closed for weekly maintenance" notice; outside it "unscheduled maintenance" when the status page shows the maintenance wrench, "down" when it shows none.
 - **Roster lookup**: `/la-roster` reads `lostark.bible`, tracks item-level progress and cross-checks every list; `deep:true` adds Stronghold alt detection.
 - **Lists**: blacklist / whitelist / watchlist (`⛔` / `✅` / `⚠️`); blacklist entries are global or server-scoped; trusted users can never be listed.
 - **Checks**: `/la-check` and the auto-check channel read names from screenshots or typed text and cross-check them against every list.

@@ -85,10 +85,14 @@ function sendOnlineNotification(client, serverName) {
 }
 
 // The wrench is announced maintenance; a server down without it may have
-// crashed, so the two outages read differently. Glyphs match /la-status.
+// crashed, so the two outages read differently. Glyphs match /la-status. The
+// weekly maintenance has its own calendar notice, so players can tell the
+// planned close from an unplanned one.
+const SCHEDULED_CLOSE = 'scheduled';
 const OUTAGE_NOTICE_STYLE = Object.freeze({
   [STATUS.MAINTENANCE]: { key: 'maintenance', glyph: '🟡', color: COLORS.warning },
   [STATUS.OFFLINE]: { key: 'offline', glyph: '🔴', color: COLORS.danger },
+  [SCHEDULED_CLOSE]: { key: 'scheduled', glyph: '🗓️', color: COLORS.info },
 });
 
 function sendOutageNotification(client, serverName, status) {
@@ -207,9 +211,10 @@ export async function checkStatus(client, { undelivered = new Set() } = {}) {
     }
 
     if (transition.shouldNotifyOutage) {
-      console.log(`[monitor] ${server} is ${currentStatus} outside the schedule - sending outage notification.`);
-      const sent = await sendOutageNotification(client, server, currentStatus);
-      await finishOutageNotification({ server, claimId: transition.outageClaimId, sent });
+      const scheduled = transition.outageScheduled === true;
+      console.log(`[monitor] ${server} is ${currentStatus} ${scheduled ? 'for the weekly maintenance - sending the scheduled close' : 'outside the schedule - sending outage'} notification.`);
+      const sent = await sendOutageNotification(client, server, scheduled ? SCHEDULED_CLOSE : currentStatus);
+      await finishOutageNotification({ server, claimId: transition.outageClaimId, sent, scheduled });
     }
   }
 

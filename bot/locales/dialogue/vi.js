@@ -72,6 +72,10 @@ export default {
         title: '{server} đang không vào được',
         description: '**{server}** đang tắt trên trang trạng thái mà không có cờ lê, tức chưa có thông báo bảo trì: có thể server bị sập. Lúc đăng nhập lại được tớ sẽ báo tiếp nhé.',
       },
+      scheduled: {
+        title: '{server} đóng cửa bảo trì định kỳ',
+        description: '**{server}** đã tắt để bảo trì hằng tuần theo lịch. Lúc đăng nhập lại được tớ sẽ báo tiếp nhé.',
+      },
     },
   },
   stats: {

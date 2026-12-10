@@ -238,6 +238,7 @@ function memoryMonitorState() {
   const matchesValue = (value, cond) => {
     if (cond === null) return value == null;
     if (cond && typeof cond === 'object' && '$lte' in cond) return value != null && value <= cond.$lte;
+    if (cond && typeof cond === 'object' && '$in' in cond) return cond.$in.includes(value ?? null);
     return value === cond;
   };
   const matches = (doc, filter) => Object.entries(filter).every(([key, cond]) => (
@@ -301,13 +302,28 @@ test('an outage outside the schedule is announced once, from the second down rea
   assert.equal((await observeAt(model, STATUS.OFFLINE, { claimId: 'o5' })).shouldNotifyOutage, true, 'a later outage is a new one');
 });
 
-test('a downtime first seen inside the schedule is never announced, even past the window', async () => {
+test('a downtime first seen inside the schedule gets one scheduled close notice and never an outage alert', async () => {
   const model = memoryMonitorState();
   await observeAt(model, STATUS.ONLINE);
-  await observeAt(model, STATUS.MAINTENANCE, { announceOutage: false });
-  await observeAt(model, STATUS.MAINTENANCE, { announceOutage: false });
+  const first = await observeAt(model, STATUS.MAINTENANCE, { announceOutage: false, claimId: 's1' });
+  assert.equal(first.shouldNotifyOutage, false, 'one down read is not enough');
+  const second = await observeAt(model, STATUS.MAINTENANCE, { announceOutage: false, claimId: 's2' });
+  assert.equal(second.shouldNotifyOutage, true);
+  assert.equal(second.outageScheduled, true);
+  assert.equal(await finishOutageNotification({ server: 'Thaemine', claimId: 's2', sent: true, scheduled: true, ServerMonitorState: model }), true);
   const pastWindow = await observeAt(model, STATUS.MAINTENANCE, { claimId: 'late' });
-  assert.equal(pastWindow.shouldNotifyOutage, false);
+  assert.equal(pastWindow.shouldNotifyOutage, false, 'announced once, and never as an outage');
+});
+
+test('a failed scheduled close notice is retried, even once the window has passed', async () => {
+  const model = memoryMonitorState();
+  await observeAt(model, STATUS.ONLINE);
+  await observeAt(model, STATUS.MAINTENANCE, { announceOutage: false, claimId: 's1' });
+  await observeAt(model, STATUS.MAINTENANCE, { announceOutage: false, claimId: 's2' });
+  await finishOutageNotification({ server: 'Thaemine', claimId: 's2', sent: false, scheduled: true, ServerMonitorState: model });
+  const retry = await observeAt(model, STATUS.MAINTENANCE, { claimId: 's3' });
+  assert.equal(retry.shouldNotifyOutage, true);
+  assert.equal(retry.outageScheduled, true);
 });
 
 test('a failed outage alert releases its claim so the next down read retries', async () => {
@@ -403,4 +419,54 @@ test('a downtime outside the schedule is announced once, then the recovery as us
   await tickAt(210_000, 5);
   assert.equal(sent.length, 2);
   assert.match(sent[1].embeds[0].data.title, /^🟢 /);
+});
+
+test('a downtime inside the weekly window posts one scheduled close notice', async t => {
+  const at = Date.parse('2026-11-04T08:00:00Z'); // Wednesday, inside the window
+  t.mock.timers.enable({ apis: ['Date'], now: at });
+  t.mock.method(console, 'log', () => {});
+  const model = memoryMonitorState();
+  t.mock.method(ServerMonitorStateModel, 'findOneAndUpdate', (...args) => model.findOneAndUpdate(...args));
+  t.mock.method(ServerMonitorStateModel, 'updateOne', (...args) => model.updateOne(...args));
+  let nextTick;
+  t.mock.method(globalThis, 'setInterval', fn => { nextTick = fn; return { unref() {} }; });
+  const statusClass = 'ags-ServerStatus-content-responses-response-server-status';
+  const pages = {
+    online: '<div aria-label="Thaemine is online">Thaemine</div>',
+    wrench: `<div class="ags-ServerStatus-content-responses-response-server">
+      <div class="${statusClass} ${statusClass}--maintenance"></div>
+      <div class="ags-ServerStatus-content-responses-response-server-name" aria-label="Thaemine is offline">Thaemine</div>
+    </div>`,
+  };
+  let page = 'online';
+  let fetches = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    fetches += 1;
+    return new Response(pages[page]);
+  });
+  const sent = [];
+  const settle = async (done) => {
+    for (let turn = 0; turn < 100 && !done(); turn += 1) await new Promise(resolve => setImmediate(resolve));
+  };
+  const tickAt = async (offsetMs, expectedFetches) => {
+    t.mock.timers.setTime(at + offsetMs);
+    nextTick();
+    await settle(() => fetches >= expectedFetches && model.docs.get('Thaemine')?.lastCheckTime?.getTime() === at + offsetMs);
+    await settle(() => false);
+  };
+
+  startMonitor({ channels: { fetch: async () => ({
+    isTextBased: () => true, send: async (payload) => { sent.push(payload); },
+  }) } });
+  await settle(() => model.docs.get('Thaemine')?.lastStatus === STATUS.ONLINE);
+
+  page = 'wrench';
+  await tickAt(30_000, 2);
+  assert.equal(sent.length, 0, 'a single down read announces nothing');
+  await tickAt(60_000, 3);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].embeds[0].data.title, /^🗓️ /);
+  assert.doesNotMatch(JSON.stringify(sent[0].embeds[0].data), /dialogue\./, 'every scheduled string resolves');
+  await tickAt(90_000, 4);
+  assert.equal(sent.length, 1, 'the scheduled close is announced once');
 });

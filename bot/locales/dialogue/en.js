@@ -87,6 +87,10 @@ export default {
         title: '{server} is down',
         description: '**{server}** is down on the status page without the maintenance wrench, so no maintenance is announced yet: it may have crashed. I will ping again when logins open.',
       },
+      scheduled: {
+        title: '{server} is closed for weekly maintenance',
+        description: '**{server}** went down for the scheduled weekly maintenance. I will ping again when logins open.',
+      },
     },
   },
   stats: {

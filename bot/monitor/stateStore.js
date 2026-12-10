@@ -5,12 +5,14 @@ import { STATUS } from './serverStatus.js';
 
 const DEFAULT_ALERT_CLAIM_MS = 2 * 60 * 1000;
 const DOWN_STATUSES = new Set([STATUS.OFFLINE, STATUS.MAINTENANCE]);
-const OUTAGE_NOTICE = Object.freeze({ scheduled: 'scheduled', sent: 'sent' });
-const NO_OUTAGE_NOTICE = Object.freeze({ shouldNotifyOutage: false, outageClaimId: null });
+const OUTAGE_NOTICE = Object.freeze({ scheduled: 'scheduled', scheduledSent: 'scheduledSent', sent: 'sent' });
+const NO_OUTAGE_NOTICE = Object.freeze({ shouldNotifyOutage: false, outageClaimId: null, outageScheduled: false });
 
-// An outage alert waits for a second down read in a row, so one bad page load
-// cannot announce it. A downtime first seen inside the weekly schedule is
-// marked scheduled and never announced, even when it runs past the window.
+// A downtime notice waits for a second down read in a row, so one bad page
+// load cannot announce it. A downtime first seen inside the weekly schedule is
+// marked scheduled: it gets the scheduled close notice once, retried past the
+// window if it failed, and never an outage alert. Any other downtime gets the
+// outage alert once.
 async function claimOutageNotice({
   server,
   previous,
@@ -26,14 +28,13 @@ async function claimOutageNotice({
       { $set: { outageNotice: OUTAGE_NOTICE.scheduled } },
       { returnDocument: 'before' },
     );
-    return NO_OUTAGE_NOTICE;
   }
   if (!DOWN_STATUSES.has(previous?.lastStatus)) return NO_OUTAGE_NOTICE;
 
   const claimed = await ServerMonitorState.findOneAndUpdate(
     {
       serverName: server,
-      outageNotice: null,
+      outageNotice: { $in: announceOutage ? [null, OUTAGE_NOTICE.scheduled] : [OUTAGE_NOTICE.scheduled] },
       $or: [
         { outageClaimUntil: null },
         { outageClaimUntil: { $lte: observedAt } },
@@ -47,7 +48,12 @@ async function claimOutageNotice({
     },
     { returnDocument: 'before' },
   );
-  return claimed ? { shouldNotifyOutage: true, outageClaimId: claimId } : NO_OUTAGE_NOTICE;
+  if (!claimed) return NO_OUTAGE_NOTICE;
+  return {
+    shouldNotifyOutage: true,
+    outageClaimId: claimId,
+    outageScheduled: claimed.outageNotice === OUTAGE_NOTICE.scheduled,
+  };
 }
 
 /**
@@ -61,7 +67,8 @@ async function claimOutageNotice({
  * @returns {Promise<{previousStatus: string|null, shouldNotify: boolean, claimId: string|null, deliveryPending?: boolean, shouldNotifyOutage?: boolean, outageClaimId?: string|null}>}
  *   deliveryPending is true when the server is online but the recovery alert
  *   is still owed under another worker's claim, so polling must continue;
- *   shouldNotifyOutage is true when this read won the outage alert claim.
+ *   shouldNotifyOutage is true when this read won the downtime notice claim,
+ *   and outageScheduled says that notice is the scheduled close notice.
  */
 export async function observeServerStatus({
   server,
@@ -213,22 +220,26 @@ export async function finishRecoveryNotification({
 }
 
 /**
- * Complete or release an outage alert claim. A failed send releases it, so
+ * Complete or release a downtime notice claim. A failed send releases it, so
  * the next down read can claim and retry.
  * @param {object} options - server, claimId, sent, and an injectable model
+ * @param {boolean} [options.scheduled=false] - the claim was for the scheduled
+ *   close notice, not an outage alert
  * @returns {Promise<boolean>} true when the claim was still held by claimId
  */
 export async function finishOutageNotification({
   server,
   claimId,
   sent,
+  scheduled = false,
   ServerMonitorState = ServerMonitorStateDefault,
 } = {}) {
   if (!claimId) return false;
 
   const releaseClaim = { outageClaimId: '', outageClaimUntil: '' };
+  const announced = scheduled ? OUTAGE_NOTICE.scheduledSent : OUTAGE_NOTICE.sent;
   const update = sent
-    ? { $set: { outageNotice: OUTAGE_NOTICE.sent }, $unset: releaseClaim }
+    ? { $set: { outageNotice: announced }, $unset: releaseClaim }
     : { $unset: releaseClaim };
   const result = await ServerMonitorState.updateOne(
     { serverName: server, outageClaimId: claimId },
