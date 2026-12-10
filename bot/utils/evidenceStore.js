@@ -143,15 +143,19 @@ export async function isKnownArchiveMessage(messageId) {
   return (await Promise.all(checks)).some(Boolean);
 }
 
-// Whether a list entry or a pending approval points at the image, by any
-// archive message it has had or, for an entry, by its hash.
-async function isEvidenceReferenced(image) {
+// Whether a list entry points at the image, by any archive message it has
+// had or by its hash.
+async function isHeldByListEntry(image) {
   const messageIds = { $in: image.archiveMessageIds || [] };
-  const checks = [
-    ...LIST_MODELS.map((model) => model.exists({ $or: [{ imageMessageId: messageIds }, { imageSha256: image._id }] })),
-    PendingApproval.exists({ $or: [{ imageMessageId: messageIds }, { 'bulkRows.imageMessageId': messageIds }] }),
-  ];
+  const checks = LIST_MODELS.map((model) => model.exists({ $or: [{ imageMessageId: messageIds }, { imageSha256: image._id }] }));
   return (await Promise.all(checks)).some(Boolean);
+}
+
+// Whether a pending approval points at the image by any archive message it
+// has had.
+async function isHeldByPendingRequest(image) {
+  const messageIds = { $in: image.archiveMessageIds || [] };
+  return Boolean(await PendingApproval.exists({ $or: [{ imageMessageId: messageIds }, { 'bulkRows.imageMessageId': messageIds }] }));
 }
 
 async function deleteArchiveMessages(image, client) {
@@ -164,10 +168,11 @@ async function deleteArchiveMessages(image, client) {
 }
 
 /**
- * Settle the images members' requests stored before any approval: one an
- * entry or request now points at is kept and loses its pending flag; one
- * nothing points at after PENDING_EVIDENCE_MAX_AGE_MS is deleted with its
- * archive messages. The delete matches the age it was judged by, so a store
+ * Settle the images members' requests stored before any approval: one a
+ * list entry now points at is kept and loses its pending flag; one only a
+ * pending request points at stays pending, so it is swept if that request
+ * is rejected or expires; one nothing points at after
+ * PENDING_EVIDENCE_MAX_AGE_MS is deleted with its archive messages. The delete matches the age it was judged by, so a store
  * of the same bytes in between keeps the image.
  * @param {object} options
  * @param {import('discord.js').Client} options.client - the bot client
@@ -179,11 +184,12 @@ export async function sweepPendingEvidenceImages({ client, now = Date.now() }) {
   const images = await EvidenceImage.find({ pending: true }).select('-data').lean();
   const result = { confirmed: 0, removed: 0 };
   for (const image of images) {
-    if (await isEvidenceReferenced(image)) {
+    if (await isHeldByListEntry(image)) {
       await EvidenceImage.updateOne({ _id: image._id }, { $set: { pending: false } });
       result.confirmed += 1;
       continue;
     }
+    if (await isHeldByPendingRequest(image)) continue;
     if (!(image.lastStoredAt <= cutoff)) continue;
     const { deletedCount } = await EvidenceImage.deleteOne({ _id: image._id, pending: true, lastStoredAt: { $lte: cutoff } });
     if (deletedCount !== 1) continue;

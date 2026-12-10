@@ -1,5 +1,7 @@
 # Changelog
 
+- Evidence sweep: a screenshot held only by a pending request stays pending, so it is removed once that request is rejected or expires instead of being kept forever.
+
 - `/la-evidence public:true` no longer names the reporter, even when an officer posts it.
 
 - `/la-whitelist-sup-auto`: the three switch states (proposals, 📸 buff photo, 🔀 alt branch) share one line at the top of the panel.

@@ -51,7 +51,7 @@ test('an old pending image no entry or request keeps is removed with its archive
   assert.deepEqual(client.deleted, ['m-orphan']);
 });
 
-test('a pending image an entry or a pending request points at is kept and confirmed', async () => {
+test('a pending image an entry points at is confirmed; one only a pending request holds stays pending', async () => {
   const byMessage = await storePending('entry', 'm-entry');
   await Whitelist.create({ name: 'Keepone', reason: 'r', imageMessageId: 'm-entry', imageChannelId: 'evidence' });
   const bySha = await storePending('sha', 'm-sha');
@@ -67,12 +67,28 @@ test('a pending image an entry or a pending request points at is kept and confir
   const client = fakeClient();
   const result = await sweepPendingEvidenceImages({ client });
 
-  assert.deepEqual(result, { confirmed: 4, removed: 0 });
+  assert.deepEqual(result, { confirmed: 2, removed: 0 });
   assert.deepEqual(client.deleted, []);
-  for (const sha of [byMessage, bySha, byRequest, byBulkRow]) {
+  for (const sha of [byMessage, bySha]) {
     const doc = await EvidenceImage.findById(sha).lean();
     assert.equal(doc.pending, false, `confirmed ${sha}`);
   }
+  for (const sha of [byRequest, byBulkRow]) {
+    const doc = await EvidenceImage.findById(sha).lean();
+    assert.equal(doc.pending, true, `still pending ${sha}`);
+  }
+});
+
+test('an image a rejected or expired request held is swept once the request is gone', async () => {
+  const sha = await storePending('rejected', 'm-rejected');
+  await PendingApproval.create({ requestId: 'req-gone', guildId: 'g', channelId: 'c', name: 'Gone', type: 'black', requestedByUserId: 'u', imageMessageId: 'm-rejected' });
+  const client = fakeClient();
+  assert.deepEqual(await sweepPendingEvidenceImages({ client }), { confirmed: 0, removed: 0 });
+
+  await PendingApproval.deleteOne({ requestId: 'req-gone' });
+  assert.deepEqual(await sweepPendingEvidenceImages({ client }), { confirmed: 0, removed: 1 });
+  assert.equal(await EvidenceImage.countDocuments({ _id: sha }), 0);
+  assert.deepEqual(client.deleted, ['m-rejected']);
 });
 
 test('a recent pending image and an image never marked pending are left alone', async () => {
