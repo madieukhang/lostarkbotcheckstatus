@@ -152,7 +152,7 @@ export function buildInstructionsSheet(wb, options) {
     [
       ['Step 1', '/la-list multiadd action:template  →  downloads this file'],
       ['Step 2', 'Replace or delete the three colored example rows (5-7) first'],
-      ['Step 3', 'Fill in your own entries below the header (up to 30 total)'],
+      ['Step 3', `Fill in your own entries below the header (up to ${maxRows} total)`],
       ['Step 4', '/la-list multiadd action:file file:<your.xlsx>  →  preview'],
       ['Step 5', 'Click Confirm to add, or Cancel to abort'],
     ]

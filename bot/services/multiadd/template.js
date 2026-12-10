@@ -139,7 +139,7 @@ export async function buildMultiaddTemplate({ now = new Date() } = {}) {
   subtitleRow.height = 24;
   const subtitleCell = sheet.getCell('A2');
   subtitleCell.value =
-    'Fill up to 30 rows  ·  Delete the colored example rows before uploading  ·  See the "Instructions" tab for details';
+    `Fill up to ${MULTIADD_MAX_ROWS} rows  ·  Delete the colored example rows before uploading  ·  See the "Instructions" tab for details`;
   subtitleCell.font = {
     name: 'Segoe UI',
     italic: true,
