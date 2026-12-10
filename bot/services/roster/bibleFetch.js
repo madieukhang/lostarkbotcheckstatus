@@ -203,7 +203,11 @@ export async function fetchWithFallback(url, options = {}) {
     }
     console.warn(`[fetch] ${res.status} on direct fetch. Falling back to ScraperAPI: ${url}`);
     const proxyRes = await fetchViaScraperApi(url, proxyOptions);
-    if (proxyRes) return proxyRes;
+    if (proxyRes) {
+      // The direct answer is dropped unread; cancel it so its socket is freed.
+      await res.body?.cancel().catch(() => {});
+      return proxyRes;
+    }
     const log = fetchOptions.signal?.aborted ? console.warn : console.error;
     log(`[fetch] ScraperAPI fallback unavailable for ${url}, returning original ${res.status}`);
   }

@@ -21,6 +21,8 @@ export function createExpiringSessionStore({
   function scheduleExpiry(session) {
     if (session.expireTimer) clearTimer(session.expireTimer);
     session.expireTimer = setTimer(() => sessions.delete(session.sessionId), ttlMs);
+    // An idle session must not keep the process alive at shutdown.
+    session.expireTimer?.unref?.();
     return session;
   }
 

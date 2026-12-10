@@ -710,6 +710,7 @@ export async function extractNamesFromImage(image, options = {}) {
     const imageRes = await fetch(image.url, { signal: AbortSignal.timeout(15000) });
     timing.downloadMs = Date.now() - downloadStartedAt;
     if (!imageRes.ok) {
+      await imageRes.body?.cancel().catch(() => {});
       throw new Error(`Failed to download attachment (HTTP ${imageRes.status})`);
     }
 

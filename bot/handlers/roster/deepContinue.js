@@ -11,6 +11,7 @@ import { EmbedBuilder } from 'discord.js';
 import { connectDB } from '../../db.js';
 import UserPreference from '../../models/UserPreference.js';
 import { MIN_TRACKED_ITEM_LEVEL } from '../../config/itemLevelThreshold.js';
+import { normalizeNameKey } from '../../utils/names.js';
 import { NoticeKind } from '../../utils/alertEmbed.js';
 import { deferUpdate, replyAlert, replyEmbed } from '../../utils/interactionReplies.js';
 import { getUserLanguage, t } from '../../services/i18n/index.js';
@@ -56,12 +57,12 @@ function getSessionAccessAlert(session, userId, lang) {
 
 function countContinuationCandidates(session) {
   const excluded = new Set(
-    (session.scannedNames || []).map((name) => String(name).toLowerCase())
+    (session.scannedNames || []).map(normalizeNameKey)
   );
   return (session.guildMembers || []).filter((member) => (
-    member.name !== session.targetName
+    normalizeNameKey(member.name) !== normalizeNameKey(session.targetName)
     && member.ilvl >= MIN_TRACKED_ITEM_LEVEL
-    && !excluded.has(String(member.name).toLowerCase())
+    && !excluded.has(normalizeNameKey(member.name))
   )).length;
 }
 

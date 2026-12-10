@@ -301,3 +301,14 @@ test('continued roster passes merge alts and accumulate scan counters once', () 
   assert.equal(cumulative.failedCandidates, 2);
   assert.equal(cumulative.rateLimitRetries, 3);
 });
+
+test('a guild hit whose stored name is in decomposed Unicode still shows its item level', async () => {
+  const { statMapFromRosterCharacters } = await import('../bot/handlers/list/trackedAltsRender.js');
+  const fields = buildHiddenFields({
+    meta: {}, guildMembers: [], hits: { black: [{ name: 'Ame\u0301lie', reason: 'Report' }], white: [] },
+    deep: false, lang: 'en',
+    statMap: statMapFromRosterCharacters([{ name: 'Amélie', itemLevel: '1700' }]),
+  });
+  const hitField = fields.find((field) => !field.inline);
+  assert.match(hitField.value, /1700\.00/);
+});

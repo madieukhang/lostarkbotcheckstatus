@@ -15,6 +15,7 @@ import config from '../../config.js';
 import { MIN_TRACKED_ITEM_LEVEL } from '../../config/itemLevelThreshold.js';
 import { buildBlacklistQuery } from '../../utils/scope.js';
 import { buildNameRosterQuery } from '../../utils/listEntryMap.js';
+import { normalizeNameKey } from '../../utils/names.js';
 import { COLORS, ICONS, padInlineRow } from '../../utils/ui.js';
 import { codeSpanText, storedText } from '../../utils/discordText.js';
 import RosterSnapshot from '../../models/RosterSnapshot.js';
@@ -67,7 +68,7 @@ function buildHiddenScanError(err, name, lang) {
 }
 
 async function runHiddenDeepScan({ interaction, replyEditor, name, meta, guildMembers, deepOptions, lang }) {
-  const filteredCount = guildMembers.filter((member) => member.name !== name && member.ilvl >= MIN_TRACKED_ITEM_LEVEL).length;
+  const filteredCount = guildMembers.filter((member) => normalizeNameKey(member.name) !== normalizeNameKey(name) && member.ilvl >= MIN_TRACKED_ITEM_LEVEL).length;
   const cap = deepOptions.candidateLimit ?? config.strongholdDeepCandidateLimit;
   const scan = createRosterScanRuntime({
     interaction,
@@ -121,7 +122,7 @@ async function runHiddenDeepScan({ interaction, replyEditor, name, meta, guildMe
 function buildHitField(entries, icon, noReason, lang, statMap) {
   const headingKey = icon === '⛔' ? 'blackGuild' : 'whiteGuild';
   const rows = entries.map((entry, index) => {
-    const record = statMap.get(String(entry.name || '').toLowerCase());
+    const record = statMap.get(normalizeNameKey(entry.name));
     const level = Number(String(record?.itemLevel ?? '').replace(/,/g, ''));
     const ilvl = Number.isFinite(level) && level > 0 ? ` · \`${level.toFixed(2)}\`` : '';
     const raid = entry.raid ? ` · \`${codeSpanText(entry.raid)}\`` : '';

@@ -229,7 +229,7 @@ export function buildInitialEnrichProgress({
     (existingSession?.scannedNames ?? []).map(normalizeNameKey)
   );
   const passEligible = guildMembers.filter((member) => (
-    member.name !== name
+    normalizeNameKey(member.name) !== normalizeNameKey(name)
     && member.ilvl >= MIN_TRACKED_ITEM_LEVEL
     && !excludedNames.has(normalizeNameKey(member.name))
   )).length;

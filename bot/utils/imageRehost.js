@@ -308,6 +308,7 @@ export async function rehostImage(originalUrl, client, meta = {}) {
   const { response } = download;
 
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     return fail(`download HTTP ${response.status}`, response.statusText);
   }
 
