@@ -22,6 +22,7 @@ import {
 const OWNER_GUILD = 'guild-owner';
 const OFFICER = 'user-officer';
 const DEFAULT_ROW = { brand: 90, buffAtk: 90, identity: 60 };
+const DEFAULT_ALT = { enabled: true, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 };
 
 function makeConfig(overrides = {}) {
   return {
@@ -33,6 +34,7 @@ function makeConfig(overrides = {}) {
       Artist: { ...DEFAULT_ROW },
       Valkyrie: { ...DEFAULT_ROW },
     },
+    altBranch: { ...DEFAULT_ALT },
     updatedByUserId: '',
     updatedByTag: '',
     updatedAt: null,
@@ -61,9 +63,23 @@ function makeStore(initial = makeConfig()) {
       state.config = { ...state.config, thresholds: { ...state.config.thresholds, [className]: thresholds } };
       return state.config;
     },
+    setAltEnabled: async (enabled, audit) => {
+      state.writes.push(['altEnabled', enabled, audit]);
+      state.config = { ...state.config, altBranch: { ...state.config.altBranch, enabled } };
+      return state.config;
+    },
+    setAltThresholds: async (thresholds, audit) => {
+      state.writes.push(['altThresholds', thresholds, audit]);
+      state.config = { ...state.config, altBranch: { ...state.config.altBranch, ...thresholds } };
+      return state.config;
+    },
     resetThresholds: async (audit) => {
       state.writes.push(['reset', audit]);
-      state.config = makeConfig({ enabled: state.config.enabled, captureEvidence: state.config.captureEvidence });
+      state.config = makeConfig({
+        enabled: state.config.enabled,
+        captureEvidence: state.config.captureEvidence,
+        altBranch: { ...DEFAULT_ALT, enabled: state.config.altBranch.enabled },
+      });
       return state.config;
     },
   };
@@ -102,7 +118,8 @@ const rowsOf = (payload) => payload.components.map((row) => row.toJSON().compone
 const idsOf = (payload) => rowsOf(payload).map((row) => row.map(({ custom_id }) => custom_id));
 const tableLines = (payload) => embedOf(payload).fields[0].value.split('\n');
 const headerLine = (payload) => tableLines(payload)[0];
-const thresholdLines = (payload) => tableLines(payload).slice(1);
+const thresholdLines = (payload) => tableLines(payload).slice(1, 5);
+const altLine = (payload) => tableLines(payload)[5];
 const lastCall = (interaction) => interaction.calls.at(-1);
 const modalInputs = (modal) => modal.toJSON().components.map(({ component }) => component);
 
@@ -136,8 +153,8 @@ test('the panel offers one edit button per class, a switch naming its target sta
   const on = buildWhitelistSupAutoPanel(makeConfig({ enabled: true }), 'en');
 
   assert.deepEqual(idsOf(off), [
-    ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie'],
-    ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:reset', 'wlsupauto:refresh'],
+    ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie', 'wlsupauto:edit:alt'],
+    ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh'],
   ]);
   assert.equal(idsOf(on)[1][0], 'wlsupauto:toggle:off');
   assert.equal(idsOf(on)[1][1], 'wlsupauto:evidence:on');
@@ -191,7 +208,7 @@ test('the command shows the panel to an officer in the owner server and turns ev
   const officer = makeInteraction();
   await handlers.handleCommand(officer);
   assert.equal(officer.calls[0][0], 'deferReply');
-  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:reset', 'wlsupauto:refresh']);
+  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh']);
 
   for (const stranger of [makeInteraction({ userId: 'user-member' }), makeInteraction({ guildId: 'guild-other' })]) {
     await handlers.handleCommand(stranger);
@@ -334,6 +351,8 @@ test('the router sends the panel buttons and the form to the panel handlers', ()
   assert.ok(findCustomIdRoute(createButtonRoutes(listHandlers), 'wlsupauto:toggle:on'));
   assert.ok(findCustomIdRoute(createButtonRoutes(listHandlers), 'wlsupauto:edit:Bard'));
   assert.ok(findCustomIdRoute(createModalRoutes(listHandlers), 'wlsupauto-modal:Bard'));
+  assert.ok(findCustomIdRoute(createButtonRoutes(listHandlers), 'wlsupauto:alt:on'));
+  assert.ok(findCustomIdRoute(createModalRoutes(listHandlers), 'wlsupauto-modal:alt'));
   assert.equal(findCustomIdRoute(createModalRoutes(listHandlers), 'wlsupauto:toggle:on'), undefined);
 });
 
@@ -387,12 +406,14 @@ test('controls and field titles carry an icon', () => {
   const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
   for (const { name } of embedOf(panel).fields) assert.match(name, /^\p{Extended_Pictographic}/u);
 
+  const switched = makeConfig({ enabled: true, captureEvidence: true, altBranch: { ...DEFAULT_ALT, enabled: false } });
   const controls = [
     ...rowsOf(panel)[1],
-    ...rowsOf(buildWhitelistSupAutoPanel(makeConfig({ enabled: true, captureEvidence: true }), 'en'))[1].slice(0, 2),
+    rowsOf(panel)[0].at(-1),
+    ...rowsOf(buildWhitelistSupAutoPanel(switched, 'en'))[1].slice(0, 3),
     ...rowsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true }))[0],
   ];
-  assert.equal(controls.length, 8);
+  assert.equal(controls.length, 11);
   for (const control of controls) assert.ok(control.emoji?.name, `${control.custom_id} has an icon`);
 });
 
@@ -543,4 +564,77 @@ test('a Bard form saves Z2 with the other three, and a bad Z2 is named and saves
   const description = embedOf(lastCall(bad)[1]).description;
   assert.ok(description.includes(t('dialogue.whitelistSupAuto.fields.identityZ2', 'en')));
   assert.equal(description.includes(t('dialogue.whitelistSupAuto.fields.identityZ1', 'en')), false);
+});
+
+test('the shared alt branch is the last table row and its state is the third status line', () => {
+  for (const lang of SUPPORTED_LANGUAGES) {
+    for (const enabled of [false, true]) {
+      const config = makeConfig({ altBranch: { enabled, brand: 91, buffAtk: 92, identity: 81, identityZ2: 82 } });
+      const payload = buildWhitelistSupAutoPanel(config, lang);
+      assert.ok(altLine(payload).startsWith('🔀'), altLine(payload));
+      assert.deepEqual(altLine(payload).match(/\d+(?=%`)/g), ['91', '92', '81', '82']);
+      const state = t(`dialogue.whitelistSupAuto.panel.${enabled ? 'on' : 'off'}`, lang);
+      assert.equal(embedOf(payload).description.split('\n')[2], `🔀 **${state}**`, `${lang} enabled=${enabled}`);
+    }
+  }
+});
+
+test('the alt switch saves the state its button names and redraws the panel', async () => {
+  const store = makeStore();
+  const interaction = makeInteraction({ customId: 'wlsupauto:alt:off' });
+  await makeHandlers(store).handleButton(interaction);
+
+  assert.deepEqual(store.state.writes, [['altEnabled', false, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
+  assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
+  assert.equal(idsOf(lastCall(interaction)[1])[1][2], 'wlsupauto:alt:on');
+});
+
+test('the alt edit button opens a four-field form filled with the shared values', async () => {
+  const store = makeStore(makeConfig({ altBranch: { enabled: true, brand: 91, buffAtk: 92, identity: 81, identityZ2: 82 } }));
+  const interaction = makeInteraction({ customId: 'wlsupauto:edit:alt' });
+  await makeHandlers(store).handleButton(interaction);
+
+  const [name, modal] = lastCall(interaction);
+  assert.equal(name, 'showModal');
+  assert.equal(modal.toJSON().custom_id, 'wlsupauto-modal:alt');
+  const { inputs } = WHITELIST_SUP_AUTO_IDS;
+  assert.deepEqual(
+    modalInputs(modal).map(({ custom_id, value }) => [custom_id, value]),
+    [[inputs.brand, '91'], [inputs.buffAtk, '92'], [inputs.identity, '81'], [inputs.identityZ2, '82']],
+  );
+  assert.deepEqual(store.state.writes, []);
+});
+
+test('a valid alt form saves the four shared thresholds, and an invalid one saves nothing', async () => {
+  const { inputs } = WHITELIST_SUP_AUTO_IDS;
+  const store = makeStore();
+  const handlers = makeHandlers(store);
+  const valid = makeInteraction({
+    customId: 'wlsupauto-modal:alt',
+    inputs: { [inputs.brand]: '88', [inputs.buffAtk]: '89', [inputs.identity]: '85', [inputs.identityZ2]: '84' },
+  });
+  await handlers.handleModal(valid);
+  assert.deepEqual(store.state.writes, [[
+    'altThresholds',
+    { brand: 88, buffAtk: 89, identity: 85, identityZ2: 84 },
+    { userId: OFFICER, userTag: `${OFFICER}#0` },
+  ]]);
+  assert.deepEqual(altLine(lastCall(valid)[1]).match(/\d+(?=%`)/g), ['88', '89', '85', '84']);
+
+  const invalid = makeInteraction({
+    customId: 'wlsupauto-modal:alt',
+    inputs: { [inputs.brand]: '88', [inputs.buffAtk]: '89', [inputs.identity]: '85', [inputs.identityZ2]: 'abc' },
+  });
+  await handlers.handleModal(invalid);
+  assert.equal(store.state.writes.length, 1, 'the invalid form saved nothing');
+  const [replyName, reply] = lastCall(invalid);
+  assert.equal(replyName, 'reply');
+  assert.ok(embedOf(reply).description.includes(t('dialogue.whitelistSupAuto.fields.identityZ2', 'en')));
+});
+
+test('the reset question names the alt branch defaults too', () => {
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const resetField = embedOf(buildWhitelistSupAutoPanel(makeConfig(), lang, { confirmReset: true })).fields.at(-1).value;
+    assert.ok(resetField.includes('`80%`'), `${lang}: ${resetField}`);
+  }
 });

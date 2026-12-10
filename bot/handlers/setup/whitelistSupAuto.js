@@ -1,9 +1,10 @@
 /**
  * handlers/setup/whitelistSupAuto.js
  * /la-whitelist-sup-auto: the private panel where officers and seniors in the
- * owner server switch support auto-whitelist proposals on or off and edit the
- * Brand / Atk / Identity thresholds of each support class. Every button and
- * form reads the shared config again, so the panel keeps no session state.
+ * owner server switch support auto-whitelist proposals, the buff photo and the
+ * shared alt branch on or off, and edit the Brand / Atk / Identity thresholds
+ * of each support class and of the alt branch. Every button and form reads the
+ * shared config again, so the panel keeps no session state.
  */
 
 import {
@@ -27,6 +28,7 @@ import {
   buffTableRow,
 } from '../../services/whitelist-sup-auto/buffTable.js';
 import {
+  DEFAULT_ALT_BRANCH,
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
   buildDefaultSupportThresholds,
@@ -37,6 +39,8 @@ import {
   getWhitelistSupAutoConfig,
   resetWhitelistSupAutoThresholds,
   setSupportClassThresholds,
+  setWhitelistSupAutoAltEnabled,
+  setWhitelistSupAutoAltThresholds,
   setWhitelistSupAutoCaptureEvidence,
   setWhitelistSupAutoEnabled,
 } from '../../services/whitelist-sup-auto/store.js';
@@ -87,8 +91,16 @@ const FIELD_NAME_KEY = Object.freeze({ Bard: Object.freeze({ identity: 'identity
 
 const CLASS_DEFAULTS = buildDefaultSupportThresholds();
 
+// The shared alternate branch: one row of thresholds every support class may
+// meet in place of its own row, gate by gate. It has every column, and Bard
+// reads its Identity as Z1 and its Z2 column as Major Chord.
+const ALT_TARGET = 'alt';
+const ALT_ICON = '🔀';
+
 const extraThresholdsOf = (className) => CLASS_EXTRA_THRESHOLDS[className] ?? [];
-const formKeysOf = (className) => [...THRESHOLD_KEYS, ...extraThresholdsOf(className).map(({ key }) => key)];
+const formKeysOf = (target) => (target === ALT_TARGET
+  ? TABLE_KEYS
+  : [...THRESHOLD_KEYS, ...extraThresholdsOf(target).map(({ key }) => key)]);
 const fieldKeyOf = (className, key) => FIELD_NAME_KEY[className]?.[key] ?? key;
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
@@ -110,12 +122,21 @@ const EVIDENCE_BUTTON = Object.freeze({
   off: { labelKey: 'evidenceOff', style: ButtonStyle.Secondary, emoji: '📸' },
 });
 
+const ALT_BUTTON = Object.freeze({
+  on: { labelKey: 'altOn', style: ButtonStyle.Secondary, emoji: ALT_ICON },
+  off: { labelKey: 'altOff', style: ButtonStyle.Secondary, emoji: ALT_ICON },
+});
+
+// What a threshold form can save: one support class, or the shared alt branch.
+const FORM_TARGETS = Object.freeze([...SUPPORT_CLASSES, ALT_TARGET]);
+
 // The arguments a button action takes. An id outside them is ignored, and so
-// is a form naming another class, since a form id comes from the client.
+// is a form naming another target, since a form id comes from the client.
 const ACTION_ARGUMENTS = Object.freeze({
-  edit: SUPPORT_CLASSES,
+  edit: FORM_TARGETS,
   toggle: Object.freeze(['on', 'off']),
   evidence: Object.freeze(['on', 'off']),
+  alt: Object.freeze(['on', 'off']),
 });
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
@@ -151,6 +172,15 @@ function defaultsText(lang) {
   return [thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang), ...extras].join(' · ');
 }
 
+// The alt branch defaults the reset restores, over every column.
+function altDefaultsText(lang) {
+  return TABLE_KEYS.map((key) => `${text(`fields.${key}`, lang)} \`${DEFAULT_ALT_BRANCH[key]}%\``).join(' · ');
+}
+
+// The current values a form opens with, and the name its title shows.
+const formRowOf = (panelConfig, target) => (target === ALT_TARGET ? panelConfig.altBranch : panelConfig.thresholds[target]);
+const formNameOf = (target, lang) => (target === ALT_TARGET ? text('alt.name', lang) : target);
+
 // A table row: the class icon, then its values under the header icons. A row
 // fills the shared columns and the columns only its class has. The class name
 // stands in while the class icon is not uploaded.
@@ -184,16 +214,25 @@ function actionButton(action, labelKey, style, emoji, lang) {
     .setStyle(style);
 }
 
+// A switch button that names the state its click saves.
+function switchButton(action, enabled, styles, lang) {
+  const target = enabled ? 'off' : 'on';
+  const { labelKey, style, emoji } = styles[target];
+  return actionButton(`${action}:${target}`, labelKey, style, emoji, lang);
+}
+
+// Row 1 edits thresholds (each class, then the alt branch); row 2 holds the
+// switches and the panel actions. Each row stays within Discord's five.
 function panelRows(panelConfig, lang) {
-  const target = panelConfig.enabled ? 'off' : 'on';
-  const toggle = TOGGLE_BUTTON[target];
-  const evidenceTarget = panelConfig.captureEvidence ? 'off' : 'on';
-  const evidence = EVIDENCE_BUTTON[evidenceTarget];
   return [
-    new ActionRowBuilder().addComponents(SUPPORT_CLASSES.map(classButton)),
     new ActionRowBuilder().addComponents(
-      actionButton(`toggle:${target}`, toggle.labelKey, toggle.style, toggle.emoji, lang),
-      actionButton(`evidence:${evidenceTarget}`, evidence.labelKey, evidence.style, evidence.emoji, lang),
+      ...SUPPORT_CLASSES.map(classButton),
+      actionButton(`edit:${ALT_TARGET}`, 'altEdit', ButtonStyle.Secondary, ALT_ICON, lang),
+    ),
+    new ActionRowBuilder().addComponents(
+      switchButton('toggle', panelConfig.enabled, TOGGLE_BUTTON, lang),
+      switchButton('evidence', panelConfig.captureEvidence, EVIDENCE_BUTTON, lang),
+      switchButton('alt', panelConfig.altBranch.enabled, ALT_BUTTON, lang),
       actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
       actionButton('refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
     ),
@@ -209,28 +248,36 @@ function resetConfirmRows(lang) {
   ];
 }
 
+const stateOf = (enabled) => (enabled ? 'on' : 'off');
+
 /**
  * The panel card and its buttons for one read of the shared config.
- * @param {{enabled: boolean, thresholds: Record<string, {brand: number, buffAtk: number, identity: number}>, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
+ * @param {{enabled: boolean, captureEvidence: boolean, thresholds: Record<string, {brand: number, buffAtk: number, identity: number}>, altBranch: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
  * @param {string} lang - viewer language
  * @param {{confirmReset?: boolean}} [options] - show the reset question in place of the controls
  * @returns {{embeds: import('discord.js').EmbedBuilder[], components: ActionRowBuilder[]}}
  */
 export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = false } = {}) {
-  const state = panelConfig.enabled ? 'on' : 'off';
-  const evidenceState = panelConfig.captureEvidence ? 'on' : 'off';
+  const state = stateOf(panelConfig.enabled);
   const { icon, color } = STATE_STYLE[state];
+  const statusLines = [
+    `${icon} **${text(`panel.${state}`, lang)}**`,
+    `📸 **${text(`panel.${stateOf(panelConfig.captureEvidence)}`, lang)}**`,
+    `${ALT_ICON} **${text(`panel.${stateOf(panelConfig.altBranch.enabled)}`, lang)}**`,
+  ];
   const lastChange = panelConfig.updatedByUserId
     ? `<@${panelConfig.updatedByUserId}> ${relativeTime(panelConfig.updatedAt)}`.trim()
     : '';
   const rows = tableRows(panelConfig.thresholds);
-  const widths = buffColumnWidths(Object.values(rows), TABLE_KEYS);
+  const altRow = Object.fromEntries(TABLE_KEYS.map((key) => [key, String(panelConfig.altBranch[key])]));
+  const widths = buffColumnWidths([...Object.values(rows), altRow], TABLE_KEYS);
   const fields = [
     {
       name: `📊 ${text('panel.thresholds', lang)}`,
       value: [
         buffTableHeader(TABLE_KEYS, widths),
         ...SUPPORT_CLASSES.map((className) => classLine(className, rows[className], widths)),
+        buffTableRow(ALT_ICON, altRow, TABLE_KEYS, widths),
       ].join('\n'),
     },
     {
@@ -245,12 +292,14 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
     { name: `🕒 ${text('panel.lastChange', lang)}`, value: lastChange },
     {
       name: `⚠️ ${text('reset.title', lang)}`,
-      value: confirmReset ? text('reset.description', lang, { defaults: defaultsText(lang) }) : '',
+      value: confirmReset
+        ? text('reset.description', lang, { defaults: defaultsText(lang), altDefaults: altDefaultsText(lang) })
+        : '',
     },
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
     .setTitle(`✅ ${text('panel.title', lang)}`)
-    .setDescription(`${icon} **${text(`panel.${state}`, lang)}**\n📸 **${text(`panel.${evidenceState}`, lang)}**\n${text('panel.summary', lang)}`)
+    .setDescription([...statusLines, text('panel.summary', lang)].join('\n'))
     .addFields(fields)
     .setColor(confirmReset ? COLORS.warning : color);
   return {
@@ -260,9 +309,10 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
 }
 
 /**
- * The form that edits the thresholds of one support class: the three shared
- * ones, plus any the class alone has (Bard's Identity Z2).
- * @param {string} className - support class the form saves to
+ * The form that edits one row of thresholds: a support class (the three shared
+ * ones, plus any the class alone has, such as Bard's Identity Z2), or the
+ * shared alt branch with every column.
+ * @param {string} className - support class the form saves to, or 'alt'
  * @param {{brand: number, buffAtk: number, identity: number, identityZ2?: number}} row - current thresholds, filled in
  * @param {string} lang - viewer language
  * @returns {ModalBuilder}
@@ -270,7 +320,7 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
 export function buildThresholdModal(className, row, lang) {
   return new ModalBuilder()
     .setCustomId(`${MODAL_PREFIX}${className}`)
-    .setTitle(text('modal.title', lang, { class: className }))
+    .setTitle(text('modal.title', lang, { class: formNameOf(className, lang) }))
     .addLabelComponents(formKeysOf(className).map((key) => new LabelBuilder()
       .setLabel(text(`modal.labels.${fieldKeyOf(className, key)}`, lang))
       .setTextInputComponent(new TextInputBuilder()
@@ -308,8 +358,11 @@ export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
  * @param {object} [deps]
  * @param {Function} [deps.getConfig] - reads the normalized shared config
  * @param {Function} [deps.setEnabled] - saves the on/off switch
+ * @param {Function} [deps.setCaptureEvidence] - saves the buff photo switch
  * @param {Function} [deps.setThresholds] - saves one class's thresholds
- * @param {Function} [deps.resetThresholds] - restores every class's defaults
+ * @param {Function} [deps.setAltEnabled] - saves the alt branch switch
+ * @param {Function} [deps.setAltThresholds] - saves the alt branch thresholds
+ * @param {Function} [deps.resetThresholds] - restores every class's and the alt branch's defaults
  * @param {(userId: string) => boolean} [deps.canEdit] - whether the user may change the config
  * @param {(userId: string) => Promise<string>} [deps.getLang] - the user's language
  * @param {string} [deps.ownerGuildId] - the only server the panel answers in
@@ -320,6 +373,8 @@ export function createWhitelistSupAutoHandlers({
   setEnabled = setWhitelistSupAutoEnabled,
   setCaptureEvidence = setWhitelistSupAutoCaptureEvidence,
   setThresholds = setSupportClassThresholds,
+  setAltEnabled = setWhitelistSupAutoAltEnabled,
+  setAltThresholds = setWhitelistSupAutoAltThresholds,
   resetThresholds = resetWhitelistSupAutoThresholds,
   canEdit = isOfficerOrSenior,
   getLang = (userId) => getUserLanguage(userId, { UserPreferenceModel: UserPreference }),
@@ -360,13 +415,19 @@ export function createWhitelistSupAutoHandlers({
     await editPayload(interaction, buildWhitelistSupAutoPanel(saved, lang));
   }
 
+  // A submitted form saves to the alt branch or to its class.
+  const saveForm = (target, thresholds, audit) => (target === ALT_TARGET
+    ? setAltThresholds(thresholds, audit)
+    : setThresholds(target, thresholds, audit));
+
   const BUTTON_ACTIONS = {
-    edit: async (interaction, lang, className) => {
-      const { thresholds } = await getConfig();
-      await interaction.showModal(buildThresholdModal(className, thresholds[className], lang));
+    edit: async (interaction, lang, target) => {
+      const panelConfig = await getConfig();
+      await interaction.showModal(buildThresholdModal(target, formRowOf(panelConfig, target), lang));
     },
     toggle: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setEnabled(target === 'on', audit)),
     evidence: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setCaptureEvidence(target === 'on', audit)),
+    alt: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setAltEnabled(target === 'on', audit)),
     reset: (interaction, lang) => redraw(interaction, lang, { confirmReset: true }),
     'reset-confirm': (interaction, lang) => saveAndRedraw(interaction, lang, resetThresholds),
     'reset-cancel': (interaction, lang) => redraw(interaction, lang),
@@ -395,20 +456,20 @@ export function createWhitelistSupAutoHandlers({
 
   /** Save a submitted threshold form, or name the fields that did not parse. */
   async function handleModal(interaction) {
-    const className = interaction.customId.slice(MODAL_PREFIX.length);
-    if (!SUPPORT_CLASSES.includes(className)) return;
+    const target = interaction.customId.slice(MODAL_PREFIX.length);
+    if (!FORM_TARGETS.includes(target)) return;
     const lang = await admit(interaction, replyAlert);
     if (!lang) return;
-    const keys = formKeysOf(className);
+    const keys = formKeysOf(target);
     const { thresholds, invalid } = parseThresholdInputs(Object.fromEntries(
       keys.map((key) => [key, interaction.fields.getTextInputValue(WHITELIST_SUP_AUTO_IDS.inputs[key])]),
     ), keys);
     if (invalid.length) {
-      const fields = invalid.map((key) => text(`fields.${fieldKeyOf(className, key)}`, lang)).join(', ');
+      const fields = invalid.map((key) => text(`fields.${fieldKeyOf(target, key)}`, lang)).join(', ');
       await replyAlert(interaction, { kind: NoticeKind.INPUT, ...text('invalidInput', lang, { fields }) });
       return;
     }
-    await saveAndRedraw(interaction, lang, (audit) => setThresholds(className, thresholds, audit));
+    await saveAndRedraw(interaction, lang, (audit) => saveForm(target, thresholds, audit));
   }
 
   return { handleCommand, handleButton, handleModal };
