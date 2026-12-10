@@ -178,6 +178,7 @@ export function buildBroadcastFields({
   previous = {},
   previousReason,
   autoGates = null,
+  reasonEdited = false,
 }) {
   // Server is a roster-level fact, so a sibling's snapshot answers for
   // this entry when its own row has none · see resolveRosterWorld. Falls
@@ -220,14 +221,18 @@ export function buildBroadcastFields({
   const artistBuffField = action === 'added'
     ? buildAutoGatesBuffField(autoGates, lang)
     : null;
+  const reasonField = (!artistBuffField || reasonEdited)
+    ? buildListEntryReasonField({
+        reason: entry.reason,
+        previousReason,
+        // A removed entry has no history left to open.
+        noteLine: action === 'removed' ? null : buildNoteCountLine(entry, lang),
+        lang,
+      })
+    : null;
   return [
-    artistBuffField || buildListEntryReasonField({
-      reason: entry.reason,
-      previousReason,
-      // A removed entry has no history left to open.
-      noteLine: action === 'removed' ? null : buildNoteCountLine(entry, lang),
-      lang,
-    }),
+    artistBuffField,
+    reasonField,
     ...padInlineRow(inlineFields),
     altsField,
   ].filter(Boolean);
@@ -289,6 +294,7 @@ export function buildBroadcastPayload({
   legacyUrl,
   source = '',
   autoGates = null,
+  reasonEdited = false,
   lang,
 }) {
   const { color, icon } = getListContext(type);
@@ -327,6 +333,7 @@ export function buildBroadcastPayload({
     previous: edit?.previous,
     previousReason: edit?.previousReason,
     autoGates: isArtistAdded ? autoGates : null,
+    reasonEdited: isArtistAdded && Boolean(reasonEdited),
   });
 
   const embed = createArtistEmbed()
@@ -547,6 +554,7 @@ export function createBroadcastServices({ client }) {
           legacyUrl: preResolvedUrl !== undefined ? preResolvedUrl : entry.imageUrl,
           source: payload?.source || '',
           autoGates: payload?.autoGates || null,
+          reasonEdited: Boolean(payload?.reasonEdited),
           lang,
         });
       },

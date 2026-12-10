@@ -11,6 +11,7 @@ const jp = {
     actions: {
       approve: '承認',
       reject: '却下',
+      edit: '編集',
       approved: '承認済み',
       rejected: '却下済み',
       processed: '処理済み',

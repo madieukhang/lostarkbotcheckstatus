@@ -8,6 +8,7 @@
  */
 
 import { createListAddApprovalButtonHandler } from './approvalButton.js';
+import { createListAddEditHandlers } from './approvalEdit.js';
 import { createListAddCommandHandler } from './command.js';
 import { createListAddViewEvidenceButtonHandler } from './evidenceButton.js';
 import { createListAddOverwriteButtonHandler } from './overwriteButton.js';
@@ -24,6 +25,8 @@ import { createListAddOverwriteButtonHandler } from './overwriteButton.js';
  * @returns {{
  *   handleListAddCommand: Function,
  *   handleListAddApprovalButton: Function,
+ *   handleListAddEditButton: Function,
+ *   handleListAddEditModal: Function,
  *   handleListAddViewEvidenceButton: Function,
  *   handleListAddOverwriteButton: Function,
  * }}
@@ -49,6 +52,11 @@ export function createAddHandlers({ client, services }) {
       executeListAddToDatabase,
       broadcastListChange,
       notifyRequesterAboutDecision,
+      findRosterSnapshot,
+    }),
+    ...createListAddEditHandlers({
+      client,
+      syncApproverDmMessages,
       findRosterSnapshot,
     }),
     handleListAddViewEvidenceButton: createListAddViewEvidenceButtonHandler({ client }),

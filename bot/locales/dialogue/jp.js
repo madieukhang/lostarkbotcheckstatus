@@ -442,6 +442,14 @@ export default {
       originalMissing: { title: '元の項目がありませんの', description: '完了する前に別の場所から重複項目が削除されたようですわ。', tip: '/la-list add をもう一度実行して新しく登録してくださいませ' },
       processingTitle: '判断を保存中ですの',
     },
+    editModal: {
+      title: '編集 · {name}',
+      reasonLabel: '理由 (任意)',
+      reasonPlaceholder: '空欄なら今の理由のままにしますわ',
+      imageLabel: '証拠スクリーンショット (任意)',
+      imageReplaceLabel: '新しい証拠スクリーンショット (任意)',
+      noChanges: { title: '変更がありませんの', description: 'この申請を更新するには、理由を変更するか画像を添付してくださいませ。' },
+    },
   },
   notes: {
     countLine: 'メモ {count} 件 · 最初は {date}',

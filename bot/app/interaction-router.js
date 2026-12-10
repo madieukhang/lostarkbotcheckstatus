@@ -35,6 +35,7 @@ import { handleStatsCommand } from '../handlers/meta/stats.js';
 import { handleHelpCommand, handleHelpSelect } from '../handlers/meta/help.js';
 import { createOcrModeCommandHandler } from '../handlers/list/check/mode.js';
 import { LIST_FORM_IDS } from '../handlers/list/form/fields.js';
+import { APPROVAL_EDIT_IDS } from '../handlers/list/add/approvalEdit.js';
 import { respondWithEntryNames } from '../handlers/list/services/entrySuggestions.js';
 
 // The /la-list subcommands whose `name` searches the entries this server may see.
@@ -205,6 +206,11 @@ export function createButtonRoutes(listHandlers) {
       handle: (interaction) => listHandlers.handleListAddApprovalButton(interaction),
     },
     {
+      prefixes: [APPROVAL_EDIT_IDS.buttonPrefix],
+      label: '[list] Approval edit button error:',
+      handle: (interaction) => listHandlers.handleListAddEditButton(interaction),
+    },
+    {
       prefixes: ['listadd_viewevidence:'],
       label: '[list] View evidence button error:',
       handle: (interaction) => listHandlers.handleListAddViewEvidenceButton(interaction),
@@ -325,6 +331,11 @@ export function createModalRoutes(listHandlers) {
       prefixes: [WHITELIST_SUP_AUTO_IDS.modalPrefix],
       label: '[la-whitelist-sup-auto] Form error:',
       handle: handleWhitelistSupAutoModal,
+    },
+    {
+      prefixes: [APPROVAL_EDIT_IDS.modalPrefix],
+      label: '[list] Approval edit modal error:',
+      handle: (interaction) => listHandlers.handleListAddEditModal(interaction),
     },
   ];
 }

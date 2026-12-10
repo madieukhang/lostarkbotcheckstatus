@@ -1,5 +1,7 @@
 # Changelog
 
+- List approval DMs: added an Edit button on single approval cards (including member add/edit requests and support auto-whitelist proposals) so assigned approvers can update the reason and attach or replace an evidence screenshot before approving, syncing every approver DM in place and preserving the Artist buff table alongside any custom reason on both the approval card and the approved Notify broadcast.
+
 - `/la-list multiadd` & list add hardening: keep `PendingApproval` alive with a Retry button when `lostark.bible` fails mid-batch (and queue retryable rows with DM fallback on 15-minute token expiry for direct Officer confirms), claim preview confirm/cancel synchronously before the first `await` to block double-click races, widen list duplicate lookup to `[name, ...roster.allCharacters]` and classify Mongo `E11000` races as skipped duplicates, keep delivered bulk `PendingApproval` documents intact if saving DM references fails, skip unnecessary 200 ms rehost delays on image-less rows, and move `raid` to Required columns on the template embed.
 
 - `/la-check` snapshot refresh: keep the 7-day cadence for complete snapshots while allowing thin snapshots missing CP or server (such as offline search-direct records) to upgrade after 24 hours when the scrape worker is online, within the existing 3-name per-check cap.

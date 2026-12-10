@@ -551,6 +551,14 @@ export default {
       originalMissing: { title: 'The original entry is gone', description: 'The duplicate entry was removed elsewhere before this action completed.', tip: 'Run /la-list add again to create a fresh entry' },
       processingTitle: 'Saving the decision',
     },
+    editModal: {
+      title: 'Edit · {name}',
+      reasonLabel: 'Reason (optional)',
+      reasonPlaceholder: 'Leave empty to keep the current reason',
+      imageLabel: 'Evidence screenshot (optional)',
+      imageReplaceLabel: 'Replace evidence screenshot (optional)',
+      noChanges: { title: 'Nothing changed', description: 'Update the reason or attach an image to edit this approval request.' },
+    },
   },
   notes: {
     countLine: '{count} notes · first on {date}',

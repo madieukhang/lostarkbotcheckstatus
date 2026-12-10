@@ -42,6 +42,8 @@ const pendingApprovalSchema = new mongoose.Schema({
     default: '',
   },
   reason: { type: String, default: '' },
+  /** Set when an approver edits the reason before approving; keeps the auto-whitelist buff table alongside their custom note. */
+  reasonEdited: { type: Boolean, default: false },
   raid: { type: String, default: '' },
   logsUrl: { type: String, default: '' },
   /** Auto-whitelist proposals only: each gate's 3-DPS buff averages, in tenths of a percent, for the card's buff table */

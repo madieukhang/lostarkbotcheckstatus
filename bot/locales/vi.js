@@ -11,6 +11,7 @@ const vi = {
     actions: {
       approve: 'Duyệt',
       reject: 'Từ chối',
+      edit: 'Sửa',
       approved: 'Đã duyệt',
       rejected: 'Đã từ chối',
       processed: 'Đã xử lý',

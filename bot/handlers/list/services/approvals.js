@@ -49,9 +49,45 @@ export function createApprovalMessageUpdater({ interaction, payload, lang, syncA
   return async (buildPayload) => {
     await editPayload(interaction, buildPayload(lang));
     await syncApproverDmMessages(payload, buildPayload, {
-      excludeMessageId: interaction.message.id,
+      excludeMessageId: interaction.message?.id || '',
     });
   };
+}
+
+/**
+ * Build the persistent action row for a single pending approval DM card.
+ * Shared by initial delivery and post-edit redraws so every approver DM
+ * keeps identical Approve, Reject, Edit, and optional View evidence controls.
+ * @param {object} payload - pending approval document
+ * @param {string} [lang='en'] - viewer language
+ * @returns {ActionRowBuilder}
+ */
+export function buildListAddApprovalActionRow(payload, lang = 'en') {
+  const buttons = [
+    new ButtonBuilder()
+      .setCustomId(`listadd_approve:${payload.requestId}`)
+      .setLabel(t('common.actions.approve', lang))
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`listadd_reject:${payload.requestId}`)
+      .setLabel(t('common.actions.reject', lang))
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId(`listadd_edit:${payload.requestId}`)
+      .setEmoji('✏️')
+      .setLabel(t('common.actions.edit', lang))
+      .setStyle(ButtonStyle.Secondary),
+  ];
+  if (payload.imageMessageId || payload.imageUrl) {
+    buttons.push(
+      new ButtonBuilder()
+        .setCustomId(`listadd_viewevidence:${payload.requestId}`)
+        .setEmoji('📎')
+        .setLabel(t('common.actions.viewEvidence', lang))
+        .setStyle(ButtonStyle.Secondary),
+    );
+  }
+  return new ActionRowBuilder().addComponents(buttons);
 }
 
 // The add is waiting on this read, so it gets a short budget.
@@ -220,37 +256,13 @@ export function createApprovalServices({
       return { success: false, reason: 'No approver user IDs configured. Set SENIOR_APPROVER_IDS or OFFICER_APPROVER_IDS in env.' };
     }
 
-    const buildRow = (lang) => {
-      // Buttons are persistent; the evidence button resolves a fresh URL on click.
-      const buttons = [
-        new ButtonBuilder()
-          .setCustomId(`listadd_approve:${payload.requestId}`)
-          .setLabel(t('common.actions.approve', lang))
-          .setStyle(ButtonStyle.Success),
-        new ButtonBuilder()
-          .setCustomId(`listadd_reject:${payload.requestId}`)
-          .setLabel(t('common.actions.reject', lang))
-          .setStyle(ButtonStyle.Danger),
-      ];
-      if (payload.imageMessageId || payload.imageUrl) {
-        buttons.push(
-          new ButtonBuilder()
-            .setCustomId(`listadd_viewevidence:${payload.requestId}`)
-            .setEmoji('📎')
-            .setLabel(t('common.actions.viewEvidence', lang))
-            .setStyle(ButtonStyle.Secondary)
-        );
-      }
-      return new ActionRowBuilder().addComponents(buttons);
-    };
-
     const snapshot = await findOrReadRosterSnapshot(payload.name);
     const delivery = await deliverApprovalDms({
       approverIds,
       logPrefix: '[list]',
       buildMessage: (lang) => ({
         embeds: [buildListAddApprovalEmbed(guild, payload, { ...options, snapshot, lang })],
-        components: [buildRow(lang)],
+        components: [buildListAddApprovalActionRow(payload, lang)],
       }),
     });
     // The requester's sent-for-approval card reuses this read.

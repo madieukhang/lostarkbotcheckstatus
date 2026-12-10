@@ -11,6 +11,7 @@ const en = {
     actions: {
       approve: 'Approve',
       reject: 'Reject',
+      edit: 'Edit',
       approved: 'Approved',
       rejected: 'Rejected',
       processed: 'Processed',

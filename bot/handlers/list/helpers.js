@@ -436,10 +436,16 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en') {
 }
 
 // An auto-whitelist proposal's buff table: one row per gate, G1 first, under
-// the same header icons as the /la-whitelist-sup-auto panel. Proposals saved
-// before the gates were stored fall back to their reason text.
-function autoGatesField(context) {
-  return buildAutoGatesBuffField(context.payload?.autoGates, context.lang) || reasonField(context);
+// the same header icons as the /la-whitelist-sup-auto panel. When an approver
+// edits the reason before approving, the custom note appears right below the
+// table so neither the buff data nor the approver's note is lost. Proposals
+// saved before the gates were stored fall back to their reason text.
+function autoGatesFields(context) {
+  const buffField = buildAutoGatesBuffField(context.payload?.autoGates, context.lang);
+  if (!buffField) return [reasonField(context)];
+  return context.payload?.reasonEdited
+    ? [buffField, reasonField(context)]
+    : [buffField];
 }
 
 // Artist as the requester, with the log the proposal came from.
@@ -468,7 +474,7 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.footer', lang)}`,
     color: (listColor) => listColor,
-    reason: reasonField,
+    reasonFields: (context) => [reasonField(context)],
     requester: ({ payload }) => formatRequesterValue(payload.requestedByDisplayName, payload.requestedByUserId),
     showsRequestId: true,
   },
@@ -484,7 +490,7 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     footer: (lang) => t('dialogue.approval.requester.footer', lang),
     // Blurple marks a request still waiting, whatever list it targets.
     color: () => COLORS.info,
-    reason: reasonField,
+    reasonFields: (context) => [reasonField(context)],
     requester: null,
     showsRequestId: true,
   },
@@ -499,7 +505,7 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     }, { index: seedOf(payload.requestId) }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.footer', lang, { days: REJECTION_COOLDOWN_DAYS })}`,
     color: (listColor) => listColor,
-    reason: autoGatesField,
+    reasonFields: autoGatesFields,
     requester: artistRequesterValue,
     showsRequestId: false,
   },
@@ -592,7 +598,7 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
       { name: `🌐 ${t('dialogue.approval.fields.scope', lang)}`, value: t(`dialogue.approval.scopeTag.${payload.scope === 'server' ? 'local' : 'global'}`, lang), inline: true },
       ...approvalStatFields(snapshot, lang),
     ]),
-    view.reason(context),
+    ...view.reasonFields(context),
   ];
 
   // Tracked alts give the approver "is this the right person?" context
