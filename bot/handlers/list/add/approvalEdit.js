@@ -55,8 +55,10 @@ const SINGLE_APPROVAL_FILTER = Object.freeze({
 
 const MODAL_TITLE_LIMIT = 45;
 
+// A request waiting on the duplicate keep or add-to-history choice counts as
+// busy: an edit would redraw that card back to a pending approval card.
 function isApprovalBusy(payload, nowMs) {
-  if (payload?.processingAction) return true;
+  if (payload?.processingAction || payload?.duplicateEntryId) return true;
   if (!payload?.processingUntil) return false;
   return new Date(payload.processingUntil).getTime() > nowMs;
 }
@@ -261,6 +263,7 @@ export function createListAddEditHandlers({
         requestId,
         approverIds: interaction.user.id,
         processingAction: { $in: [null, ''] },
+        duplicateEntryId: { $in: [null, ''] },
         $or: [{ processingUntil: null }, { processingUntil: { $lte: nowDate } }],
       },
       { $set: patch },

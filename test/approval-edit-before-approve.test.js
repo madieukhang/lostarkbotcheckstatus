@@ -499,3 +499,34 @@ test('a raw web-shaped PendingApproval without reasonEdited still opens and rend
   const embed = buildListAddApprovalEmbed(OWNER_GUILD, webPending, { lang: 'en' });
   assert.equal(fieldByName(embed, t('dialogue.approval.fields.reason', 'en'))?.value, 'Submitted from lostarkweb');
 });
+
+test('Edit stays closed while the request waits on the duplicate keep or add-to-history choice', async (tCtx) => {
+  const store = setupDbMocks(tCtx, regularPayload({ duplicateEntryId: 'existing-entry-1' }), 'en');
+  const replies = [];
+  const followUps = [];
+  const { handleListAddEditButton, handleListAddEditModal } = createListAddEditHandlers({
+    client: { guilds: { cache: new Map() } },
+    syncApproverDmMessages: async () => assert.fail('the duplicate card must not be redrawn as a pending card'),
+  });
+
+  await handleListAddEditButton({
+    customId: 'listadd_edit:req-regular-1',
+    user: { id: 'approver-1', tag: 'u#1' },
+    showModal: async () => assert.fail('must not open the modal during the duplicate choice'),
+    reply: async (payload) => { replies.push(payload); },
+  });
+  assert.match(replies.at(-1).embeds[0].toJSON().title, /in progress/i);
+
+  // A modal opened before the duplicate card appeared is refused on submit.
+  await handleListAddEditModal({
+    customId: 'listadd_edit_modal:req-regular-1',
+    user: { id: 'approver-1', tag: 'mod#1' },
+    message: { id: 'msg-1' },
+    fields: modalFields({ reason: 'Late edit' }),
+    deferUpdate: async () => {},
+    editReply: async () => assert.fail('must not redraw over the duplicate card'),
+    followUp: async (payload) => { followUps.push(payload); },
+  });
+  assert.equal(store.get().reason, 'Left G2 after first wipe');
+  assert.match(followUps.at(-1).embeds[0].toJSON().title, /in progress/i);
+});

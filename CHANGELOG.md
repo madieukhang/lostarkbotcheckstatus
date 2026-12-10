@@ -1,5 +1,7 @@
 # Changelog
 
+- List approvals: the approver Edit button stays closed while a request waits on the duplicate keep or add-to-history choice, so it can no longer turn that card back into a pending approval.
+
 - List edit approvals: each approver DM shows the edit approval title in that approver's own language, the same title the card keeps when redrawn.
 
 - List approvals: when an approved edit closes with a notice (entry gone or changed, move blocked, scope race, Trusted block), every approver DM shows it instead of the others staying on "Processing".
