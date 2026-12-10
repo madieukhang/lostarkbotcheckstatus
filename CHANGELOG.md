@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-evidence public:true` no longer names the reporter, even when an officer posts it.
+
 - `/la-whitelist-sup-auto`: the three switch states (proposals, 📸 buff photo, 🔀 alt branch) share one line at the top of the panel.
 
 - `/la-whitelist-sup-auto`: the shared alt branch shows as a 🔀 row under the class rows and a 🔀 status line; a 🔀 button opens its four-field form (Brand, Atk, Identity, Identity Z2) and a second 🔀 button switches it on or off. The reset note names the alt branch defaults (90 / 90 / 80 / 80).

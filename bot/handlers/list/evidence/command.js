@@ -173,9 +173,10 @@ export function createEvidenceHandlers({ client }) {
 
       // Officer privilege also unlocks the "Added by" field on the
       // evidence embed (same gate /la-list view uses for the same
-      // ephemeral reply path).
+      // ephemeral reply path). A public reply never names the reporter,
+      // since everyone in the channel reads it.
       const evidenceEmbed = buildEvidenceEmbed(decorated, displayUrl, {
-        includeAddedBy: isPrivileged,
+        includeAddedBy: isPrivileged && !usePublic,
         lang,
       });
 

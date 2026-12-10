@@ -150,3 +150,54 @@ test('/la-evidence defers the reply before querying MongoDB for locale', async (
   assert.equal(order[0], 'deferReply', `expected deferReply first, got: ${order.join(' -> ')}`);
   assert.ok(order.indexOf('connectDB') < order.indexOf('UserPreference.findOne'), `expected connectDB before locale query, got: ${order.join(' -> ')}`);
 });
+
+test('/la-evidence public:true hides the reporter even for an officer', async (t) => {
+  const { default: mongoose } = await import('mongoose');
+  const { default: GuildConfig } = await import('../bot/models/GuildConfig.js');
+  const { default: Blacklist } = await import('../bot/models/Blacklist.js');
+  const { default: config } = await import('../bot/config.js');
+  const { disconnectDB } = await import('../bot/db.js');
+  const { clearUserLanguageCache } = await import('../bot/services/i18n/index.js');
+  const { createEvidenceHandlers } = await import('../bot/handlers/list/evidence/command.js');
+
+  const officerId = 'evidence-officer-public';
+  config.officerApproverIds.push(officerId);
+  clearUserLanguageCache();
+  t.after(async () => {
+    config.officerApproverIds.splice(config.officerApproverIds.indexOf(officerId), 1);
+    clearUserLanguageCache();
+    await disconnectDB();
+  });
+
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(Blacklist, 'find', () => ({
+    collation: () => ({
+      lean: async () => [{
+        _id: 'entry-1',
+        name: 'Tenshi',
+        reason: 'Griefing report',
+        addedBy: 'reporter-1',
+        addedByDisplayName: 'SecretReporter',
+        scope: 'global',
+      }],
+    }),
+  }));
+
+  const sent = [];
+  const { handleListEvidenceCommand } = createEvidenceHandlers({ client: {} });
+  await handleListEvidenceCommand({
+    guild: { id: 'guild-1' },
+    user: { id: officerId },
+    options: {
+      getString: () => 'Tenshi',
+      getBoolean: () => true,
+    },
+    deferReply: async () => {},
+    editReply: async (payload) => { sent.push(payload); },
+  });
+
+  const json = JSON.stringify(sent.at(-1)?.embeds?.map((e) => (e.toJSON ? e.toJSON() : e)));
+  assert.ok(json.includes('Tenshi'), `expected the evidence card, got: ${json}`);
+  assert.ok(!json.includes('SecretReporter'), 'a public reply must not name the reporter');
+});
