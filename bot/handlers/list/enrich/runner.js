@@ -327,17 +327,23 @@ export async function beginEnrichScan({
     startedAt,
   });
   const stopRow = buildStopButtonRow(sessionId, { lang });
-  await replyEditor.edit({
-    content: '',
-    embeds: [buildEnrichProgressEmbed({
-      entry: found.entry,
-      foundType: found.type,
-      meta,
-      progress: initialProgress,
-      lang,
-    })],
-    components: [stopRow],
-  });
+  try {
+    await replyEditor.edit({
+      content: '',
+      embeds: [buildEnrichProgressEmbed({
+        entry: found.entry,
+        foundType: found.type,
+        meta,
+        progress: initialProgress,
+        lang,
+      })],
+      components: [stopRow],
+    });
+  } catch (err) {
+    // The scan never starts, so nothing else would unregister it.
+    unregisterScan(sessionId);
+    throw err;
+  }
 
   return {
     sessionId,

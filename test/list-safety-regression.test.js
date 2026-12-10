@@ -18,7 +18,9 @@ import { buildScopedListQuery, invalidateGuildConfig } from '../bot/utils/scope.
 import { createListEditCommandHandler } from '../bot/handlers/list/edit/command.js';
 import { handleApprovedEditRequest } from '../bot/handlers/list/add/editApproval.js';
 import { createEnrichHandlers } from '../bot/handlers/list/enrich/index.js';
-import { createEnrichSession, clearEnrichSession } from '../bot/handlers/list/enrich/state.js';
+import { createEnrichSession, clearEnrichSession, getEnrichSession } from '../bot/handlers/list/enrich/state.js';
+import { beginEnrichScan } from '../bot/handlers/list/enrich/runner.js';
+import { getScan } from '../bot/utils/scanSession.js';
 
 for (const protectedAlt of [true, false]) {
   test(`enrich confirm enforces the current Trusted roster boundary (protected=${protectedAlt})`, async t => {
@@ -258,4 +260,39 @@ test('enrich confirm still announces the added alts when the read after the writ
   });
   assert.equal(broadcasts.length, 1);
   assert.deepEqual(broadcasts[0].allCharacters, ['Original', 'Newalt']);
+});
+
+test('a transient database error on enrich confirm keeps the session for another click', async t => {
+  clearUserLanguageCache();
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  const session = createEnrichSession({
+    callerId: 'officer', type: 'black', entryId: '9'.repeat(24), entryName: 'Original',
+    newAlts: [{ name: 'Newalt' }], scanStats: {},
+  });
+  t.after(async () => { clearEnrichSession(session.sessionId); clearUserLanguageCache(); await disconnectDB(); });
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(Blacklist, 'findById', () => ({ lean: async () => { throw new Error('connection reset'); } }));
+  const { handleListEnrichConfirmButton } = createEnrichHandlers({ services: { broadcastListChange: async () => {} } });
+  await assert.rejects(handleListEnrichConfirmButton({
+    customId: `list:confirm:${session.sessionId}`, user: { id: 'officer' },
+    deferUpdate: async () => {}, editReply: async () => {},
+  }), /connection reset/);
+  assert.ok(getEnrichSession(session.sessionId), 'the session stays so Confirm can be clicked again');
+});
+
+test('an enrich scan whose first progress edit fails is not left registered', async t => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const sessionId = (0.5).toString(36).slice(2, 10);
+  await assert.rejects(beginEnrichScan({
+    interaction: { user: { id: 'officer' } },
+    name: 'Original',
+    existingSession: null,
+    resolvedCap: 10,
+    replyEditor: { edit: async () => { throw new Error('Unknown Webhook'); } },
+    found: { entry: { name: 'Original', allCharacters: ['Original'] }, type: 'black' },
+    meta: {},
+    guildMembers: [],
+    lang: 'en',
+  }), /Unknown Webhook/);
+  assert.equal(getScan(sessionId), undefined);
 });

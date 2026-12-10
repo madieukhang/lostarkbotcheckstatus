@@ -356,48 +356,57 @@ export function createEnrichHandlers({ services }) {
     await deferUpdate(interaction);
 
     const Model = MODELS_BY_TYPE[session.type];
-
-    await connectDB();
     const altNames = session.newAlts.map((a) => a.name);
     if (altNames.length === 0) {
       await editAlert(interaction, {
         kind: NoticeKind.EMPTY,
         ...t('dialogue.enrich.nothing', lang),
       }, { components: [] });
-      clearEnrichSession(sessionId);
       return;
     }
 
-    const currentEntry = await Model.findById(session.entryId).lean();
+    // The session was taken above so a second click cannot write twice. A
+    // database error up to and including the write gives it back, so Confirm
+    // can be clicked again; the write itself is safe to repeat ($addToSet).
+    let currentEntry;
+    let trusted;
+    let updateResult;
+    try {
+      await connectDB();
+      currentEntry = await Model.findById(session.entryId).lean();
+      // Confirm can arrive minutes after discovery; enforce the same Trusted
+      // roster boundary as manual edits using the current protected names.
+      trusted = currentEntry ? await findTrustedEditConflict(currentEntry, altNames) : null;
+      if (currentEntry && !trusted) {
+        updateResult = await Model.updateOne(
+          { _id: session.entryId },
+          {
+            $addToSet: { allCharacters: { $each: altNames } },
+            // Stronghold scan is bible-sourced; refresh source + timestamp so
+            // a later re-enrich-when-stale loop can tell this entry was
+            // touched recently. Keeps semantics aligned with /la-list add.
+            $set: { enrichmentSource: 'bible', enrichedAt: new Date() },
+          }
+        );
+      }
+    } catch (err) {
+      refreshEnrichSession(session);
+      throw err;
+    }
+
     if (!currentEntry) {
       await editAlert(interaction, {
         kind: NoticeKind.EMPTY,
         ...t('dialogue.enrich.noEntry', lang, { name: session.entryName }),
       }, { components: [] });
-      clearEnrichSession(sessionId);
       return;
     }
-    // Confirm can arrive minutes after discovery; enforce the same Trusted
-    // roster boundary as manual edits using the current protected names.
-    const trusted = await findTrustedEditConflict(currentEntry, altNames);
     if (trusted) {
       await editEmbed(interaction, buildTrustedBlockEmbed(currentEntry.name, trusted.reason, {
         via: trusted.name, lang, record: await findRosterSnapshot(currentEntry.name),
       }), { components: [] });
-      clearEnrichSession(sessionId);
       return;
     }
-
-    const updateResult = await Model.updateOne(
-      { _id: session.entryId },
-      {
-        $addToSet: { allCharacters: { $each: altNames } },
-        // Stronghold scan is bible-sourced; refresh source + timestamp so
-        // a later re-enrich-when-stale loop can tell this entry was
-        // touched recently. Keeps semantics aligned with /la-list add.
-        $set: { enrichmentSource: 'bible', enrichedAt: new Date() },
-      }
-    );
 
     // Broadcast the enrichment to the guild notify channels, mirroring the
     // /la-list add/edit cards. Fetch the just-updated entry so the card's
@@ -431,8 +440,6 @@ export function createEnrichHandlers({ services }) {
         ).catch((err) => console.warn('[enrich] Broadcast failed:', err?.message || err));
       }
     }
-
-    clearEnrichSession(sessionId);
 
     try {
       await editEmbed(interaction, buildEnrichSuccessEmbed(session, updateResult, lang, { trackedTotal }), {
