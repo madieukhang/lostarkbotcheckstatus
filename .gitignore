@@ -1,7 +1,7 @@
 # Dependencies
 node_modules/
 
-# Environment variables – NEVER commit secrets
+# Environment variables: NEVER commit secrets
 .env
 
 # Legacy/local runtime data (Thaemine monitor state now lives in MongoDB)

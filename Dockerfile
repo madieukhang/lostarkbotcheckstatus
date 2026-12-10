@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────
-# Dockerfile – Lost Ark Discord Bot
+# Dockerfile: Lost Ark Discord Bot
 # ─────────────────────────────────────────────
 
 # Official Node 24 LTS slim image; the Debian release is pinned so a base
@@ -9,7 +9,7 @@ FROM node:24-bookworm-slim
 # Set working directory inside the container
 WORKDIR /app
 
-# Railway injects PORT but this bot doesn't need it; set NODE_ENV explicitly
+# Railway injects PORT, which the internal bridge listens on when INTERNAL_API_SECRET is set; set NODE_ENV explicitly
 ENV NODE_ENV=production
 
 # Copy package files first so Docker can cache the npm install layer
