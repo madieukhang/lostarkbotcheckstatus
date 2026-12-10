@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { ButtonStyle } from 'discord.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 
 import { connectDB } from '../../../db.js';
@@ -23,23 +23,9 @@ import {
 } from '../helpers.js';
 import { buildDeliveryFailedAlert } from '../services/mutationFlow.js';
 import { buildImageQuotaAlert, takeEvidenceUploads } from '../../../utils/evidenceQuota.js';
+import { buildMultiaddRetryRow } from './ui.js';
 
 const FALLBACK_PENDING_TTL_MS = 5 * 60 * 1000;
-
-function buildDirectRetryRow(requestId, count, lang) {
-  return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`multiadd_confirm:${requestId}`)
-      .setLabel(t('common.actions.retryRows', lang, { count }))
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('🔄'),
-    new ButtonBuilder()
-      .setCustomId(`multiadd_cancel:${requestId}`)
-      .setLabel(t('common.actions.cancel', lang))
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('✖️'),
-  );
-}
 
 const MULTIADD_CONFIRM_STATE_RULES = Object.freeze([
   { state: 'expired', matches: ({ pending }) => !pending },
@@ -194,7 +180,14 @@ export function createMultiaddConfirmButtonHandler(deps) {
           rows: retryableRows,
           errors: [],
         });
-        components = [buildDirectRetryRow(retryRequestId, retryableRows.length, lang)];
+        components = [buildMultiaddRetryRow({
+          retryCustomId: `multiadd_confirm:${retryRequestId}`,
+          dismissCustomId: `multiadd_cancel:${retryRequestId}`,
+          dismissLabelKey: 'common.actions.cancel',
+          dismissStyle: ButtonStyle.Secondary,
+          count: retryableRows.length,
+          lang,
+        })];
       }
 
       const summaryEmbed = buildBulkSummaryEmbed(results, pending, lang);

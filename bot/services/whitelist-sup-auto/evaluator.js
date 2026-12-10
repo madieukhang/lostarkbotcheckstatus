@@ -11,11 +11,6 @@ import {
   SUPPORT_CLASSES,
 } from '../../models/WhitelistSupAutoConfig.js';
 
-// LOA Logs buffedBy skill/buff IDs for Bard's two separate identity columns:
-// Z1 = Serenade of Courage (5% / 10% / 15%), Z2 = Major Chord (1/2/3 bar).
-export const BARD_Z1_BUFF_IDS = Object.freeze(['211400', '211410', '211420']);
-export const BARD_Z2_BUFF_IDS = Object.freeze(['214022', '214025', '214028']);
-
 export const AGGREGATION_MODE = Object.freeze({
   UNWEIGHTED: 'unweighted',
   WEIGHTED: 'weighted',
@@ -80,10 +75,6 @@ for (const spec of ELIGIBLE_RAID_SPECS) {
   }
 }
 
-const RAID_GATES_BY_LABEL = new Map(
-  ELIGIBLE_RAID_SPECS.map((spec) => [spec.label, spec.gates]),
-);
-
 /**
  * Resolve an incoming raidKey + difficulty pair to its eligible LoaLogs raid
  * label and required gate list, or null when ineligible (Act 4, Solo, Guardian, other Normal modes, unknown).
@@ -96,16 +87,6 @@ export function resolveEligibleRaid(raidKey, difficulty) {
   const dKey = String(difficulty || '').trim().toLowerCase();
   const spec = ELIGIBLE_RAID_MAP.get(`${rKey}::${dKey}`);
   return spec ? { label: spec.label, gates: [...spec.gates] } : null;
-}
-
-/**
- * Return the required gate list for a canonical LoaLogs raid label.
- * @param {string} raidLabel
- * @returns {string[]}
- */
-export function getRequiredGatesForRaidLabel(raidLabel) {
-  const gates = RAID_GATES_BY_LABEL.get(String(raidLabel || '').trim());
-  return gates ? [...gates] : [];
 }
 
 /**
@@ -171,7 +152,7 @@ export function isValidThresholdValue(value) {
  * @param {unknown} value
  * @returns {bigint | null}
  */
-export function parseNonNegativeBigInt(value) {
+function parseNonNegativeBigInt(value) {
   if (typeof value === 'bigint') return value >= 0n ? value : null;
   if (typeof value === 'number') {
     if (!Number.isSafeInteger(value) || value < 0) return null;
@@ -422,6 +403,42 @@ export function evaluateBardIdentityEffective(
   };
 }
 
+function evaluateClassSupportBuffs(className, dpsRows, classThresholds, options) {
+  if (className !== 'Bard') {
+    return evaluateSupportBuffs(dpsRows, classThresholds, options);
+  }
+
+  const baseThresholds = {
+    brand: classThresholds?.brand,
+    buffAtk: classThresholds?.buffAtk,
+    // Bard's Z1/Z2 identity is evaluated with effective 3-bar math below.
+    identity: 0,
+  };
+  const buffResult = evaluateSupportBuffs(dpsRows, baseThresholds, options);
+  if (!buffResult.ok) return buffResult;
+
+  const bardIdentity = evaluateBardIdentityEffective(dpsRows, classThresholds, options);
+  if (!bardIdentity.ok) return bardIdentity;
+
+  return {
+    ok: true,
+    passed: buffResult.passed && bardIdentity.passed,
+    metrics: {
+      brandTenths: buffResult.metrics.brandTenths,
+      buffAtkTenths: buffResult.metrics.buffAtkTenths,
+      identityTenths: bardIdentity.z1.effTenths,
+      identityZ2Tenths: bardIdentity.z2.effTenths,
+      bardBreakdown: bardIdentity.bardBreakdown,
+    },
+    formatted: {
+      brand: buffResult.formatted.brand,
+      buffAtk: buffResult.formatted.buffAtk,
+      identity: formatTenthsPercent(bardIdentity.z1.effTenths),
+      identityZ2: formatTenthsPercent(bardIdentity.z2.effTenths),
+    },
+  };
+}
+
 /**
  * Evaluate a full support encounter candidate against the shared config.
  * @param {object} candidate
@@ -446,49 +463,12 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   if (!specCheck.ok) return { ok: false, reason: specCheck.reason };
 
   const classThresholds = config.thresholds?.[specCheck.className];
-  if (specCheck.className === 'Bard') {
-    const baseThresholds = {
-      brand: classThresholds?.brand,
-      buffAtk: classThresholds?.buffAtk,
-      // Bard's Z1/Z2 identity is evaluated with effective 3-bar math below.
-      identity: 0,
-    };
-    const buffResult = evaluateSupportBuffs(candidate?.dpsRows, baseThresholds, options);
-    if (!buffResult.ok) return buffResult;
-
-    const bardIdentity = evaluateBardIdentityEffective(candidate?.dpsRows, classThresholds, options);
-    if (!bardIdentity.ok) return bardIdentity;
-
-    const metrics = {
-      brandTenths: buffResult.metrics.brandTenths,
-      buffAtkTenths: buffResult.metrics.buffAtkTenths,
-      identityTenths: bardIdentity.z1.effTenths,
-      identityZ2Tenths: bardIdentity.z2.effTenths,
-      bardBreakdown: bardIdentity.bardBreakdown,
-    };
-    const formatted = {
-      brand: buffResult.formatted.brand,
-      buffAtk: buffResult.formatted.buffAtk,
-      identity: formatTenthsPercent(bardIdentity.z1.effTenths),
-      identityZ2: formatTenthsPercent(bardIdentity.z2.effTenths),
-    };
-    if (!buffResult.passed || !bardIdentity.passed) {
-      return { ok: false, reason: 'below_threshold', metrics, formatted };
-    }
-    return {
-      ok: true,
-      passed: true,
-      raidLabel: raid.label,
-      requiredGates: raid.gates,
-      gate,
-      supportName,
-      className: specCheck.className,
-      metrics,
-      formatted,
-    };
-  }
-
-  const buffResult = evaluateSupportBuffs(candidate?.dpsRows, classThresholds, options);
+  const buffResult = evaluateClassSupportBuffs(
+    specCheck.className,
+    candidate?.dpsRows,
+    classThresholds,
+    options,
+  );
   if (!buffResult.ok) return buffResult;
   if (!buffResult.passed) {
     return {

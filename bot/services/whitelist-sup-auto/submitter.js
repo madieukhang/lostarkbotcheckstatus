@@ -145,19 +145,22 @@ export function createAutoWhitelistSubmitter({
   const PendingModel = models.PendingApproval || PendingApproval;
   const StateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
 
+  const collisionSources = [
+    { model: TrustedModel, reason: 'trusted' },
+    { model: BlacklistModel, reason: 'already_blacklisted' },
+    { model: WatchlistModel, reason: 'already_watchlisted' },
+    { model: WhitelistModel, reason: 'already_whitelisted' },
+  ];
+
   async function findExistingListCollision(supportName) {
     const query = buildNameRosterQuery([supportName]);
-    const [trusted, blacklisted, watchlisted, whitelisted] = await Promise.all([
-      TrustedModel.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean(),
-      BlacklistModel.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean(),
-      WatchlistModel.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean(),
-      WhitelistModel.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean(),
-    ]);
-    if (trusted) return 'trusted';
-    if (blacklisted) return 'already_blacklisted';
-    if (watchlisted) return 'already_watchlisted';
-    if (whitelisted) return 'already_whitelisted';
-    return null;
+    const hits = await Promise.all(
+      collisionSources.map(({ model }) =>
+        model.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean()
+      ),
+    );
+    const matchIndex = hits.findIndex(Boolean);
+    return matchIndex >= 0 ? collisionSources[matchIndex].reason : null;
   }
 
   async function hasPendingWhitelistProposal(supportName) {
@@ -370,7 +373,9 @@ export function createAutoWhitelistSubmitter({
         { gate },
       );
     } catch (err) {
-      await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } }).catch(() => {});
+      await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } }).catch((releaseErr) => {
+        logger?.warn?.('[whitelist-sup-auto] Lease cleanup failed after proposal error:', releaseErr?.message || releaseErr);
+      });
       throw err;
     }
   }

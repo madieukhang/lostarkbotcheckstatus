@@ -613,7 +613,9 @@ export function dispatchEnrichCompletionDm({
       result: cumulativeResult,
       alts: cumulative.newAlts,
       lang,
-    }).catch(() => {});
+    }).catch((err) => {
+      console.warn('[enrich] Completion DM send failed (non-fatal):', err?.message || err);
+    });
   } catch (err) {
     console.warn('[enrich] DM dispatch failed:', err?.message || err);
   }

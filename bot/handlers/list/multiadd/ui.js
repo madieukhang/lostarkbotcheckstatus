@@ -130,3 +130,37 @@ export function buildPreviewReply(parsed, requestId, lang = 'en') {
     components: [confirmRow],
   };
 }
+
+/**
+ * Build the Retry + Cancel/Reject button row shown when Bible outages leave
+ * retryable rows pending on a bulk add batch.
+ * @param {object} options
+ * @param {string} options.retryCustomId - button customId for retrying remaining rows
+ * @param {string} options.dismissCustomId - button customId for cancelling/rejecting remaining rows
+ * @param {string} options.dismissLabelKey - locale key for the dismiss button label
+ * @param {number} options.dismissStyle - ButtonStyle for the dismiss button
+ * @param {number} options.count - number of remaining retryable rows
+ * @param {string} [options.lang='en'] - viewer locale
+ * @returns {import('discord.js').ActionRowBuilder}
+ */
+export function buildMultiaddRetryRow({
+  retryCustomId,
+  dismissCustomId,
+  dismissLabelKey,
+  dismissStyle,
+  count,
+  lang = 'en',
+}) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(retryCustomId)
+      .setLabel(t('common.actions.retryRows', lang, { count }))
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('🔄'),
+    new ButtonBuilder()
+      .setCustomId(dismissCustomId)
+      .setLabel(t(dismissLabelKey, lang))
+      .setStyle(dismissStyle)
+      .setEmoji('✖️'),
+  );
+}

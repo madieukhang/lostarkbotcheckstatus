@@ -37,7 +37,7 @@ function normalizeThresholdRow(row, className) {
  * @param {object | null | undefined} doc
  * @returns {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
  */
-export function normalizeWhitelistSupAutoConfig(doc) {
+function normalizeWhitelistSupAutoConfig(doc) {
   const thresholds = {};
   for (const className of SUPPORT_CLASSES) {
     thresholds[className] = normalizeThresholdRow(doc?.thresholds?.[className], className);

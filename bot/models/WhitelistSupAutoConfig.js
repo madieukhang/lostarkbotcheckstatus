@@ -24,7 +24,7 @@ export const DEFAULT_SUPPORT_THRESHOLDS = Object.freeze({
 // the same effective 3-bar formula as Serenade of Courage (Z1).
 export const DEFAULT_BARD_IDENTITY_Z2 = 60;
 
-export const DEFAULT_BARD_THRESHOLDS = Object.freeze({
+const DEFAULT_BARD_THRESHOLDS = Object.freeze({
   ...DEFAULT_SUPPORT_THRESHOLDS,
   identityZ2: DEFAULT_BARD_IDENTITY_Z2,
 });

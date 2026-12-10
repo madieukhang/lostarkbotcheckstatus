@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { ButtonStyle } from 'discord.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 
 import GuildConfig from '../../../models/GuildConfig.js';
@@ -12,6 +12,7 @@ import {
 import { getGuildLanguage, t } from '../../../services/i18n/index.js';
 import { buildApprovalRetryRow, formatRequesterValue, listTypeIcon } from '../helpers.js';
 import { createApprovalDecisionHandler, handleApprovalClaimError } from '../services/approvalInteraction.js';
+import { buildMultiaddRetryRow } from './ui.js';
 
 /**
  * Post the decision on a bulk add in the channel it was requested from. The
@@ -75,18 +76,14 @@ function buildRejectBreakdown(rows = []) {
 }
 
 function buildPartialRetryRow(requestId, count, lang) {
-  return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`multiaddapprove_approve:${requestId}`)
-      .setLabel(t('common.actions.retryRows', lang, { count }))
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('🔄'),
-    new ButtonBuilder()
-      .setCustomId(`multiaddapprove_reject:${requestId}`)
-      .setLabel(t('common.actions.reject', lang))
-      .setStyle(ButtonStyle.Danger)
-      .setEmoji('✖️'),
-  );
+  return buildMultiaddRetryRow({
+    retryCustomId: `multiaddapprove_approve:${requestId}`,
+    dismissCustomId: `multiaddapprove_reject:${requestId}`,
+    dismissLabelKey: 'common.actions.reject',
+    dismissStyle: ButtonStyle.Danger,
+    count,
+    lang,
+  });
 }
 
 function toStoredBulkRow(row) {
@@ -215,7 +212,7 @@ export function createMultiaddApprovalButtonHandler(deps) {
           content: null,
           embeds: [buildApprovedSummary(lang)],
           components: [buildPartialRetryRow(requestId, retryableRows.length, lang)],
-        }).catch(() => {});
+        }).catch((err) => console.warn('[multiadd] Partial retry DM card update failed:', err.message));
 
         await syncApproverDmMessages(
           payload,

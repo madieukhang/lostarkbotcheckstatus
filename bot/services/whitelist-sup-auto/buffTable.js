@@ -10,7 +10,7 @@ import { getSupportIconEmoji } from '../../models/SupportIcon.js';
 // The buff columns in table order: the uploaded game icon when the bot has
 // one, else the plain emoji. Only Bard measures Z2, so a table shows that
 // column only for rows that have it.
-export const BUFF_COLUMNS = Object.freeze({
+const BUFF_COLUMNS = Object.freeze({
   brand: Object.freeze({ iconKey: 'brand', fallback: '🎯' }),
   buffAtk: Object.freeze({ iconKey: 'atk', fallback: '⚔️' }),
   identity: Object.freeze({ iconKey: 'identity', fallback: '✨' }),
