@@ -92,7 +92,8 @@ export function createMultiaddHandlers({ client, services }) {
       await editAlert(interaction, {
         kind: NoticeKind.FAILURE,
         ...t('dialogue.multiadd.errors.parse', lang),
-        fields: [{ name: t('dialogue.common.fields.details', lang), value: parsed.error ? `\`${parsed.error}\`` : '', inline: false }],
+        // Discord refuses an empty field value, so the field needs an error to show.
+        fields: parsed.error ? [{ name: t('dialogue.common.fields.details', lang), value: `\`${parsed.error}\``, inline: false }] : [],
       });
       return;
     }

@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list multiadd`: the Excel download now gives up after 15 seconds and refuses a body over 1 MB, and a parse failure without details still shows its notice.
+
 - Internal bridge: `GET /internal/server-status` (Bearer `INTERNAL_API_SECRET`) returns the monitor's Thaemine status with `down` and `stale`, so RaidManage can hold its world-event reminders while the server is down.
 
 - Server monitor: the weekly maintenance now gets its own `@here` notice when Thaemine closes for it (🗓️ "closed for weekly maintenance"), separate from the unscheduled maintenance and crash notices; it is posted once, from the second down read.
