@@ -718,7 +718,7 @@ export default {
       title: 'Tự đề xuất Whitelist Support',
       on: 'Đang bật',
       off: 'Đang tắt',
-      summary: 'Khi bật, support đạt mọi ngưỡng của class đó ở mọi gate của một lần clear Hard hoặc Nightmare (riêng Belgardin tính cả Normal) sẽ được gửi qua approver duyệt vào whitelist. Không tự thêm nếu chưa có người duyệt.',
+      summary: 'Khi bật, support đạt mọi ngưỡng của class đó ở mọi gate của một lần clear Hard hoặc Nightmare (riêng Belgardin tính cả Normal) sẽ được gửi qua approver duyệt vào whitelist. Không tự thêm nếu chưa có người duyệt.\nKhi 📸 đang bật, Artist tự chụp bảng Party Buffs (G1 + G2) từ log public để đính kèm vào đơn duyệt; nếu chụp lỗi, đơn vẫn được gửi bình thường không kèm ảnh.',
       thresholds: 'Ngưỡng buff (phải đạt tất cả)',
       notes: { name: 'Lưu ý', value: '• Thứ tự cột: {order}.\n• Tính trung bình 3 DPS cùng party, không làm tròn lên (89.9% không đạt 90%).\n• Chỉ tính nhánh support: {builds}.\n• Bard: cột {z1} Identity là Z1 (Serenade of Courage), còn {z2} là Z2 (Major Chord) với ngưỡng riêng. Cả hai tính theo uptime 3-bar quy đổi: 1/3 thời gian 1-bar + 2/3 thời gian 2-bar + thời gian 3-bar.' },
       lastChange: 'Cập nhật gần nhất',
