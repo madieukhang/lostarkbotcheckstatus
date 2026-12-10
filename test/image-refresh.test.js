@@ -4,7 +4,6 @@ import { ChannelType, Client } from 'discord.js';
 import {
   hasEvidence,
   probeArchiveImage,
-  refreshImageUrl,
   refreshLegacyImageUrl,
   resolveDisplayImageUrl,
 } from '../bot/utils/imageRehost.js';
@@ -15,7 +14,7 @@ const evidenceMessage = (url) => ({
   attachments: [{ id: '300', filename: 'evidence.png', size: 1, url, proxy_url: url }],
 });
 
-test('refreshImageUrl asks Discord for a newly signed URL even when the message is cached', async t => {
+test('probeArchiveImage asks Discord for a newly signed URL even when the message is cached', async t => {
   const client = new Client({ intents: [] });
   t.after(() => client.destroy());
   const channel = client.channels._add({ id: '100', type: ChannelType.DM, recipients: [], last_message_id: null });
@@ -26,7 +25,7 @@ test('refreshImageUrl asks Discord for a newly signed URL even when the message 
     return evidenceMessage('https://cdn.test/fresh');
   };
 
-  assert.equal(await refreshImageUrl('200', '100', client), 'https://cdn.test/fresh');
+  assert.equal((await probeArchiveImage('200', '100', client)).url, 'https://cdn.test/fresh');
   assert.equal(restCalls, 1);
   assert.equal(channel.messages.cache.get('200').attachments.first().url, 'https://cdn.test/expired');
 });
@@ -56,7 +55,6 @@ test('probeArchiveImage reports a server error as not gone', async t => {
   t.mock.method(console, 'warn', () => {});
   const client = archiveClient(t, discordError({ status: 500 }));
   assert.deepEqual(await probeArchiveImage('200', '100', client), { url: '', gone: false });
-  assert.equal(await refreshImageUrl('200', '100', client), null);
 });
 
 test('a message without an attachment is gone', async t => {

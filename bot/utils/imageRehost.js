@@ -394,22 +394,6 @@ async function postToEvidenceChannel(channelId, { buffer, filename, title, detai
 }
 
 /**
- * Refresh a stored evidence image URL by re-fetching the message from
- * Discord. Discord re-signs the attachment URL with a fresh expiry on every
- * fetch, so this is the canonical way to get a working URL for an image
- * that was rehosted some time ago.
- *
- * @param {string} messageId
- * @param {string} channelId
- * @param {Client} client
- * @returns {Promise<string|null>} Fresh signed URL or null if message/channel
- *   no longer exists (deleted, channel removed, etc.)
- */
-export async function refreshImageUrl(messageId, channelId, client) {
-  return (await probeArchiveImage(messageId, channelId, client)).url || null;
-}
-
-/**
  * Copy one archived image into the database, keyed to its archive message.
  * Used by the syncimages backfill for images archived before the database
  * copy existed.
