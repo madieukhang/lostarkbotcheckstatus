@@ -6,7 +6,7 @@ import { STATUS } from './serverStatus.js';
 const DEFAULT_ALERT_CLAIM_MS = 2 * 60 * 1000;
 // The monitor checks at least every two minutes; a last check older than five
 // of those means it has stopped (chosen).
-export const SERVER_STATUS_STALE_MS = 10 * 60 * 1000;
+const SERVER_STATUS_STALE_MS = 10 * 60 * 1000;
 const DOWN_STATUSES = new Set([STATUS.OFFLINE, STATUS.MAINTENANCE]);
 const OUTAGE_NOTICE = Object.freeze({ scheduled: 'scheduled', scheduledSent: 'scheduledSent', sent: 'sent' });
 const NO_OUTAGE_NOTICE = Object.freeze({ shouldNotifyOutage: false, outageClaimId: null, outageScheduled: false });
