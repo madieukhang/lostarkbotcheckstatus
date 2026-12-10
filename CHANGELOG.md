@@ -1,5 +1,7 @@
 # Changelog
 
+- Auto-whitelist: gates two syncs report at the same time are both kept, a gate of another raid recorded while the approver DM goes out is no longer wiped, and a sync only clears its own proposal lease.
+
 - List approvals: when Bible fails for a moment during Approve, the request stays open and the approver card offers Retry instead of closing it as returned.
 
 - Evidence sweep: a screenshot held only by a pending request stays pending, so it is removed once that request is rejected or expires instead of being kept forever.

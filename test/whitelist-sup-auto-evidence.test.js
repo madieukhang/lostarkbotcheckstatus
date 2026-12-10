@@ -47,6 +47,20 @@ function makeFakeEmptyModel() {
   };
 }
 
+// Applies the update operators the submitter uses on a state document.
+function applyStateUpdate(doc, update) {
+  Object.assign(doc, structuredClone(update.$set || {}));
+  const pull = update.$pull?.gateProgress;
+  if (pull) {
+    const matchesOne = (entry, cond) => Object.entries(cond).every(([key, value]) =>
+      value && typeof value === 'object' && '$ne' in value ? entry[key] !== value.$ne : entry[key] === value);
+    const matches = (entry) => (pull.$or ? pull.$or.some((cond) => matchesOne(entry, cond)) : matchesOne(entry, pull));
+    doc.gateProgress = (doc.gateProgress || []).filter((entry) => !matches(entry));
+  }
+  const push = update.$push?.gateProgress;
+  if (push) doc.gateProgress = [...(doc.gateProgress || []), ...structuredClone(push.$each)].slice(push.$slice);
+}
+
 function makeInMemoryStateModel() {
   const byKey = new Map();
   return {
@@ -62,14 +76,22 @@ function makeInMemoryStateModel() {
             || new Date(doc.proposalInFlightUntil) <= filter.$or[1].proposalInFlightUntil.$lte;
           if (!leaseExpired) return null;
         }
-        Object.assign(doc, structuredClone(update.$set || {}));
+        applyStateUpdate(doc, update);
         byKey.set(filter.nameKey, doc);
         return structuredClone(doc);
       },
     }),
-    updateOne: async ({ nameKey }, update) => {
-      const doc = byKey.get(nameKey);
-      if (doc) Object.assign(doc, structuredClone(update.$set || {}));
+    updateOne: async (filter, update, options = {}) => {
+      let doc = byKey.get(filter.nameKey);
+      if (doc && 'proposalInFlightUntil' in filter
+        && new Date(doc.proposalInFlightUntil).getTime() !== new Date(filter.proposalInFlightUntil).getTime()) {
+        return { matchedCount: 0 };
+      }
+      if (!doc && options.upsert) {
+        doc = structuredClone(update.$setOnInsert || { nameKey: filter.nameKey });
+        byKey.set(filter.nameKey, doc);
+      }
+      if (doc) applyStateUpdate(doc, update);
       return { matchedCount: doc ? 1 : 0 };
     },
   };

@@ -78,15 +78,37 @@ function toAutoGates(gates) {
     }));
 }
 
-function mergeGateProgress(existingEntries, incoming, weekKey) {
-  // Keep only the current raid week's entries so stale clears from prior weeks
-  // cannot satisfy Option A together with a new week's gate.
-  const currentWeek = (existingEntries || []).filter((entry) => entry.weekKey === weekKey);
-  const filtered = currentWeek.filter(
-    (entry) => !(entry.raid === incoming.raid && entry.gate === incoming.gate),
+/**
+ * Record one passed gate with two atomic updates, so syncs that report gates
+ * of the same support at once never overwrite each other's entries. The pull
+ * drops prior raid weeks (a stale clear cannot complete Option A with a new
+ * week's gate) and an older copy of this gate; the push keeps the newest
+ * MAX_STORED_GATE_ENTRIES.
+ * @param {import('mongoose').Model} StateModel - WhitelistSupAutoState model
+ * @param {object} options
+ * @param {string} options.nameKey - normalized support name
+ * @param {object} options.fields - name and class to keep current
+ * @param {object} options.incoming - the gate entry to record
+ * @returns {Promise<object|null>} the state after the push
+ */
+async function recordGateProgress(StateModel, { nameKey, fields, incoming }) {
+  await StateModel.updateOne(
+    { nameKey },
+    {
+      $set: fields,
+      $setOnInsert: { nameKey },
+      $pull: { gateProgress: { $or: [
+        { weekKey: { $ne: incoming.weekKey } },
+        { raid: incoming.raid, gate: incoming.gate },
+      ] } },
+    },
+    { upsert: true },
   );
-  filtered.push(incoming);
-  return filtered.slice(-MAX_STORED_GATE_ENTRIES);
+  return StateModel.findOneAndUpdate(
+    { nameKey },
+    { $push: { gateProgress: { $each: [incoming], $slice: -MAX_STORED_GATE_ENTRIES } } },
+    { returnDocument: 'after' },
+  ).lean();
 }
 
 function formatBelowThresholdMetrics(metrics) {
@@ -250,19 +272,11 @@ export function createAutoWhitelistSubmitter({
       logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
       seenAt: now,
     };
-    const nextProgress = mergeGateProgress(currentState?.gateProgress, incomingGate, weekKey);
-    const updatedState = await StateModel.findOneAndUpdate(
-      { nameKey },
-      {
-        $set: {
-          name: supportName,
-          className,
-          gateProgress: nextProgress,
-        },
-        $setOnInsert: { nameKey },
-      },
-      { upsert: true, returnDocument: 'after' },
-    ).lean();
+    const updatedState = await recordGateProgress(StateModel, {
+      nameKey,
+      fields: { name: supportName, className },
+      incoming: incomingGate,
+    });
 
     const raidGates = (updatedState?.gateProgress || []).filter(
       (entry) => entry.weekKey === weekKey && entry.raid === raidLabel,
@@ -306,10 +320,16 @@ export function createAutoWhitelistSubmitter({
     if (!claimed) {
       return recordLog({ supportName, status: 'skipped', reason: 'proposal_in_flight' }, { raid: raidLabel, gate });
     }
+    // Clear only the lease this sync holds: once it lapses, another sync may
+    // have claimed a new one.
+    const releaseLease = () => StateModel.updateOne(
+      { nameKey, proposalInFlightUntil: leaseUntil },
+      { $set: { proposalInFlightUntil: null } },
+    );
 
     try {
       if (await hasPendingWhitelistProposal(supportName)) {
-        await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } });
+        await releaseLease();
         return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
       }
 
@@ -344,7 +364,7 @@ export function createAutoWhitelistSubmitter({
       const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
       const delivery = await sendListAddApprovalToApprovers(ownerGuild, payload);
       if (!delivery?.success) {
-        await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } });
+        await releaseLease();
         return recordLog(
           {
             supportName,
@@ -356,20 +376,15 @@ export function createAutoWhitelistSubmitter({
       }
 
       await persistDeliveredApprovalFn(PendingModel, payload, delivery);
-      const remainingProgress = (claimed.gateProgress || []).filter(
-        (entry) => !(entry.weekKey === weekKey && entry.raid === raidLabel),
-      );
+      // Pull only this raid's gates; a gate another sync recorded meanwhile stays.
       await StateModel.updateOne(
         { nameKey },
         {
-          $set: {
-            gateProgress: remainingProgress,
-            proposalInFlightUntil: null,
-            lastProposalRequestId: requestId,
-            lastProposalAt: now,
-          },
+          $pull: { gateProgress: { weekKey, raid: raidLabel } },
+          $set: { lastProposalRequestId: requestId, lastProposalAt: now },
         },
       );
+      await releaseLease();
 
       const captureGates = sharedConfig.captureEvidence === true && source === 'public'
         ? autoGates
@@ -396,7 +411,7 @@ export function createAutoWhitelistSubmitter({
         { gate },
       );
     } catch (err) {
-      await StateModel.updateOne({ nameKey }, { $set: { proposalInFlightUntil: null } }).catch((releaseErr) => {
+      await releaseLease().catch((releaseErr) => {
         logger?.warn?.('[whitelist-sup-auto] Lease cleanup failed after proposal error:', releaseErr?.message || releaseErr);
       });
       throw err;

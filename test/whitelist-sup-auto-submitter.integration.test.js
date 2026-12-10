@@ -514,3 +514,70 @@ test('evaluateCandidates logs one concise summary line per batch with per-gate o
   assert.equal(logs[0].includes('998877665544332211'), false, 'never log Discord IDs');
   assert.equal(logs[0].includes('owner-guild-1'), false, 'never log guild IDs');
 });
+
+function raceSubmitter({ onSend } = {}) {
+  const sent = [];
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sent.push(payload);
+      if (onSend) return onSend(payload);
+      return {
+        success: true,
+        deliveredApproverIds: ['approver-1'],
+        deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: 'msg-1' }],
+      };
+    },
+  });
+  return { submitter, sent };
+}
+
+test('two gates recorded at the same moment both survive, and a first-time race does not throw', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const { submitter, sent } = raceSubmitter();
+  await Promise.all([
+    submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] }),
+    submitter.evaluateCandidates({ source: 'public', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] }),
+  ]);
+  const state = await WhitelistSupAutoState.findOne({ nameKey: 'aurelia' }).lean();
+  const gates = (state?.gateProgress || []).map((entry) => entry.gate).sort();
+  assert.ok(sent.length === 1 || gates.join(',') === 'G1,G2', `lost a gate: sent=${sent.length} gates=${gates}`);
+});
+
+test('a gate recorded for another raid while the approver DM is out is kept', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const otherRaid = { weekKey: '2026-12-02', raid: 'Serca Hard', gate: 'G1', seenAt: new Date() };
+  const { submitter } = raceSubmitter({
+    onSend: async () => {
+      await WhitelistSupAutoState.updateOne({ nameKey: 'aurelia' }, { $push: { gateProgress: otherRaid } });
+      return {
+        success: true,
+        deliveredApproverIds: ['approver-1'],
+        deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: 'msg-1' }],
+      };
+    },
+  });
+  await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] });
+  const proposed = await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
+  assert.equal(proposed.results[0].status, 'proposed');
+  const state = await WhitelistSupAutoState.findOne({ nameKey: 'aurelia' }).lean();
+  assert.deepEqual(state.gateProgress.map((entry) => `${entry.raid} ${entry.gate}`), ['Serca Hard G1']);
+});
+
+test('a failed delivery does not clear a lease another sync took over', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const otherLease = new Date(Date.now() + 10 * 60 * 1000);
+  const { submitter } = raceSubmitter({
+    onSend: async () => {
+      await WhitelistSupAutoState.updateOne({ nameKey: 'aurelia' }, { $set: { proposalInFlightUntil: otherLease } });
+      return { success: false, reason: 'approver_dm_failed' };
+    },
+  });
+  await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] });
+  const failed = await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
+  assert.equal(failed.results[0].status, 'delivery_failed');
+  const state = await WhitelistSupAutoState.findOne({ nameKey: 'aurelia' }).lean();
+  assert.equal(state.proposalInFlightUntil?.getTime(), otherLease.getTime());
+});
