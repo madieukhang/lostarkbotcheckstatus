@@ -169,3 +169,26 @@ for (const matchedCount of [0, 1]) {
     assert.match(title, matchedCount ? /Edited/ : /original entry is gone/);
   });
 }
+
+test('a direct edit of a server-scoped blacklist entry still tells the owner server', async t => {
+  const existing = {
+    _id: 'c'.repeat(24), name: 'Tenshi', reason: 'Reason', allCharacters: [], scope: 'server', guildId: 'guild',
+    imageUrl: '', imageMessageId: '', imageChannelId: '', addedByUserId: 'someone-else',
+  };
+  t.mock.method(Blacklist, 'updateOne', async () => ({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }));
+  t.mock.method(RosterSnapshot, 'find', () => ({ collation() { return this; }, lean: async () => [] }));
+  const broadcasts = [];
+  await applyListEditNow({
+    existing, currentType: 'black', targetType: 'black', isTypeChange: false, targetScope: 'server',
+    additionalNamesParsed: { added: [] }, isOwner: false,
+    broadcastListChange: async (_action, entry, _meta, options) => { broadcasts.push({ entry, options }); },
+    interaction: {
+      guild: { id: 'guild' },
+      user: { id: 'officer', username: 'Officer', tag: 'Officer#0001' },
+      editReply: async () => {},
+    },
+    client: {}, editGuildId: 'guild', editGuildDefaultScope: 'server', lang: 'en',
+  });
+  assert.equal(broadcasts.length, 1);
+  assert.equal(broadcasts[0].options.onlyOwner, true);
+});

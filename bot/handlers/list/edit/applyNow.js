@@ -283,10 +283,12 @@ async function applyInPlaceEdit(args) {
 }
 
 // editedEntry is the entry as saved, so the card other servers see lists
-// the added alts and the new evidence instead of the pre-edit values.
+// the added alts and the new evidence instead of the pre-edit values. An owner
+// editing their own entry tells no one; a server-scoped entry goes to the
+// owner server only, as the approval path does.
 function broadcastAppliedEdit(args, editedEntry) {
   const finalScope = args.targetType === 'black' ? args.targetScope : 'global';
-  if (args.isOwner || finalScope === 'server') return;
+  if (args.isOwner) return;
   args.broadcastListChange('edited', {
     ...(editedEntry.toObject?.() || editedEntry),
     scope: finalScope,
@@ -296,6 +298,7 @@ function broadcastAppliedEdit(args, editedEntry) {
     requestedByDisplayName: getInteractionDisplayName(args.interaction),
     requestedByTag: args.interaction.user.tag,
   }, {
+    onlyOwner: finalScope === 'server',
     previousEntry: args.existing,
     previousType: args.currentType,
   }).catch((err) => console.warn('[list] Broadcast failed:', err.message));

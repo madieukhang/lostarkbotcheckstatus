@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list edit`: an officer's direct edit of a server-scoped blacklist entry now posts the edit notice to the owner server, as the approval path already did; an owner editing their own entry still posts nothing.
+
 - List approvals: the approver Edit button stays closed while a request waits on the duplicate keep or add-to-history choice, so it can no longer turn that card back into a pending approval.
 
 - List edit approvals: each approver DM shows the edit approval title in that approver's own language, the same title the card keeps when redrawn.
