@@ -18,6 +18,7 @@ const { mergeContinuationScanResult } = await import('../bot/handlers/roster/dee
 const { buildHiddenFields } = await import('../bot/handlers/roster/hiddenRoster.js');
 const { statMapFromRosterCharacters } = await import('../bot/handlers/list/trackedAltsRender.js');
 const { t } = await import('../bot/services/i18n/index.js');
+const { CLASS_EMOJI_MAP } = await import('../bot/models/Class.js');
 
 test('/la-roster renders CP as a code badge with the unit after the score', () => {
   const line = formatVisibleRosterLine({
@@ -223,6 +224,32 @@ test('/la-roster orders list hits by severity and keeps trusted status', () => {
     presentation.evidenceRows.flatMap(row => row.toJSON().components).map(button => button.custom_id),
     ['black', 'watch', 'white'].map(type => `roster_evidence:${type}:${ids[type]}`),
   );
+});
+
+test('/la-roster list status lines show the listed character class icon from the roster', (testContext) => {
+  const previous = { Breaker: CLASS_EMOJI_MAP.Breaker, Souleater: CLASS_EMOJI_MAP.Souleater };
+  CLASS_EMOJI_MAP.Breaker = '<:breaker:1>';
+  CLASS_EMOJI_MAP.Souleater = '<:souleater:2>';
+  testContext.after(() => Object.assign(CLASS_EMOJI_MAP, previous));
+
+  const description = buildVisibleRosterPresentation({
+    name: 'Hailúa', lang: 'en', previousSnapshots: new Map(),
+    characters: [
+      { name: 'Hailúa', className: 'Souleater', itemLevel: '1730', combatScore: '4165' },
+      { name: 'Burgerxúcxích', className: 'Breaker', itemLevel: '1730', combatScore: '4112' },
+    ],
+    matches: {
+      // The stored name may differ in case from the Bible roster.
+      blacklist: { _id: 'a'.repeat(24), name: 'burgerxúcxích', reason: 'zdps' },
+      // A listed name that left the roster has no class to show.
+      watchlist: { _id: 'b'.repeat(24), name: 'Deletedalt', reason: 'old' },
+    },
+  }).embed.toJSON().description;
+
+  assert.ok(description.startsWith(
+    `⛔ **${t('listView.labels.black', 'en')}:** <:breaker:1> **burgerxúcxích** · *zdps*\n`
+    + `⚠️ **${t('listView.labels.watch', 'en')}:** **Deletedalt** · *old*\n\n`,
+  ), description);
 });
 
 test('/la-roster without list hits has no report buttons', () => {

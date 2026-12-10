@@ -194,6 +194,20 @@ function formatStatusLine(icon, text, reason) {
 }
 
 /**
+ * Class icon of a listed name, read from the roster on the card. A name that
+ * is no longer on the roster, or a class without an uploaded emoji, gets none.
+ * @param {object[]} characters - roster characters from lostark.bible
+ * @param {string} name - the list entry's stored name
+ * @returns {string} the emoji plus a trailing space, or ''
+ */
+function listedClassPrefix(characters, name) {
+  const key = String(name || '').toLowerCase();
+  const character = characters.find(c => String(c.name || '').toLowerCase() === key);
+  const emoji = character ? getClassEmoji(character.className || character.classId) : '';
+  return emoji ? `${emoji} ` : '';
+}
+
+/**
  * Render the visible roster. Each list hit is one status line on the card
  * and one button that opens its full report; trusted status stays a line.
  * @param {object} params
@@ -211,7 +225,7 @@ export function buildVisibleRosterPresentation({ characters, previousSnapshots, 
   const hits = collectListHits(matches);
   const statusLines = hits.map(({ listType, entry }) => formatStatusLine(
     getListContext(listType).icon,
-    `**${t(`listView.labels.${listType}`, lang)}:** **${entry.name}**`,
+    `**${t(`listView.labels.${listType}`, lang)}:** ${listedClassPrefix(characters, entry.name)}**${entry.name}**`,
     entry.reason,
   ));
   if (matches.trusted) {
