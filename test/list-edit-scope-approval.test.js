@@ -15,8 +15,8 @@ import { createListEditCommandHandler } from '../bot/handlers/list/edit/command.
 import { handleApprovedEditRequest, buildApprovalMoveData } from '../bot/handlers/list/add/editApproval.js';
 import { buildListAddApprovalEmbed } from '../bot/handlers/list/helpers.js';
 
-for (const delivered of [true, false]) {
-  test(`server-to-global owner edit waits for approval (delivery=${delivered})`, async t => {
+for (const { delivered, cardFails } of [{ delivered: true }, { delivered: false }, { delivered: true, cardFails: true }]) {
+  test(`server-to-global owner edit waits for approval (delivery=${delivered}${cardFails ? ', sent card edit fails' : ''})`, async t => {
     clearUserLanguageCache();
     invalidateGuildConfig('scope-guild');
     t.mock.method(mongoose, 'connect', async () => mongoose);
@@ -61,7 +61,10 @@ for (const delivered of [true, false]) {
         getAttachment: () => null,
       },
       deferReply: async () => {},
-      editReply: async payload => { replies.push(payload); },
+      editReply: async payload => {
+        if (cardFails) throw new Error('Unknown Webhook');
+        replies.push(payload);
+      },
     });
     assert.equal(requested.scope, 'global');
     assert.equal(requested.action, 'edit');
@@ -79,7 +82,7 @@ for (const delivered of [true, false]) {
       assert.deepEqual([...persisted.additionalNames], ['Newalt']);
       assert.deepEqual(saved[0].approverIds, ['officer']);
     }
-    assert.equal(replies.length, 1);
+    assert.equal(replies.length, cardFails ? 0 : 1);
   });
 }
 

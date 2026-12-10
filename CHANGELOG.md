@@ -1,5 +1,7 @@
 # Changelog
 
+- List writes: a saved note, a sent edit request and a confirmed enrichment are no longer reported as failed when only the card update afterwards fails; the note and enrichment notices still go out, and an enrichment notice no longer drops when the read-back fails.
+
 - `/la-list multiadd`: Retry after a Bible outage reuses the screenshots the first attempt archived instead of uploading them to the evidence channel again.
 
 - List approvals: "View evidence" on an approver DM finds the screenshot the same way every other evidence view does, so a removed archive message falls back to the stored copy and an old Discord link is re-signed.

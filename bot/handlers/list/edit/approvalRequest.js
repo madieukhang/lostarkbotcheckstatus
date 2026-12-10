@@ -88,14 +88,20 @@ export async function sendListEditApprovalRequest({
 
   await persistDeliveredApproval(PendingApproval, payload, sent);
 
-  await editAlert(interaction, {
-    kind: NoticeKind.DONE,
-    title: t('dialogue.listEdit.approval.sent.title', lang),
-    description: t('dialogue.listEdit.approval.sent.description', lang),
-    fields: [{
-      name: t('dialogue.listEdit.approval.sent.pending', lang, { count: changes.length }),
-      value: changes.map((c) => `• ${c}`).join('\n').slice(0, 1024),
-      inline: false,
-    }],
-  });
+  // The request is saved and the approvers have it; a failed card edit now
+  // is logged, so the member is not told to send it again.
+  try {
+    await editAlert(interaction, {
+      kind: NoticeKind.DONE,
+      title: t('dialogue.listEdit.approval.sent.title', lang),
+      description: t('dialogue.listEdit.approval.sent.description', lang),
+      fields: [{
+        name: t('dialogue.listEdit.approval.sent.pending', lang, { count: changes.length }),
+        value: changes.map((c) => `• ${c}`).join('\n').slice(0, 1024),
+        inline: false,
+      }],
+    });
+  } catch (err) {
+    console.warn('[list] Edit request sent but its card could not be updated:', err.message);
+  }
 }

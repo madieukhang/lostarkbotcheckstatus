@@ -226,3 +226,36 @@ test('two Confirm clicks on one enrich session write and broadcast once', async 
   assert.equal(writes, 1);
   assert.equal(broadcasts, 1);
 });
+
+test('enrich confirm still announces the added alts when the read after the write fails', async t => {
+  clearUserLanguageCache();
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.mock.method(console, 'warn', () => {});
+  const session = createEnrichSession({
+    callerId: 'officer', type: 'black', entryId: 'f'.repeat(24), entryName: 'Original',
+    newAlts: [{ name: 'Newalt' }], scanStats: {},
+  });
+  t.after(async () => { clearEnrichSession(session.sessionId); clearUserLanguageCache(); await disconnectDB(); });
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(RosterSnapshot, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+  t.mock.method(TrustedUser, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+  let reads = 0;
+  t.mock.method(Blacklist, 'findById', () => ({
+    lean: async () => {
+      reads += 1;
+      if (reads > 1) throw new Error('read after write failed');
+      return { _id: 'f'.repeat(24), name: 'Original', scope: 'global', allCharacters: ['Original'] };
+    },
+  }));
+  t.mock.method(Blacklist, 'updateOne', async () => ({ modifiedCount: 1 }));
+  const broadcasts = [];
+  const { handleListEnrichConfirmButton } = createEnrichHandlers({
+    services: { broadcastListChange: async (_action, entry) => { broadcasts.push(entry); } },
+  });
+  await handleListEnrichConfirmButton({
+    customId: `list:confirm:${session.sessionId}`, user: { id: 'officer' },
+    deferUpdate: async () => {}, editReply: async () => {},
+  });
+  assert.equal(broadcasts.length, 1);
+  assert.deepEqual(broadcasts[0].allCharacters, ['Original', 'Newalt']);
+});

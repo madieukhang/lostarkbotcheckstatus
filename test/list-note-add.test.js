@@ -286,3 +286,18 @@ test('Add to history rechecks TrustedUser against the existing entry and fetched
   assert.deepEqual(owner.calls.edits[0].components, []);
   assert.equal(broadcasts.length, 0);
 });
+
+test('a saved note still announces and does not fail when the card edit afterwards fails', async t => {
+  const { broadcasts, handlers } = setup(t);
+  t.mock.method(console, 'warn', () => {});
+  const saved = { ...existing, reason: 'vẫn thế', raid: 'Kazeros Hard', notes: [] };
+  t.mock.method(Blacklist, 'findById', () => ({ lean: async () => existing }));
+  t.mock.method(Blacklist, 'findOneAndUpdate', () => ({ lean: async () => saved }));
+  const key = addKeyOf(attachNoteControls(duplicate(), payload, 'en'));
+  const owner = click(key, 'owner');
+  owner.interaction.editReply = async () => { throw new Error('Unknown Webhook'); };
+
+  await handlers.handleListNoteAddButton(owner.interaction);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(broadcasts.length, 1);
+});

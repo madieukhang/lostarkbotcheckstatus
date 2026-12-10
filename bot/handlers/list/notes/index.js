@@ -130,9 +130,8 @@ export function createNoteHandlers({
       return;
     }
     const addedAlts = listAddedAlts(entry, saved);
-    await editPayload(interaction, buildNoteAddedPayload({
-      entry: saved, type: payload.type, addedAlts, statMap: statMapFromRosterCharacters(rosterCharacters), lang: pending.lang,
-    }));
+    // The note is saved: it is announced first, and a failed card edit after
+    // that is logged instead of reported as a failed save.
     services.broadcastListChange('noted', saved, {
       type: payload.type,
       guildId: payload.guildId,
@@ -144,6 +143,13 @@ export function createNoteHandlers({
       rosterCharacters,
       newAltNames: addedAlts,
     }).catch((err) => console.warn('[list] Broadcast failed:', err.message));
+    try {
+      await editPayload(interaction, buildNoteAddedPayload({
+        entry: saved, type: payload.type, addedAlts, statMap: statMapFromRosterCharacters(rosterCharacters), lang: pending.lang,
+      }));
+    } catch (err) {
+      console.warn('[list] Note saved but its card could not be updated:', err.message);
+    }
   }
 
   return { handleListNoteHistoryButton, handleListNotePageButton, handleListNoteAddButton };

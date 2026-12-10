@@ -33,7 +33,7 @@ import { connectDB } from '../../../db.js';
 import config from '../../../config.js';
 import UserPreference from '../../../models/UserPreference.js';
 import { findRosterSnapshot } from '../../../services/roster/index.js';
-import { normalizeCharacterName } from '../../../utils/names.js';
+import { normalizeCharacterName, normalizeNameList } from '../../../utils/names.js';
 import { isPrivilegedStrongholdScanUser } from '../../../utils/scanPermissions.js';
 import { NoticeKind } from '../../../utils/alertEmbed.js';
 import {
@@ -407,8 +407,12 @@ export function createEnrichHandlers({ services }) {
     // when those alts aren't in RosterSnapshot yet. Best-effort: a channel
     // failure must not break the Confirm reply, so it's fire-and-forget.
     // Read back once and use it for both the broadcast and the success
-    // card's running total.
-    const enrichedEntry = await Model.findById(session.entryId).lean().catch(() => null);
+    // card's running total; when that read fails, the entry read before the
+    // write plus the added alts stands in, since the write already committed.
+    const enrichedEntry = await Model.findById(session.entryId).lean().catch((err) => {
+      console.warn('[enrich] Read after confirm failed:', err?.message || err);
+      return { ...currentEntry, allCharacters: normalizeNameList([...(currentEntry.allCharacters || []), ...altNames]) };
+    });
     const trackedTotal = Array.isArray(enrichedEntry?.allCharacters)
       ? enrichedEntry.allCharacters.length
       : 0;
@@ -430,10 +434,14 @@ export function createEnrichHandlers({ services }) {
 
     clearEnrichSession(sessionId);
 
-    await editEmbed(interaction, buildEnrichSuccessEmbed(session, updateResult, lang, { trackedTotal }), {
-      content: '',
-      components: [],
-    });
+    try {
+      await editEmbed(interaction, buildEnrichSuccessEmbed(session, updateResult, lang, { trackedTotal }), {
+        content: '',
+        components: [],
+      });
+    } catch (err) {
+      console.warn('[enrich] Alts saved but the confirm card could not be updated:', err?.message || err);
+    }
   }
 
   async function handleListEnrichCancelButton(interaction) {
