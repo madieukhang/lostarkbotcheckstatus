@@ -226,7 +226,7 @@ test('/la-roster orders list hits by severity and keeps trusted status', () => {
   );
 });
 
-test('/la-roster list status lines show the listed character class icon from the roster', (testContext) => {
+test('/la-roster status lines show the listed or trusted character class icon from the roster', (testContext) => {
   const previous = { Breaker: CLASS_EMOJI_MAP.Breaker, Souleater: CLASS_EMOJI_MAP.Souleater };
   CLASS_EMOJI_MAP.Breaker = '<:breaker:1>';
   CLASS_EMOJI_MAP.Souleater = '<:souleater:2>';
@@ -243,12 +243,14 @@ test('/la-roster list status lines show the listed character class icon from the
       blacklist: { _id: 'a'.repeat(24), name: 'burgerxúcxích', reason: 'zdps' },
       // A listed name that left the roster has no class to show.
       watchlist: { _id: 'b'.repeat(24), name: 'Deletedalt', reason: 'old' },
+      trusted: { name: 'Hailúa', reason: 'officer alt' },
     },
   }).embed.toJSON().description;
 
   assert.ok(description.startsWith(
     `⛔ **${t('listView.labels.black', 'en')}:** <:breaker:1> **burgerxúcxích** · *zdps*\n`
-    + `⚠️ **${t('listView.labels.watch', 'en')}:** **Deletedalt** · *old*\n\n`,
+    + `⚠️ **${t('listView.labels.watch', 'en')}:** **Deletedalt** · *old*\n`
+    + `🛡️ ${t('dialogue.roster.trusted', 'en', { name: '<:souleater:2> Hailúa' })} · *officer alt*\n\n`,
   ), description);
 });
 

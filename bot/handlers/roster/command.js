@@ -194,10 +194,10 @@ function formatStatusLine(icon, text, reason) {
 }
 
 /**
- * Class icon of a listed name, read from the roster on the card. A name that
- * is no longer on the roster, or a class without an uploaded emoji, gets none.
+ * Class icon of a listed or trusted name, read from the roster on the card. A
+ * name no longer on the roster, or a class without an uploaded emoji, gets none.
  * @param {object[]} characters - roster characters from lostark.bible
- * @param {string} name - the list entry's stored name
+ * @param {string} name - the stored list or trusted name
  * @returns {string} the emoji plus a trailing space, or ''
  */
 function listedClassPrefix(characters, name) {
@@ -231,7 +231,10 @@ export function buildVisibleRosterPresentation({ characters, previousSnapshots, 
   if (matches.trusted) {
     statusLines.push(formatStatusLine(
       '🛡️',
-      t('dialogue.roster.trusted', lang, { name: matches.trusted.name }),
+      // The locale bolds {name}, so the icon rides inside it.
+      t('dialogue.roster.trusted', lang, {
+        name: `${listedClassPrefix(characters, matches.trusted.name)}${matches.trusted.name}`,
+      }),
       matches.trusted.reason,
     ));
   }

@@ -1,6 +1,6 @@
 # Changelog
 
-- `/la-roster`: the Blacklist, Whitelist and Watchlist status lines now show the listed character's class icon before the name, read from the roster on the card.
+- `/la-roster`: the Blacklist, Whitelist, Watchlist and Trusted status lines now show the character's class icon before the name, read from the roster on the card.
 
 - List approval DMs: added an Edit button on single approval cards (including member add/edit requests and support auto-whitelist proposals) so assigned approvers can update the reason and attach or replace an evidence screenshot before approving, syncing every approver DM in place with an `Edited by` audit cue and preserving the Artist buff table alongside a separate `Additional note` field on both the approval card and the approved Notify broadcast.
 
