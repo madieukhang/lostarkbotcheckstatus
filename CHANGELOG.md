@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-whitelist-sup-auto`: the buff photo status line shows only the 📸 icon and its state, without the "Buff photo" label.
+
 - Support auto-whitelist gate links & opt-in buff screenshots: store per-gate `logsUrl` on `PendingApproval.autoGates` so public auto-whitelist approval cards link to every cleared gate (such as `G1 · G2`), add an OFF-by-default `Buff photo` toggle on `/la-whitelist-sup-auto` (`captureEvidence`), and expose an authenticated `POST /internal/whitelist-sup-auto/proposals/:requestId/evidence` PNG upload route that archives the stitched G1+G2 `Party Buffs` image and redraws approver DMs without overwriting approver edits or racing active decisions.
 
 - `/la-roster`: the Blacklist, Whitelist, Watchlist and Trusted status lines now show the character's class icon before the name, read from the roster on the card.

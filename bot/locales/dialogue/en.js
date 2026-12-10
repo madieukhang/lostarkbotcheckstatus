@@ -914,7 +914,6 @@ export default {
       title: 'Support Auto-Whitelist',
       on: 'On',
       off: 'Off',
-      evidenceLabel: 'Buff photo',
       summary: 'When on, any support hitting every threshold of its class across every gate of a Hard or Nightmare clear (Belgardin also on Normal) is sent to approvers for whitelist review. Nothing is added without approval.',
       thresholds: 'Thresholds (all required)',
       notes: { name: 'Notes', value: '• Column order: {order}.\n• 3-DPS party average, never rounded up (89.9% does not pass 90%).\n• Support builds only: {builds}.\n• Bard: {z1} Identity is Z1 (Serenade of Courage) and {z2} is Z2 (Major Chord), with its own threshold. Both count effective 3-bar uptime: 1/3 of 1-bar + 2/3 of 2-bar + 3-bar.' },

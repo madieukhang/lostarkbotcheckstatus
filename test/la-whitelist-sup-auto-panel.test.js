@@ -146,6 +146,16 @@ test('the panel offers one edit button per class, a switch naming its target sta
   assert.notEqual(embedOf(off).color, embedOf(on).color);
 });
 
+test('the buff photo state sits on its own line as the camera icon and the state, with no label', () => {
+  for (const lang of SUPPORTED_LANGUAGES) {
+    for (const captureEvidence of [false, true]) {
+      const state = t(`dialogue.whitelistSupAuto.panel.${captureEvidence ? 'on' : 'off'}`, lang);
+      const lines = embedOf(buildWhitelistSupAutoPanel(makeConfig({ captureEvidence }), lang)).description.split('\n');
+      assert.equal(lines[1], `📸 **${state}**`, `${lang} captureEvidence=${captureEvidence}`);
+    }
+  }
+});
+
 test('the reset step swaps the buttons for a confirm and a cancel', () => {
   const payload = buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true });
   assert.deepEqual(idsOf(payload), [['wlsupauto:reset-confirm', 'wlsupauto:reset-cancel']]);

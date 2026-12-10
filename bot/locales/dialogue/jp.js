@@ -689,7 +689,6 @@ export default {
       title: 'サポート自動ホワイトリスト',
       on: 'オン',
       off: 'オフ',
-      evidenceLabel: 'バフ画像',
       summary: 'オンの間、Hard / Nightmare レイド（Belgardin は Normal も対象）の全ゲートでクラスのしきい値をすべて満たしたサポートを承認者へホワイトリスト提案として送りますわ。承認なしで自動追加されることはありませんの。',
       thresholds: 'しきい値（すべて達成）',
       notes: { name: 'メモ', value: '• 列の並び: {order}\n• 同パーティ DPS 3 人の平均（切り上げなし: 89.9% は 90% 未満）\n• サポートビルドのみ対象: {builds}\n• Bard: {z1} Identity 列は Z1 (Serenade of Courage)、{z2} は Z2 (Major Chord) で別しきい値。どちらも実効 3 段換算（1 段 × 1/3 + 2 段 × 2/3 + 3 段）' },
