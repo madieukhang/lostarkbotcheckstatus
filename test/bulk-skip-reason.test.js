@@ -29,3 +29,27 @@ for (const { content, reason } of [
     assert.deepEqual(results.skipped, [{ name: 'Mokoko', reason }]);
   });
 }
+
+test('a retryable bulk row keeps the screenshot it already archived, so Retry does not upload it again', async (t) => {
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.after(disconnectDB);
+  let rehosts = 0;
+  const { executeBulkMultiadd } = createBulkServices({
+    client: {},
+    executeListAddToDatabase: async () => ({ ok: false, retryable: true, content: 'Bible is unavailable' }),
+    rehostImageFn: async () => {
+      rehosts += 1;
+      return { messageId: 'archived-1', channelId: 'evidence', freshUrl: 'https://cdn.test/archived-1.png' };
+    },
+  });
+
+  const results = await executeBulkMultiadd(
+    [{ name: 'Mokoko', type: 'watch', reason: 'Left mid-raid', image: 'https://cdn.test/upload.png' }],
+    { requesterId: 'requester-1' },
+  );
+
+  assert.equal(rehosts, 1);
+  const [{ row }] = results.retryable;
+  assert.equal(row.imageMessageId, 'archived-1');
+  assert.equal(row.imageChannelId, 'evidence');
+});

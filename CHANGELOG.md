@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list multiadd`: Retry after a Bible outage reuses the screenshots the first attempt archived instead of uploading them to the evidence channel again.
+
 - List approvals: "View evidence" on an approver DM finds the screenshot the same way every other evidence view does, so a removed archive message falls back to the stored copy and an old Discord link is re-signed.
 
 - `/la-list edit`: an officer's direct edit of a server-scoped blacklist entry now posts the edit notice to the owner server, as the approval path already did; an owner editing their own entry still posts nothing.

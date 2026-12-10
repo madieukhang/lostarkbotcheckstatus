@@ -38,12 +38,13 @@ function buildBulkDetailField({ items = [], limit, formatLine, name, lang, tail 
  * @param {Function} deps.executeListAddToDatabase - per-row executor
  *   (reused from the single-add path so bulk obeys all the same dupe
  *   checks, trusted-block guards, and scope semantics).
+ * @param {Function} [deps.rehostImageFn] - archives a row screenshot
  * @returns {{
  *   executeBulkMultiadd: Function,
  *   buildBulkSummaryEmbed: Function,
  * }}
  */
-export function createBulkServices({ client, executeListAddToDatabase }) {
+export function createBulkServices({ client, executeListAddToDatabase, rehostImageFn = rehostImage }) {
   async function resolveGuildDefaultScope(guildId) {
     try {
       await connectDB();
@@ -61,7 +62,7 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
     }
     if (!row.image) return null;
     try {
-      return await rehostImage(row.image, client, {
+      return await rehostImageFn(row.image, client, {
         entryName: row.name,
         addedBy: meta.requesterDisplayName || meta.requesterTag,
         listType: row.type,
@@ -97,7 +98,7 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
     });
   }
 
-  function recordBulkRowResult(results, row, scope, result) {
+  function recordBulkRowResult(results, row, scope, result, rehost) {
     if (result.ok) {
       results.added.push({ name: row.name, type: row.type, scope, entry: result.entry });
       return;
@@ -109,7 +110,12 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
     const firstLine = (result.content || 'unknown error').split('\n')[0];
     const reason = firstLine.replace(/\*\*/g, '').replace(/[⚠️❌🛡️⛔✅]/gu, '').trim().slice(0, 80);
     if (result.retryable) {
-      results.retryable.push({ row, name: row.name, reason });
+      // The retry reuses the screenshot this attempt archived instead of
+      // uploading it again.
+      const retryRow = rehost?.messageId
+        ? { ...row, imageMessageId: rehost.messageId, imageChannelId: rehost.channelId }
+        : row;
+      results.retryable.push({ row: retryRow, name: row.name, reason });
       return;
     }
     results.skipped.push({ name: row.name, reason });
@@ -121,7 +127,7 @@ export function createBulkServices({ client, executeListAddToDatabase }) {
     const payload = buildBulkRowPayload(row, meta, scope, rehost);
     try {
       const result = await executeListAddToDatabase(payload, { beforeWrite });
-      recordBulkRowResult(results, row, scope, result);
+      recordBulkRowResult(results, row, scope, result, rehost);
     } catch (err) {
       if (err.code === 'APPROVAL_LEASE_LOST') throw err;
       if (err.code === 11000) {
