@@ -1,5 +1,7 @@
 # Changelog
 
+- List approvals: when Bible fails for a moment during Approve, the request stays open and the approver card offers Retry instead of closing it as returned.
+
 - Evidence sweep: a screenshot held only by a pending request stays pending, so it is removed once that request is rejected or expires instead of being kept forever.
 
 - `/la-evidence public:true` no longer names the reporter, even when an officer posts it.

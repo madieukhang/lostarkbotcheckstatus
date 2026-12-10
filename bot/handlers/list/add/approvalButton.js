@@ -62,6 +62,17 @@ export function createListAddApprovalButtonHandler({
       })],
       components: [buildApprovalRetryRow(action, requestId, targetLang)],
     });
+    // The decision could not finish but the request is kept: the card offers
+    // the same action again, and runClaimedApproval releases the lease.
+    const buildRetryPayload = (detailFor) => (targetLang) => ({
+      content: '',
+      embeds: [buildAlertEmbed({
+        kind: NoticeKind.FAILURE,
+        ...t('dialogue.approval.flow.retryFailed', targetLang),
+        fields: [{ name: t('dialogue.common.fields.details', targetLang), value: detailFor(targetLang), inline: false }],
+      })],
+      components: [buildApprovalRetryRow(action, requestId, targetLang)],
+    });
     try {
       await updateApprovers(buildProcessingPayload);
     } catch (err) {
@@ -137,6 +148,12 @@ export function createListAddApprovalButtonHandler({
         return;
       }
 
+      // A transient Bible failure decides nothing; keep the request for a retry.
+      if (!result.ok && result.retryable) {
+        await updateApprovers(buildRetryPayload((targetLang) => t('dialogue.search.bibleUnavailable.description', targetLang)));
+        return;
+      }
+
       // Success or non-duplicate error · clean up
       await claim.complete();
 
@@ -157,17 +174,7 @@ export function createListAddApprovalButtonHandler({
     } catch (err) {
       if (await handleApprovalClaimError({ claim, interaction, error: err, lang, label: 'Decision' })) return;
 
-      const buildFailurePayload = (targetLang) => ({
-        content: '',
-        embeds: [buildAlertEmbed({
-          kind: NoticeKind.FAILURE,
-          ...t('dialogue.approval.flow.retryFailed', targetLang),
-          fields: [{ name: t('dialogue.common.fields.details', targetLang), value: `\`${err.message}\``, inline: false }],
-        })],
-        components: [buildApprovalRetryRow(action, requestId, targetLang)],
-      });
-
-      await updateApprovers(buildFailurePayload);
+      await updateApprovers(buildRetryPayload(() => `\`${err.message}\``));
     }
   });
 }
