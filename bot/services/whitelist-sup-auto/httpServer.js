@@ -125,6 +125,84 @@ export function startWhitelistSupAutoHttpServer({
     throw new Error('[whitelist-sup-auto/http] getConfig and evaluateCandidates are required');
   }
 
+  async function handleConfig(_req, res) {
+    const cfg = await getConfig();
+    sendJson(res, 200, {
+      ok: true,
+      enabled: cfg.enabled,
+      captureEvidence: cfg.captureEvidence === true,
+      thresholds: cfg.thresholds,
+    });
+  }
+
+  async function handleEvaluate(req, res) {
+    let body;
+    try {
+      body = await readJsonBody(req, MAX_BODY_BYTES);
+    } catch (err) {
+      sendJson(res, err.status || 400, { ok: false, error: err.message || 'bad_body' });
+      return;
+    }
+    if (!Array.isArray(body.candidates) || body.candidates.length > MAX_CANDIDATES_PER_BATCH) {
+      sendJson(res, 400, {
+        ok: false,
+        error: `candidates array required (max ${MAX_CANDIDATES_PER_BATCH})`,
+      });
+      return;
+    }
+    const outcome = await evaluateCandidates({
+      source: body.source,
+      weekKey: body.weekKey,
+      reportedByDiscordId: body.reportedByDiscordId,
+      maxProposals: body.maxProposals,
+      candidates: body.candidates,
+    });
+    sendJson(res, 200, { ok: true, ...outcome });
+  }
+
+  async function handleProposalEvidence(req, res, match) {
+    if (typeof attachProposalEvidence !== 'function') {
+      sendJson(res, 501, { ok: false, error: 'evidence_upload_not_configured' });
+      return;
+    }
+    let buffer;
+    try {
+      buffer = await readRawBody(req, MAX_EVIDENCE_BYTES);
+    } catch (err) {
+      sendJson(res, err.status || 400, { ok: false, error: err.message || 'bad_body' });
+      return;
+    }
+    if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+      sendJson(res, 400, { ok: false, error: 'valid PNG body required' });
+      return;
+    }
+    const requestId = match[1];
+    const outcome = await attachProposalEvidence({
+      requestId,
+      buffer,
+      filename: `sup-buffs-${requestId.slice(0, 8)}.png`,
+    });
+    sendJson(res, outcome?.ok === false ? 503 : 200, outcome || { ok: false, status: 'failed' });
+  }
+
+  const internalRoutes = [
+    {
+      method: 'GET',
+      match: (pathname) => (pathname === '/internal/whitelist-sup-auto/config' ? true : null),
+      handle: handleConfig,
+    },
+    {
+      method: 'POST',
+      match: (pathname) => (pathname === '/internal/whitelist-sup-auto/evaluate' ? true : null),
+      handle: handleEvaluate,
+    },
+    {
+      method: 'POST',
+      match: (pathname) => PROPOSAL_EVIDENCE_PATH.exec(pathname),
+      handle: handleProposalEvidence,
+    },
+  ];
+
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url || '/', 'http://localhost').pathname;
@@ -147,68 +225,13 @@ export function startWhitelistSupAutoHttpServer({
         return;
       }
 
-      if (req.method === 'GET' && pathname === '/internal/whitelist-sup-auto/config') {
-        const cfg = await getConfig();
-        sendJson(res, 200, {
-          ok: true,
-          enabled: cfg.enabled,
-          captureEvidence: cfg.captureEvidence === true,
-          thresholds: cfg.thresholds,
-        });
-        return;
-      }
-
-      if (req.method === 'POST' && pathname === '/internal/whitelist-sup-auto/evaluate') {
-        let body;
-        try {
-          body = await readJsonBody(req, MAX_BODY_BYTES);
-        } catch (err) {
-          sendJson(res, err.status || 400, { ok: false, error: err.message || 'bad_body' });
+      for (const route of internalRoutes) {
+        if (route.method !== req.method) continue;
+        const matched = route.match(pathname);
+        if (matched) {
+          await route.handle(req, res, matched);
           return;
         }
-        if (!Array.isArray(body.candidates) || body.candidates.length > MAX_CANDIDATES_PER_BATCH) {
-          sendJson(res, 400, {
-            ok: false,
-            error: `candidates array required (max ${MAX_CANDIDATES_PER_BATCH})`,
-          });
-          return;
-        }
-        const outcome = await evaluateCandidates({
-          source: body.source,
-          weekKey: body.weekKey,
-          reportedByDiscordId: body.reportedByDiscordId,
-          maxProposals: body.maxProposals,
-          candidates: body.candidates,
-        });
-        sendJson(res, 200, { ok: true, ...outcome });
-        return;
-      }
-
-      const evidenceMatch = req.method === 'POST' ? PROPOSAL_EVIDENCE_PATH.exec(pathname) : null;
-      if (evidenceMatch) {
-        if (typeof attachProposalEvidence !== 'function') {
-          sendJson(res, 501, { ok: false, error: 'evidence_upload_not_configured' });
-          return;
-        }
-        let buffer;
-        try {
-          buffer = await readRawBody(req, MAX_EVIDENCE_BYTES);
-        } catch (err) {
-          sendJson(res, err.status || 400, { ok: false, error: err.message || 'bad_body' });
-          return;
-        }
-        if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
-          sendJson(res, 400, { ok: false, error: 'valid PNG body required' });
-          return;
-        }
-        const requestId = evidenceMatch[1];
-        const outcome = await attachProposalEvidence({
-          requestId,
-          buffer,
-          filename: `sup-buffs-${requestId.slice(0, 8)}.png`,
-        });
-        sendJson(res, outcome?.ok === false ? 503 : 200, outcome || { ok: false, status: 'failed' });
-        return;
       }
 
       sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
