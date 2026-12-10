@@ -498,7 +498,7 @@ export default {
       fields: { buffs: 'Buffs Artist saw', note: 'Additional note' },
       requester: {
         public: 'Artist · sent from a [public log]({url})',
-        publicGates: 'Artist · sent from public logs ({links})',
+        publicGates: 'Artist · sent from public logs: {links}',
         publicNoLink: 'Artist · sent from a public log',
         local: 'Artist · sent from Local Reader',
       },

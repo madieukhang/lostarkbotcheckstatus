@@ -250,7 +250,7 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
     .setTitle(`✅ ${text('panel.title', lang)}`)
-    .setDescription(`${icon} **${text(`panel.${state}`, lang)}** · 📸 ${text('panel.evidenceLabel', lang)}: **${text(`panel.${evidenceState}`, lang)}**\n${text('panel.summary', lang)}`)
+    .setDescription(`${icon} **${text(`panel.${state}`, lang)}**\n📸 ${text('panel.evidenceLabel', lang)}: **${text(`panel.${evidenceState}`, lang)}**\n${text('panel.summary', lang)}`)
     .addFields(fields)
     .setColor(confirmReset ? COLORS.warning : color);
   return {

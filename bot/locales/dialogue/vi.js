@@ -422,7 +422,7 @@ export default {
       fields: { buffs: 'Chỉ số buff mà Artist thấy', note: 'Ghi chú thêm' },
       requester: {
         public: 'Artist · gửi qua từ [log public]({url})',
-        publicGates: 'Artist · gửi qua từ log public ({links})',
+        publicGates: 'Artist · gửi qua từ log public: {links}',
         publicNoLink: 'Artist · gửi qua từ log public',
         local: 'Artist · gửi qua từ Local Reader',
       },
