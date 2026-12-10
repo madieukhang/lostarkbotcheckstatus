@@ -1,5 +1,7 @@
 # Changelog
 
+- Roster snapshots: a lookup that could not read a character's class or item level no longer blanks the values an earlier lookup stored.
+
 - Alt scan: a database hiccup during Confirm keeps the found alts so Confirm can be clicked again, and a scan whose first progress card fails is no longer left registered.
 
 - List writes: a saved note, a sent edit request and a confirmed enrichment are no longer reported as failed when only the card update afterwards fails; the note and enrichment notices still go out, and an enrichment notice no longer drops when the read-back fails.

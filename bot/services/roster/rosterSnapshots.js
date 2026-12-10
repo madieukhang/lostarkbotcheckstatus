@@ -42,15 +42,18 @@ export async function upsertRosterSnapshots(
       const name = String(record?.name || '').trim();
       if (!name) return null;
       const set = {
-        itemLevel: parsePositiveNumber(record?.itemLevel),
-        classId: String(record?.classId || '').trim(),
         rosterName: String(rosterName || name).trim(),
         updatedAt: now,
       };
+      // Stats are only written when known · a lookup that could not read one
+      // (a name search has no world, a partial match no class or item level)
+      // must not blank the value a previous one stored.
+      const itemLevel = parsePositiveNumber(record?.itemLevel);
+      if (itemLevel > 0) set.itemLevel = itemLevel;
+      const classId = String(record?.classId || '').trim();
+      if (classId) set.classId = classId;
       const combatScore = normalizeCombatScore(record?.combatScore);
       if (combatScore) set.combatScore = combatScore;
-      // Only written when known · a scrape that could not read the world
-      // must not blank the value a previous one stored.
       const world = String(record?.world || '').trim();
       if (world) set.world = world;
       return {

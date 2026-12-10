@@ -77,3 +77,17 @@ test('higherItemLevel parses comma-formatted item levels from HTML roster record
   assert.equal(higherItemLevel('1,745.83', 1710), 1745.83);
   assert.equal(higherItemLevel(null, undefined, 'invalid'), 0);
 });
+
+test('a snapshot save without class or item level keeps the stored ones', async () => {
+  const { upsertRosterSnapshots } = await import('../bot/services/roster/rosterSnapshots.js');
+  const operations = [];
+  await upsertRosterSnapshots(
+    [{ name: 'Partialname', itemLevel: 0, classId: '', combatScore: '', world: '' }],
+    'Roster',
+    { RosterSnapshotModel: { bulkWrite: async (ops) => { operations.push(...ops); return {}; } } },
+  );
+  const set = operations[0].updateOne.update.$set;
+  assert.equal('itemLevel' in set, false);
+  assert.equal('classId' in set, false);
+  assert.equal(set.rosterName, 'Roster');
+});
