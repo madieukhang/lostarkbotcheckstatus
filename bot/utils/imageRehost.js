@@ -189,6 +189,66 @@ export async function isEvidenceArchiveMessage(
 }
 
 /**
+ * Archive an in-memory image buffer directly to the evidence channel and copy
+ * its bytes to MongoDB. Validates real image magic bytes and the upload size cap.
+ * @param {Buffer} buffer - raw image bytes
+ * @param {import('discord.js').Client} client - Discord client for the evidence channel
+ * @param {object} [meta]
+ * @param {string} [meta.entryName] - character name for archive audit embed
+ * @param {string} [meta.addedBy] - requester label for archive audit embed
+ * @param {string} [meta.listType] - 'black' | 'white' | 'watch'
+ * @param {string} [meta.filename] - preferred attachment filename
+ * @param {string} [meta.contentType] - MIME type hint when known
+ * @param {boolean} [meta.pending] - true while attached only to a pending approval
+ * @param {boolean} [meta.throwOnError] - throw instead of returning null on failure
+ * @returns {Promise<{ messageId: string, channelId: string, freshUrl: string } | null>}
+ */
+export async function archiveImageBuffer(buffer, client, meta = {}) {
+  const throwOnError = meta.throwOnError === true;
+  const fail = (msg, detail = '') => {
+    console.warn(`[imageRehost] ${msg}${detail ? ` (${detail})` : ''}`);
+    if (throwOnError) throw new Error(msg);
+    return null;
+  };
+
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return fail('image buffer is empty');
+  if (buffer.length > REHOST_MAX_BYTES) return fail('file too large to rehost (> 24 MB limit)');
+
+  const sniffedExt = imageSignatureExtension(buffer);
+  if (!sniffedExt) return fail('buffer is not an image');
+
+  const channelId = await getEvidenceChannelId();
+  if (!channelId) {
+    return fail('No evidence channel configured. Use /la-remote action:evidencechannel to set one.');
+  }
+
+  const filename = meta.filename || `evidence.${sniffedExt}`;
+  const auditLines = [];
+  if (meta.entryName) auditLines.push(`${EVIDENCE_LIST_ICON[meta.listType] || '📎'} ${meta.entryName}`);
+  if (meta.addedBy) auditLines.push(`Added by: ${escapeEmbedText(meta.addedBy)}`);
+  const [title, ...details] = auditLines;
+
+  let archived;
+  try {
+    archived = await postToEvidenceChannel(channelId, { buffer, filename, title, details }, client);
+  } catch (err) {
+    return fail(err.message);
+  }
+
+  const contentType = /^image\//i.test(meta.contentType || '')
+    ? meta.contentType
+    : `image/${sniffedExt}`;
+  await storeEvidenceImage({
+    buffer,
+    contentType,
+    filename,
+    archive: { messageId: archived.messageId, channelId: archived.channelId },
+    pending: meta.pending === true,
+  });
+  return archived;
+}
+
+/**
  * Download an image URL and re-upload it to the evidence channel for
  * permanent storage. Returns metadata for the rehosted message. A URL whose
  * host (or any redirect target) resolves to a non-public address, or whose
@@ -226,7 +286,8 @@ export async function rehostImage(originalUrl, client, meta = {}) {
 
   if (!originalUrl) return fail('originalUrl is empty');
 
-  // Resolve evidence channel ID from owner guild's GuildConfig
+  // Resolve evidence channel ID before downloading so an unconfigured channel
+  // does not spend bandwidth on an image that cannot be archived.
   const channelId = await getEvidenceChannelId();
   if (!channelId) {
     return fail('No evidence channel configured. Use /la-remote action:evidencechannel to set one.');
@@ -274,30 +335,11 @@ export async function rehostImage(originalUrl, client, meta = {}) {
   if (!sniffedExt) return fail(notAnImage, typeDetail);
 
   const filename = imageFilenameFromUrl(originalUrl, `evidence.${sniffedExt}`);
-
-  // Steps 2 and 3: upload to the evidence channel, with audit metadata so a
-  // human looking at #evidence-archive can see what each image is for.
-  const auditLines = [];
-  if (meta.entryName) auditLines.push(`${EVIDENCE_LIST_ICON[meta.listType] || '📎'} ${meta.entryName}`);
-  if (meta.addedBy) auditLines.push(`Added by: ${escapeEmbedText(meta.addedBy)}`);
-  const [title, ...details] = auditLines;
-  let archived;
-  try {
-    archived = await postToEvidenceChannel(channelId, { buffer, filename, title, details }, client);
-  } catch (err) {
-    return fail(err.message);
-  }
-
-  // Step 4: the database copy. It is best effort, so the archive result
-  // stands even when the store fails.
-  await storeEvidenceImage({
-    buffer,
-    contentType: typedImage ? contentType : `image/${sniffedExt}`,
+  return archiveImageBuffer(buffer, client, {
+    ...meta,
     filename,
-    archive: { messageId: archived.messageId, channelId: archived.channelId },
-    pending: meta.pending === true,
+    contentType: typedImage ? contentType : `image/${sniffedExt}`,
   });
-  return archived;
 }
 
 /**

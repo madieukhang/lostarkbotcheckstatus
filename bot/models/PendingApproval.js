@@ -57,6 +57,7 @@ const pendingApprovalSchema = new mongoose.Schema({
       buffAtkTenths: { type: Number, required: true },
       identityTenths: { type: Number, required: true },
       identityZ2Tenths: { type: Number, default: null },
+      logsUrl: { type: String, default: '' },
     }, { _id: false })],
     default: undefined,
   },

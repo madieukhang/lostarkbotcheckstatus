@@ -60,14 +60,25 @@ export function startWhitelistSupAutoBridge(client, {
 
   try {
     // Proposals reach the approvers through the same DM sender as /la-list add.
-    const { sendListAddApprovalToApprovers } = createApprovalServicesFn({ client });
-    const submitter = createSubmitterFn({ client, ownerGuildId, sendListAddApprovalToApprovers });
+    const {
+      sendListAddApprovalToApprovers,
+      syncApproverDmMessages,
+      findRosterSnapshot,
+    } = createApprovalServicesFn({ client });
+    const submitter = createSubmitterFn({
+      client,
+      ownerGuildId,
+      sendListAddApprovalToApprovers,
+      syncApproverDmMessages,
+      findRosterSnapshot,
+    });
     const handle = startHttpServerFn({
       secret: trimmed,
       port,
       host,
       getConfig: getConfigFn,
       evaluateCandidates: submitter.evaluateCandidates,
+      attachProposalEvidence: submitter.attachProposalEvidence,
       log: logger,
     });
     if (!handle) {

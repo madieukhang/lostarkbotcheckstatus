@@ -26,6 +26,7 @@ const DEFAULT_ROW = { brand: 90, buffAtk: 90, identity: 60 };
 function makeConfig(overrides = {}) {
   return {
     enabled: false,
+    captureEvidence: false,
     thresholds: {
       Bard: { ...DEFAULT_ROW, identityZ2: 60 },
       Paladin: { ...DEFAULT_ROW },
@@ -50,6 +51,11 @@ function makeStore(initial = makeConfig()) {
       state.config = { ...state.config, enabled };
       return state.config;
     },
+    setCaptureEvidence: async (captureEvidence, audit) => {
+      state.writes.push(['captureEvidence', captureEvidence, audit]);
+      state.config = { ...state.config, captureEvidence };
+      return state.config;
+    },
     setThresholds: async (className, thresholds, audit) => {
       state.writes.push(['thresholds', className, thresholds, audit]);
       state.config = { ...state.config, thresholds: { ...state.config.thresholds, [className]: thresholds } };
@@ -57,7 +63,7 @@ function makeStore(initial = makeConfig()) {
     },
     resetThresholds: async (audit) => {
       state.writes.push(['reset', audit]);
-      state.config = makeConfig({ enabled: state.config.enabled });
+      state.config = makeConfig({ enabled: state.config.enabled, captureEvidence: state.config.captureEvidence });
       return state.config;
     },
   };
@@ -131,9 +137,10 @@ test('the panel offers one edit button per class, a switch naming its target sta
 
   assert.deepEqual(idsOf(off), [
     ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie'],
-    ['wlsupauto:toggle:on', 'wlsupauto:reset', 'wlsupauto:refresh'],
+    ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:reset', 'wlsupauto:refresh'],
   ]);
   assert.equal(idsOf(on)[1][0], 'wlsupauto:toggle:off');
+  assert.equal(idsOf(on)[1][1], 'wlsupauto:evidence:on');
   assert.ok(embedOf(off).description.includes(t('dialogue.whitelistSupAuto.panel.off', 'en')));
   assert.ok(embedOf(on).description.includes(t('dialogue.whitelistSupAuto.panel.on', 'en')));
   assert.notEqual(embedOf(off).color, embedOf(on).color);
@@ -174,7 +181,7 @@ test('the command shows the panel to an officer in the owner server and turns ev
   const officer = makeInteraction();
   await handlers.handleCommand(officer);
   assert.equal(officer.calls[0][0], 'deferReply');
-  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:reset', 'wlsupauto:refresh']);
+  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:reset', 'wlsupauto:refresh']);
 
   for (const stranger of [makeInteraction({ userId: 'user-member' }), makeInteraction({ guildId: 'guild-other' })]) {
     await handlers.handleCommand(stranger);
@@ -193,6 +200,17 @@ test('the switch saves the state its button names and redraws the panel', async 
   assert.deepEqual(store.state.writes, [['enabled', true, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
   assert.equal(idsOf(lastCall(interaction)[1])[1][0], 'wlsupauto:toggle:off');
+});
+
+test('the buff-photo toggle saves captureEvidence independently and redraws the panel', async () => {
+  const store = makeStore();
+  const interaction = makeInteraction({ customId: 'wlsupauto:evidence:on' });
+  await makeHandlers(store).handleButton(interaction);
+
+  assert.deepEqual(store.state.writes, [['captureEvidence', true, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
+  assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
+  assert.equal(idsOf(lastCall(interaction)[1])[1][1], 'wlsupauto:evidence:off');
+  assert.equal(idsOf(lastCall(interaction)[1])[1][0], 'wlsupauto:toggle:on');
 });
 
 test('the refresh button redraws the panel from the shared config and writes nothing', async () => {
@@ -361,10 +379,10 @@ test('controls and field titles carry an icon', () => {
 
   const controls = [
     ...rowsOf(panel)[1],
-    ...rowsOf(buildWhitelistSupAutoPanel(makeConfig({ enabled: true }), 'en'))[1].slice(0, 1),
+    ...rowsOf(buildWhitelistSupAutoPanel(makeConfig({ enabled: true, captureEvidence: true }), 'en'))[1].slice(0, 2),
     ...rowsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true }))[0],
   ];
-  assert.equal(controls.length, 6);
+  assert.equal(controls.length, 8);
   for (const control of controls) assert.ok(control.emoji?.name, `${control.custom_id} has an icon`);
 });
 

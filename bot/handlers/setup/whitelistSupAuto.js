@@ -37,6 +37,7 @@ import {
   getWhitelistSupAutoConfig,
   resetWhitelistSupAutoThresholds,
   setSupportClassThresholds,
+  setWhitelistSupAutoCaptureEvidence,
   setWhitelistSupAutoEnabled,
 } from '../../services/whitelist-sup-auto/store.js';
 import { NoticeKind } from '../../utils/alertEmbed.js';
@@ -104,11 +105,17 @@ const TOGGLE_BUTTON = Object.freeze({
   off: { labelKey: 'turnOff', style: ButtonStyle.Secondary, emoji: '⏸️' },
 });
 
+const EVIDENCE_BUTTON = Object.freeze({
+  on: { labelKey: 'evidenceOn', style: ButtonStyle.Secondary, emoji: '📸' },
+  off: { labelKey: 'evidenceOff', style: ButtonStyle.Secondary, emoji: '📸' },
+});
+
 // The arguments a button action takes. An id outside them is ignored, and so
 // is a form naming another class, since a form id comes from the client.
 const ACTION_ARGUMENTS = Object.freeze({
   edit: SUPPORT_CLASSES,
   toggle: Object.freeze(['on', 'off']),
+  evidence: Object.freeze(['on', 'off']),
 });
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
@@ -177,13 +184,16 @@ function actionButton(action, labelKey, style, emoji, lang) {
     .setStyle(style);
 }
 
-function panelRows(enabled, lang) {
-  const target = enabled ? 'off' : 'on';
+function panelRows(panelConfig, lang) {
+  const target = panelConfig.enabled ? 'off' : 'on';
   const toggle = TOGGLE_BUTTON[target];
+  const evidenceTarget = panelConfig.captureEvidence ? 'off' : 'on';
+  const evidence = EVIDENCE_BUTTON[evidenceTarget];
   return [
     new ActionRowBuilder().addComponents(SUPPORT_CLASSES.map(classButton)),
     new ActionRowBuilder().addComponents(
       actionButton(`toggle:${target}`, toggle.labelKey, toggle.style, toggle.emoji, lang),
+      actionButton(`evidence:${evidenceTarget}`, evidence.labelKey, evidence.style, evidence.emoji, lang),
       actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
       actionButton('refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
     ),
@@ -208,6 +218,7 @@ function resetConfirmRows(lang) {
  */
 export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = false } = {}) {
   const state = panelConfig.enabled ? 'on' : 'off';
+  const evidenceState = panelConfig.captureEvidence ? 'on' : 'off';
   const { icon, color } = STATE_STYLE[state];
   const lastChange = panelConfig.updatedByUserId
     ? `<@${panelConfig.updatedByUserId}> ${relativeTime(panelConfig.updatedAt)}`.trim()
@@ -239,12 +250,12 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
     .setTitle(`✅ ${text('panel.title', lang)}`)
-    .setDescription(`${icon} **${text(`panel.${state}`, lang)}**\n${text('panel.summary', lang)}`)
+    .setDescription(`${icon} **${text(`panel.${state}`, lang)}** · 📸 ${text('panel.evidenceLabel', lang)}: **${text(`panel.${evidenceState}`, lang)}**\n${text('panel.summary', lang)}`)
     .addFields(fields)
     .setColor(confirmReset ? COLORS.warning : color);
   return {
     embeds: [embed],
-    components: confirmReset ? resetConfirmRows(lang) : panelRows(panelConfig.enabled, lang),
+    components: confirmReset ? resetConfirmRows(lang) : panelRows(panelConfig, lang),
   };
 }
 
@@ -307,6 +318,7 @@ export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
 export function createWhitelistSupAutoHandlers({
   getConfig = getWhitelistSupAutoConfig,
   setEnabled = setWhitelistSupAutoEnabled,
+  setCaptureEvidence = setWhitelistSupAutoCaptureEvidence,
   setThresholds = setSupportClassThresholds,
   resetThresholds = resetWhitelistSupAutoThresholds,
   canEdit = isOfficerOrSenior,
@@ -354,6 +366,7 @@ export function createWhitelistSupAutoHandlers({
       await interaction.showModal(buildThresholdModal(className, thresholds[className], lang));
     },
     toggle: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setEnabled(target === 'on', audit)),
+    evidence: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setCaptureEvidence(target === 'on', audit)),
     reset: (interaction, lang) => redraw(interaction, lang, { confirmReset: true }),
     'reset-confirm': (interaction, lang) => saveAndRedraw(interaction, lang, resetThresholds),
     'reset-cancel': (interaction, lang) => redraw(interaction, lang),

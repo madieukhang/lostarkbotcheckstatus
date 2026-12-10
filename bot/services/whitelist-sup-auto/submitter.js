@@ -18,6 +18,9 @@ import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import { buildNameRosterQuery } from '../../utils/listEntryMap.js';
 import { normalizeNameKey } from '../../utils/names.js';
+import { archiveImageBuffer } from '../../utils/imageRehost.js';
+import { buildListAddApprovalEmbed } from '../../handlers/list/helpers.js';
+import { buildListAddApprovalActionRow } from '../../handlers/list/services/approvals.js';
 import { persistDeliveredApproval } from '../../handlers/list/services/mutationFlow.js';
 import {
   DEFAULT_AGGREGATION_MODE,
@@ -71,6 +74,7 @@ function toAutoGates(gates) {
       buffAtkTenths: entry.buffAtkTenths,
       identityTenths: entry.identityTenths,
       identityZ2Tenths: entry.identityZ2Tenths ?? null,
+      logsUrl: typeof entry.logsUrl === 'string' ? entry.logsUrl.trim() : '',
     }));
 }
 
@@ -125,6 +129,9 @@ function formatEvaluateLogItem(entry) {
 export function createAutoWhitelistSubmitter({
   client = null,
   sendListAddApprovalToApprovers,
+  syncApproverDmMessages = async () => {},
+  findRosterSnapshot = async () => null,
+  archiveImageBufferFn = archiveImageBuffer,
   models = {},
   getConfigFn = getWhitelistSupAutoConfig,
   persistDeliveredApprovalFn = persistDeliveredApproval,
@@ -306,7 +313,8 @@ export function createAutoWhitelistSubmitter({
         return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
       }
 
-      const logsUrl = raidGates.map((entry) => entry.logsUrl).find(Boolean) || '';
+      const autoGates = toAutoGates(raidGates);
+      const logsUrl = autoGates.map((entry) => entry.logsUrl).find(Boolean) || '';
       const requestId = randomUUID();
       const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
       const requesterId = /^\d{15,22}$/.test(reportedByDiscordId) ? reportedByDiscordId : 'auto-whitelist';
@@ -317,7 +325,7 @@ export function createAutoWhitelistSubmitter({
         type: 'white',
         name: supportName,
         reason: formatAutoWhitelistReason({ raidLabel, gates: raidGates, source }),
-        autoGates: toAutoGates(raidGates),
+        autoGates,
         raid: raidLabel,
         logsUrl,
         imageUrl: '',
@@ -363,12 +371,27 @@ export function createAutoWhitelistSubmitter({
         },
       );
 
+      const captureGates = sharedConfig.captureEvidence === true && source === 'public'
+        ? autoGates
+            .filter((entry) => entry.logsUrl)
+            .map((entry) => ({ gate: entry.gate, logsUrl: entry.logsUrl }))
+        : [];
       return recordLog(
         {
           supportName,
           status: 'proposed',
           requestId,
           raid: raidLabel,
+          ...(captureGates.length > 0
+            ? {
+                evidenceCapture: {
+                  requestId,
+                  supportName,
+                  raid: raidLabel,
+                  gates: captureGates,
+                },
+              }
+            : {}),
         },
         { gate },
       );
@@ -425,5 +448,82 @@ export function createAutoWhitelistSubmitter({
     return { enabled: true, results };
   }
 
-  return { evaluateCandidates };
+  const AUTO_SOURCES = ['auto-whitelist-public', 'auto-whitelist-local'];
+
+  function hasPendingEvidenceOrLease(doc, now) {
+    if (doc?.imageMessageId || doc?.imageUrl) return true;
+    if (doc?.processingAction) return true;
+    return Boolean(doc?.processingUntil && new Date(doc.processingUntil).getTime() > now.getTime());
+  }
+
+  /**
+   * Archive a stitched support buff screenshot for a pending auto-whitelist
+   * proposal and redraw every approver DM in place. Never overwrites evidence
+   * an approver already attached via Edit and never races an active decision.
+   * @param {{ requestId: string, buffer: Buffer, filename?: string }} input
+   * @returns {Promise<{ ok: boolean, status: string, imageMessageId?: string }>}
+   */
+  async function attachProposalEvidence({ requestId, buffer, filename = 'sup-buffs.png' } = {}) {
+    const trimmedId = String(requestId || '').trim();
+    if (!trimmedId || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+      return { ok: false, status: 'invalid_input' };
+    }
+    await connectDBFn();
+    const now = nowFn();
+    const current = await PendingModel.findOne({
+      requestId: trimmedId,
+      source: { $in: AUTO_SOURCES },
+    }).lean();
+    if (!current) return { ok: true, status: 'not_found' };
+    if (hasPendingEvidenceOrLease(current, now)) {
+      return { ok: true, status: 'skipped_existing_or_busy' };
+    }
+
+    const archived = await archiveImageBufferFn(buffer, client, {
+      entryName: current.name,
+      addedBy: current.requestedByDisplayName || 'Auto-whitelist',
+      listType: 'white',
+      filename,
+      contentType: 'image/png',
+      pending: true,
+    });
+    if (!archived?.messageId) {
+      return { ok: false, status: 'archive_failed' };
+    }
+
+    const updated = await PendingModel.findOneAndUpdate(
+      {
+        requestId: trimmedId,
+        source: { $in: AUTO_SOURCES },
+        imageMessageId: { $in: ['', null] },
+        imageUrl: { $in: ['', null] },
+        processingAction: { $in: ['', null] },
+        $or: [{ processingUntil: null }, { processingUntil: { $lte: now } }],
+      },
+      {
+        $set: {
+          imageUrl: archived.freshUrl || '',
+          imageMessageId: archived.messageId,
+          imageChannelId: archived.channelId || '',
+        },
+      },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!updated) return { ok: true, status: 'raced' };
+
+    const ownerGuild = (await resolveOwnerGuild())
+      || { name: updated.requestedByDisplayName || 'Auto-whitelist' };
+    const snapshot = await Promise.resolve(findRosterSnapshot(updated.name)).catch((err) => {
+      logger?.warn?.('[whitelist-sup-auto] Snapshot lookup after evidence attach failed (non-fatal):', err?.message || err);
+      return null;
+    });
+    await syncApproverDmMessages(updated, (targetLang) => ({
+      content: null,
+      embeds: [buildListAddApprovalEmbed(ownerGuild, updated, { snapshot, lang: targetLang })],
+      components: [buildListAddApprovalActionRow(updated, targetLang)],
+    }));
+    return { ok: true, status: 'attached', imageMessageId: archived.messageId };
+  }
+
+  return { evaluateCandidates, attachProposalEvidence };
 }

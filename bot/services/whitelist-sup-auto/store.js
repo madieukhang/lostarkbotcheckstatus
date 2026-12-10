@@ -44,6 +44,7 @@ function normalizeWhitelistSupAutoConfig(doc) {
   }
   return {
     enabled: doc?.enabled === true,
+    captureEvidence: doc?.captureEvidence === true,
     thresholds,
     updatedByUserId: String(doc?.updatedByUserId || ''),
     updatedByTag: String(doc?.updatedByTag || ''),
@@ -88,6 +89,39 @@ export async function setWhitelistSupAutoEnabled(
       },
       $setOnInsert: {
         key: CONFIG_SINGLETON_KEY,
+        thresholds: buildDefaultSupportThresholds(),
+      },
+    },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  return normalizeWhitelistSupAutoConfig(doc);
+}
+
+/**
+ * Toggle opt-in post-proposal support buff screenshot capture on or off.
+ * Keeps the main enabled switch and thresholds unchanged.
+ * @param {boolean} captureEvidence
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
+ */
+export async function setWhitelistSupAutoCaptureEvidence(
+  captureEvidence,
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  await connectDBFn();
+  const doc = await ConfigModel.findOneAndUpdate(
+    { key: CONFIG_SINGLETON_KEY },
+    {
+      $set: {
+        captureEvidence: captureEvidence === true,
+        updatedByUserId: String(audit.userId || ''),
+        updatedByTag: String(audit.userTag || ''),
+      },
+      $setOnInsert: {
+        key: CONFIG_SINGLETON_KEY,
+        enabled: false,
         thresholds: buildDefaultSupportThresholds(),
       },
     },

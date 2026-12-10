@@ -70,6 +70,11 @@ const whitelistSupAutoConfigSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  /** Opt-in post-proposal Party Buffs screenshot capture (off by default to protect server RAM). */
+  captureEvidence: {
+    type: Boolean,
+    default: false,
+  },
   thresholds: {
     Bard: { type: bardThresholdSchema, default: () => ({ ...DEFAULT_BARD_THRESHOLDS }) },
     Paladin: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },

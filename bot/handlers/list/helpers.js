@@ -448,11 +448,24 @@ function autoGatesFields(context) {
     : [buffField];
 }
 
-// Artist as the requester, with the log the proposal came from.
+// Artist as the requester, with clickable links for every gate log when present.
 function artistRequesterValue({ payload, lang }) {
   if (payload.source !== 'auto-whitelist-public') return t('dialogue.approval.artist.requester.local', lang);
-  return isSafeLogsUrl(payload.logsUrl)
-    ? t('dialogue.approval.artist.requester.public', lang, { url: payload.logsUrl })
+  const gateLinks = Array.isArray(payload.autoGates)
+    ? [...payload.autoGates]
+        .sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
+        .filter((gate) => isSafeLogsUrl(gate?.logsUrl))
+    : [];
+  const distinctUrls = new Set(gateLinks.map((gate) => gate.logsUrl));
+  if (distinctUrls.size >= 2) {
+    const links = gateLinks
+      .map((gate) => `[${escapeLinkBrackets(gate.gate)}](${gate.logsUrl})`)
+      .join(' · ');
+    return t('dialogue.approval.artist.requester.publicGates', lang, { links });
+  }
+  const singleUrl = gateLinks[0]?.logsUrl || payload.logsUrl;
+  return isSafeLogsUrl(singleUrl)
+    ? t('dialogue.approval.artist.requester.public', lang, { url: singleUrl })
     : t('dialogue.approval.artist.requester.publicNoLink', lang);
 }
 
