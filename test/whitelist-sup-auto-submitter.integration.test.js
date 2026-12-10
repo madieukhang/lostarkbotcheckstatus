@@ -14,6 +14,8 @@ import {
   getWhitelistSupAutoConfig,
   resetWhitelistSupAutoThresholds,
   setSupportClassThresholds,
+  setWhitelistSupAutoAltEnabled,
+  setWhitelistSupAutoAltThresholds,
   setWhitelistSupAutoEnabled,
   stampSupportAutoRejectionCooldown,
 } from '../bot/services/whitelist-sup-auto/store.js';
@@ -114,6 +116,82 @@ test('store defaults to OFF with 90/90/60, toggles, edits one class, and resets 
   assert.equal(reset.enabled, true);
   assert.deepEqual(reset.thresholds.Paladin, { brand: 90, buffAtk: 90, identity: 60 });
   assert.deepEqual(reset.thresholds.Bard, { brand: 90, buffAtk: 90, identity: 60, identityZ2: 60 });
+  assert.deepEqual(reset.altBranch, { enabled: true, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 });
+});
+
+test('altBranch store defaults on legacy docs, updates independently, resets numbers cleanly, and supports mixed-branch gates', async () => {
+  // Simulate a legacy persisted config without altBranch.
+  await WhitelistSupAutoConfig.collection.insertOne({
+    key: 'default',
+    enabled: true,
+    thresholds: {
+      Bard: { brand: 95, buffAtk: 95, identity: 60, identityZ2: 60 },
+      Paladin: { brand: 95, buffAtk: 95, identity: 60 },
+      Artist: { brand: 95, buffAtk: 95, identity: 60 },
+      Valkyrie: { brand: 95, buffAtk: 95, identity: 60 },
+    },
+  });
+
+  const loaded = await getWhitelistSupAutoConfig({ connectDBFn: noopConnect });
+  assert.deepEqual(loaded.altBranch, { enabled: true, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 });
+
+  const updatedAlt = await setWhitelistSupAutoAltThresholds(
+    { brand: 91, buffAtk: 92, identity: 82, identityZ2: 75 },
+    { userId: '1', userTag: 'admin' },
+    { connectDBFn: noopConnect },
+  );
+  assert.deepEqual(updatedAlt.altBranch, { enabled: true, brand: 91, buffAtk: 92, identity: 82, identityZ2: 75 });
+
+  await assert.rejects(
+    () => setWhitelistSupAutoAltThresholds({ brand: 101, buffAtk: 90, identity: 80 }, {}, { connectDBFn: noopConnect }),
+    /0 and 100/,
+  );
+
+  // Toggle altBranch OFF and reset: numbers reset to 90/90/80/80 while enabled=false stays preserved.
+  const disabledAlt = await setWhitelistSupAutoAltEnabled(false, { userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  assert.equal(disabledAlt.altBranch.enabled, false);
+  const afterReset = await resetWhitelistSupAutoThresholds({ userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  assert.deepEqual(afterReset.altBranch, { enabled: false, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 });
+
+  // Re-enable altBranch and set Paladin primary to 95/95/60: G1 passes primary (96/96/65), G2 passes alt (92/92/84).
+  await setWhitelistSupAutoAltEnabled(true, {}, { connectDBFn: noopConnect });
+  await setSupportClassThresholds('Paladin', { brand: 95, buffAtk: 95, identity: 60 }, {}, { connectDBFn: noopConnect });
+
+  const sentPayloads = [];
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sentPayloads.push(payload);
+      return { success: true, deliveredApproverIds: ['a'], deliveredDmMessages: [] };
+    },
+  });
+
+  const g1 = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({
+      gate: 'G1',
+      support: { name: 'MixedSup', className: 'Paladin', spec: 'Blessed Aura' },
+      dpsRows: [0, 1, 2].map(() => ({ totalDmg: 1000, brandDmg: 960, buffAtkDmg: 960, identityDmg: 650 })),
+    })],
+  });
+  assert.equal(g1.results[0].status, 'gate_recorded');
+
+  const g2 = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({
+      gate: 'G2',
+      encounterId: 'enc-mixed-2',
+      support: { name: 'MixedSup', className: 'Paladin', spec: 'Blessed Aura' },
+      dpsRows: [0, 1, 2].map(() => ({ totalDmg: 1000, brandDmg: 920, buffAtkDmg: 920, identityDmg: 840 })),
+    })],
+  });
+  assert.equal(g2.results[0].status, 'proposed');
+  assert.equal(sentPayloads.length, 1);
+  assert.equal(sentPayloads[0].name, 'MixedSup');
 });
 
 test('Option A requires every gate of a Hard/NM clear before raising one PendingApproval DM', async () => {

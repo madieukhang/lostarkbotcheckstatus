@@ -373,3 +373,87 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
   assert.ok(bardReason.includes('Z1 74.1%'));
   assert.ok(bardReason.includes('Z2 74.5%'));
 });
+
+test('shared altBranch passes high-identity supports across all four classes when primary is 95/95', () => {
+  const strictConfig = {
+    enabled: true,
+    thresholds: {
+      Bard: { brand: 95, buffAtk: 95, identity: 60, identityZ2: 60 },
+      Paladin: { brand: 95, buffAtk: 95, identity: 60 },
+      Artist: { brand: 95, buffAtk: 95, identity: 60 },
+      Valkyrie: { brand: 95, buffAtk: 95, identity: 60 },
+    },
+    altBranch: { enabled: true, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 },
+  };
+
+  // Non-Bard classes: 91/92/82 misses 95/95 primary but passes 90/90/80 alt branch.
+  for (const [className, spec] of [
+    ['Paladin', 'Blessed Aura'],
+    ['Artist', 'Full Bloom'],
+    ['Valkyrie', 'Liberator'],
+  ]) {
+    const res = evaluateSupportCandidate({
+      raidKey: 'kazeros',
+      difficulty: 'Hard',
+      gate: 'G1',
+      support: { name: `HighId${className}`, className, spec },
+      dpsRows: makeDpsRows({ brand: [91, 91, 91], buffAtk: [92, 92, 92], identity: [82, 82, 82] }),
+    }, strictConfig);
+    assert.equal(res.ok, true, `${className} should pass alt branch`);
+    assert.equal(res.matchedBranch, 'alt');
+  }
+
+  // Bard 90/90/90/90 (3-bar effective) misses 95/95 primary but passes 90/90/80/80 alt branch.
+  const bardRows = (brand, atk, z1b3, z2b3) => [0, 1, 2].map(() => ({
+    dps: 120_000_000,
+    brandFraction: brand,
+    buffAtkFraction: atk,
+    identityFraction: z1b3 / 1000,
+    bardZ: {
+      effectiveDenom: 1000,
+      z1: { b1: 0, b2: 0, b3: z1b3 },
+      z2: { b1: 0, b2: 0, b3: z2b3 },
+    },
+  }));
+  const goodBard = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'BardNinety', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: bardRows(0.9, 0.9, 900, 900),
+  }, strictConfig);
+  assert.equal(goodBard.ok, true);
+  assert.equal(goodBard.matchedBranch, 'alt');
+
+  // Strict no-rounding-up on alt branch floor (89.9% brand or 79.9% Z2 fails).
+  const lowFloor = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'LowFloor', className: 'Valkyrie', spec: 'Liberator' },
+    dpsRows: makeDpsRows({ brand: [89.9, 89.9, 89.9], buffAtk: [95, 95, 95], identity: [90, 90, 90] }),
+  }, strictConfig);
+  assert.equal(lowFloor.ok, false);
+  assert.equal(lowFloor.reason, 'below_threshold');
+
+  const lowBardZ2 = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'BardLowZ2', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: bardRows(0.92, 0.92, 850, 799),
+  }, strictConfig);
+  assert.equal(lowBardZ2.ok, false);
+  assert.equal(lowBardZ2.reason, 'below_threshold');
+
+  // Disabling altBranch enforces primary 95/95 strictly.
+  const disabledAlt = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'BardNinety', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: bardRows(0.9, 0.9, 900, 900),
+  }, { ...strictConfig, altBranch: { ...strictConfig.altBranch, enabled: false } });
+  assert.equal(disabledAlt.ok, false);
+  assert.equal(disabledAlt.reason, 'below_threshold');
+});

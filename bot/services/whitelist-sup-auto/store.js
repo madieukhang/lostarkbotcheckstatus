@@ -7,6 +7,7 @@
 import { connectDB } from '../../db.js';
 import WhitelistSupAutoConfig, {
   CONFIG_SINGLETON_KEY,
+  DEFAULT_ALT_BRANCH,
   DEFAULT_BARD_IDENTITY_Z2,
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
@@ -32,10 +33,20 @@ function normalizeThresholdRow(row, className) {
   return base;
 }
 
+function normalizeAltBranch(branch) {
+  return {
+    enabled: branch?.enabled === undefined ? DEFAULT_ALT_BRANCH.enabled : branch.enabled === true,
+    brand: isValidThresholdValue(branch?.brand) ? branch.brand : DEFAULT_ALT_BRANCH.brand,
+    buffAtk: isValidThresholdValue(branch?.buffAtk) ? branch.buffAtk : DEFAULT_ALT_BRANCH.buffAtk,
+    identity: isValidThresholdValue(branch?.identity) ? branch.identity : DEFAULT_ALT_BRANCH.identity,
+    identityZ2: isValidThresholdValue(branch?.identityZ2) ? branch.identityZ2 : DEFAULT_ALT_BRANCH.identityZ2,
+  };
+}
+
 /**
  * Normalize a persisted or missing config document into a complete plain object.
  * @param {object | null | undefined} doc
- * @returns {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
+ * @returns {{ enabled: boolean, captureEvidence: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch: { enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number }, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
  */
 function normalizeWhitelistSupAutoConfig(doc) {
   const thresholds = {};
@@ -46,6 +57,7 @@ function normalizeWhitelistSupAutoConfig(doc) {
     enabled: doc?.enabled === true,
     captureEvidence: doc?.captureEvidence === true,
     thresholds,
+    altBranch: normalizeAltBranch(doc?.altBranch),
     updatedByUserId: String(doc?.updatedByUserId || ''),
     updatedByTag: String(doc?.updatedByTag || ''),
     updatedAt: doc?.updatedAt || null,
@@ -182,8 +194,90 @@ export async function setSupportClassThresholds(
 }
 
 /**
- * Reset all four support classes back to the default thresholds (90/90/60).
- * Keeps the current enabled toggle unchanged.
+ * Toggle the shared high-identity alternate pass branch on or off without
+ * changing its numeric thresholds or the primary class thresholds.
+ * @param {boolean} enabled
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
+ */
+export async function setWhitelistSupAutoAltEnabled(
+  enabled,
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  await connectDBFn();
+  const doc = await ConfigModel.findOneAndUpdate(
+    { key: CONFIG_SINGLETON_KEY },
+    {
+      $set: {
+        'altBranch.enabled': enabled === true,
+        updatedByUserId: String(audit.userId || ''),
+        updatedByTag: String(audit.userTag || ''),
+      },
+      $setOnInsert: {
+        key: CONFIG_SINGLETON_KEY,
+        enabled: false,
+        thresholds: buildDefaultSupportThresholds(),
+      },
+    },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  return normalizeWhitelistSupAutoConfig(doc);
+}
+
+/**
+ * Update the numeric thresholds of the shared high-identity alternate branch
+ * without changing its enabled toggle.
+ * @param {{ brand: number, buffAtk: number, identity: number, identityZ2?: number }} thresholds
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
+ */
+export async function setWhitelistSupAutoAltThresholds(
+  thresholds,
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  if (
+    !isValidThresholdValue(thresholds?.brand)
+    || !isValidThresholdValue(thresholds?.buffAtk)
+    || !isValidThresholdValue(thresholds?.identity)
+  ) {
+    throw new Error('Thresholds must be whole integers between 0 and 100.');
+  }
+  const hasZ2 = thresholds?.identityZ2 !== undefined;
+  if (hasZ2 && !isValidThresholdValue(thresholds.identityZ2)) {
+    throw new Error('Thresholds must be whole integers between 0 and 100.');
+  }
+
+  await connectDBFn();
+  const setFields = {
+    'altBranch.brand': thresholds.brand,
+    'altBranch.buffAtk': thresholds.buffAtk,
+    'altBranch.identity': thresholds.identity,
+    ...(hasZ2 ? { 'altBranch.identityZ2': thresholds.identityZ2 } : {}),
+    updatedByUserId: String(audit.userId || ''),
+    updatedByTag: String(audit.userTag || ''),
+  };
+  const doc = await ConfigModel.findOneAndUpdate(
+    { key: CONFIG_SINGLETON_KEY },
+    {
+      $set: setFields,
+      $setOnInsert: {
+        key: CONFIG_SINGLETON_KEY,
+        enabled: false,
+        thresholds: buildDefaultSupportThresholds(),
+      },
+    },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  return normalizeWhitelistSupAutoConfig(doc);
+}
+
+/**
+ * Reset all four support classes and the shared alternate branch back to their
+ * default numeric thresholds while keeping all on/off toggles unchanged.
  * @param {{ userId?: string, userTag?: string }} [audit]
  * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
  * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
@@ -198,6 +292,10 @@ export async function resetWhitelistSupAutoThresholds(
     {
       $set: {
         thresholds: buildDefaultSupportThresholds(),
+        'altBranch.brand': DEFAULT_ALT_BRANCH.brand,
+        'altBranch.buffAtk': DEFAULT_ALT_BRANCH.buffAtk,
+        'altBranch.identity': DEFAULT_ALT_BRANCH.identity,
+        'altBranch.identityZ2': DEFAULT_ALT_BRANCH.identityZ2,
         updatedByUserId: String(audit.userId || ''),
         updatedByTag: String(audit.userTag || ''),
       },

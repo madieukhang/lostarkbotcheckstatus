@@ -132,6 +132,7 @@ export function startWhitelistSupAutoHttpServer({
       enabled: cfg.enabled,
       captureEvidence: cfg.captureEvidence === true,
       thresholds: cfg.thresholds,
+      altBranch: cfg.altBranch,
     });
   }
 

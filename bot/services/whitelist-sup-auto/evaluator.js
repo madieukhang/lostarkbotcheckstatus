@@ -439,10 +439,23 @@ function evaluateClassSupportBuffs(className, dpsRows, classThresholds, options)
   };
 }
 
+function evaluateAltBranchBuffs(className, dpsRows, altBranch, options) {
+  if (altBranch?.enabled !== true) return null;
+  const altThresholds = {
+    brand: altBranch.brand,
+    buffAtk: altBranch.buffAtk,
+    identity: altBranch.identity,
+    ...(className === 'Bard' ? { identityZ2: altBranch.identityZ2 } : {}),
+  };
+  return evaluateClassSupportBuffs(className, dpsRows, altThresholds, options);
+}
+
 /**
  * Evaluate a full support encounter candidate against the shared config.
+ * Passes when a gate satisfies either the class primary thresholds or (when
+ * enabled) the shared high-identity alternate branch.
  * @param {object} candidate
- * @param {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }> }} config
+ * @param {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch?: { enabled?: boolean, brand: number, buffAtk: number, identity: number, identityZ2?: number } }} config
  * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
  * @returns {object}
  */
@@ -470,7 +483,19 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
     options,
   );
   if (!buffResult.ok) return buffResult;
-  if (!buffResult.passed) {
+
+  let matchedBranch = buffResult.passed ? 'primary' : null;
+  if (!matchedBranch) {
+    const altResult = evaluateAltBranchBuffs(
+      specCheck.className,
+      candidate?.dpsRows,
+      config.altBranch,
+      options,
+    );
+    if (altResult && !altResult.ok) return altResult;
+    if (altResult?.passed) matchedBranch = 'alt';
+  }
+  if (!matchedBranch) {
     return {
       ok: false,
       reason: 'below_threshold',
@@ -482,6 +507,7 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   return {
     ok: true,
     passed: true,
+    matchedBranch,
     raidLabel: raid.label,
     requiredGates: raid.gates,
     gate,

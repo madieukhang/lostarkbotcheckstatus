@@ -29,6 +29,16 @@ const DEFAULT_BARD_THRESHOLDS = Object.freeze({
   identityZ2: DEFAULT_BARD_IDENTITY_Z2,
 });
 
+// Shared high-identity alternate pass branch across all four support classes
+// (Bard uses both identity and identityZ2; other classes ignore identityZ2).
+export const DEFAULT_ALT_BRANCH = Object.freeze({
+  enabled: true,
+  brand: 90,
+  buffAtk: 90,
+  identity: 80,
+  identityZ2: 80,
+});
+
 export const CONFIG_SINGLETON_KEY = 'default';
 
 /**
@@ -59,6 +69,14 @@ const bardThresholdSchema = new mongoose.Schema({
   identityZ2: { type: Number, min: 0, max: 100, default: DEFAULT_BARD_IDENTITY_Z2 },
 }, { _id: false });
 
+const altBranchSchema = new mongoose.Schema({
+  enabled: { type: Boolean, default: DEFAULT_ALT_BRANCH.enabled },
+  brand: { type: Number, min: 0, max: 100, default: DEFAULT_ALT_BRANCH.brand },
+  buffAtk: { type: Number, min: 0, max: 100, default: DEFAULT_ALT_BRANCH.buffAtk },
+  identity: { type: Number, min: 0, max: 100, default: DEFAULT_ALT_BRANCH.identity },
+  identityZ2: { type: Number, min: 0, max: 100, default: DEFAULT_ALT_BRANCH.identityZ2 },
+}, { _id: false });
+
 const whitelistSupAutoConfigSchema = new mongoose.Schema({
   key: {
     type: String,
@@ -80,6 +98,10 @@ const whitelistSupAutoConfigSchema = new mongoose.Schema({
     Paladin: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
     Artist: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
     Valkyrie: { type: thresholdSchema, default: () => ({ ...DEFAULT_SUPPORT_THRESHOLDS }) },
+  },
+  altBranch: {
+    type: altBranchSchema,
+    default: () => ({ ...DEFAULT_ALT_BRANCH }),
   },
   updatedByUserId: { type: String, default: '' },
   updatedByTag: { type: String, default: '' },
