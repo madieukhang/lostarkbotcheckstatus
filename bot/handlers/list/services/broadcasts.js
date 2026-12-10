@@ -227,6 +227,9 @@ export function buildBroadcastFields({
         previousReason,
         // A removed entry has no history left to open.
         noteLine: action === 'removed' ? null : buildNoteCountLine(entry, lang),
+        labelKey: artistBuffField
+          ? 'dialogue.approval.artist.fields.note'
+          : 'dialogue.listAdd.success.fields.reason',
         lang,
       })
     : null;

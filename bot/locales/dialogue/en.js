@@ -495,7 +495,7 @@ export default {
           'Artist combed back through the **{raid}** logs and saw {name} hold solid buff uptime every gate, putting their name up for the {list}.',
         ],
       },
-      fields: { buffs: 'Buffs Artist saw' },
+      fields: { buffs: 'Buffs Artist saw', note: 'Additional note' },
       requester: {
         public: 'Artist · sent from a [public log]({url})',
         publicNoLink: 'Artist · sent from a public log',
@@ -551,6 +551,7 @@ export default {
       originalMissing: { title: 'The original entry is gone', description: 'The duplicate entry was removed elsewhere before this action completed.', tip: 'Run /la-list add again to create a fresh entry' },
       processingTitle: 'Saving the decision',
     },
+    editedBy: 'Edited by {name}',
     editModal: {
       title: 'Edit · {name}',
       reasonLabel: 'Reason (optional)',

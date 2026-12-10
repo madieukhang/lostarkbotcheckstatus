@@ -72,11 +72,6 @@ export function buildListAddApprovalActionRow(payload, lang = 'en') {
       .setCustomId(`listadd_reject:${payload.requestId}`)
       .setLabel(t('common.actions.reject', lang))
       .setStyle(ButtonStyle.Danger),
-    new ButtonBuilder()
-      .setCustomId(`listadd_edit:${payload.requestId}`)
-      .setEmoji('✏️')
-      .setLabel(t('common.actions.edit', lang))
-      .setStyle(ButtonStyle.Secondary),
   ];
   if (payload.imageMessageId || payload.imageUrl) {
     buttons.push(
@@ -87,6 +82,13 @@ export function buildListAddApprovalActionRow(payload, lang = 'en') {
         .setStyle(ButtonStyle.Secondary),
     );
   }
+  buttons.push(
+    new ButtonBuilder()
+      .setCustomId(`listadd_edit:${payload.requestId}`)
+      .setEmoji('✏️')
+      .setLabel(t('common.actions.edit', lang))
+      .setStyle(ButtonStyle.Secondary),
+  );
   return new ActionRowBuilder().addComponents(buttons);
 }
 

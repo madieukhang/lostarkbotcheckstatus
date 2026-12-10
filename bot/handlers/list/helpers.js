@@ -393,9 +393,9 @@ function seedOf(text) {
 
 const tenthsText = (tenths) => (Math.trunc(Number(tenths) || 0) / 10).toFixed(1);
 
-function reasonField({ payload, lang }) {
+function reasonField({ payload, lang }, labelKey = 'dialogue.approval.fields.reason') {
   return {
-    name: `📝 ${t('dialogue.approval.fields.reason', lang)}`,
+    name: `📝 ${t(labelKey, lang)}`,
     value: escapeLinkBrackets(payload.reason || t('dialogue.broadcast.notAvailable', lang)).slice(0, 1024),
     inline: false,
   };
@@ -444,7 +444,7 @@ function autoGatesFields(context) {
   const buffField = buildAutoGatesBuffField(context.payload?.autoGates, context.lang);
   if (!buffField) return [reasonField(context)];
   return context.payload?.reasonEdited
-    ? [buffField, reasonField(context)]
+    ? [buffField, reasonField(context, 'dialogue.approval.artist.fields.note')]
     : [buffField];
 }
 
@@ -588,7 +588,10 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
   const context = { guild, payload, snapshot, isEdit, listIcon, listLabel, lang };
 
   const title = options.title || view.title(context);
-  const heroLine = view.hero(context);
+  const editedByLine = !options.forRequester && payload.editedByDisplayName
+    ? `\n-# ✏️ ${t('dialogue.approval.editedBy', lang, { name: escapeEmbedText(payload.editedByDisplayName) })}`
+    : '';
+  const heroLine = `${view.hero(context)}${editedByLine}`;
 
   // The Scope field carries the scope, so the hero line does not repeat it.
   const fields = [

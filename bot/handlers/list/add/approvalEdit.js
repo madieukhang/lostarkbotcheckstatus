@@ -225,6 +225,7 @@ export function createListAddEditHandlers({
       return;
     }
 
+    const editorName = getInteractionDisplayName(interaction);
     let rehostResult = null;
     if (hasNewImage) {
       if (!takeEvidenceUploadsFn(interaction.user.id, 1)) {
@@ -233,13 +234,15 @@ export function createListAddEditHandlers({
       }
       rehostResult = await rehostImageFn(uploadedImage.url, client, {
         entryName: payload.name,
-        addedBy: getInteractionDisplayName(interaction),
+        addedBy: editorName,
         listType: payload.type || '',
         pending: true,
       });
     }
 
     const patch = {
+      editedByUserId: interaction.user.id,
+      editedByDisplayName: editorName,
       ...(reasonChanged ? { reason: submittedReason, reasonEdited: true } : {}),
       ...(hasNewImage
         ? {

@@ -419,7 +419,7 @@ export default {
           'Artist vừa rà lại log **{raid}** và thấy {name} giữ nhịp buff vững suốt cả raid, nên gửi hồ sơ xin duyệt vào {list}.',
         ],
       },
-      fields: { buffs: 'Chỉ số buff mà Artist thấy' },
+      fields: { buffs: 'Chỉ số buff mà Artist thấy', note: 'Ghi chú thêm' },
       requester: {
         public: 'Artist · gửi qua từ [log public]({url})',
         publicNoLink: 'Artist · gửi qua từ log public',
@@ -466,13 +466,14 @@ export default {
       originalMissing: { title: 'Entry gốc không còn nữa', description: 'Entry trùng đã bị xóa ở nơi khác trước khi thao tác này hoàn tất.', tip: 'Chạy lại /la-list add để tạo entry mới nhé' },
       processingTitle: 'Đang lưu quyết định',
     },
+    editedBy: 'Đã sửa bởi {name}',
     editModal: {
       title: 'Chỉnh sửa · {name}',
       reasonLabel: 'Lý do (tùy chọn)',
       reasonPlaceholder: 'Để trống nếu giữ nguyên lý do hiện tại',
       imageLabel: 'Ảnh bằng chứng (tùy chọn)',
-      imageReplaceLabel: 'Đổi ảnh bằng chứng mới (tùy chọn)',
-      noChanges: { title: 'Chưa có gì thay đổi', description: 'Cậu hãy sửa lý do hoặc đính kèm ảnh nếu muốn cập nhật yêu cầu duyệt này nhé.' },
+      imageReplaceLabel: 'Thay ảnh bằng chứng (tùy chọn)',
+      noChanges: { title: 'Chưa có gì thay đổi', description: 'Cậu sửa lý do hoặc đính kèm ảnh thì yêu cầu này mới cập nhật được nhé.' },
     },
   },
   notes: {

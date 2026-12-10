@@ -153,8 +153,8 @@ test('approval DM action row includes Edit button alongside Approve, Reject, and
     [
       'listadd_approve:req-regular-1',
       'listadd_reject:req-regular-1',
-      'listadd_edit:req-regular-1',
       'listadd_viewevidence:req-regular-1',
+      'listadd_edit:req-regular-1',
     ],
   );
 });
@@ -276,24 +276,34 @@ test('submitting Edit on an auto-whitelist card with custom reason and image arc
   const saved = store.get();
   assert.equal(saved.reason, 'Sup đánh chắc tay, giữ shield đẹp cả 2 gate');
   assert.equal(saved.reasonEdited, true);
+  assert.equal(saved.editedByUserId, 'approver-1');
+  assert.equal(saved.editedByDisplayName, 'ModOne');
   assert.equal(saved.imageMessageId, 'arc-msg-99');
   assert.equal(saved.imageChannelId, 'arc-ch-99');
   assert.equal(saved.imageUrl, 'https://cdn.example/archived-99.png');
 
   assert.equal(edited.length, 1);
   const redrawnEmbed = edited[0].embeds[0];
+  assert.ok(redrawnEmbed.data.description.includes('-# ✏️ Đã sửa bởi ModOne'), 'redrawn card flags who edited it');
   assert.ok(fieldByName(redrawnEmbed, t('dialogue.approval.artist.fields.buffs', 'vi')), 'buff table kept');
   assert.equal(
-    fieldByName(redrawnEmbed, t('dialogue.approval.fields.reason', 'vi'))?.value,
+    fieldByName(redrawnEmbed, t('dialogue.approval.artist.fields.note', 'vi'))?.value,
     'Sup đánh chắc tay, giữ shield đẹp cả 2 gate',
   );
+  assert.equal(fieldByName(redrawnEmbed, t('dialogue.approval.fields.reason', 'vi')), undefined);
   assert.equal(redrawnEmbed.data.image?.url, 'https://cdn.example/archived-99.png');
   const redrawnIds = edited[0].components[0].toJSON().components.map((btn) => btn.custom_id);
-  assert.ok(redrawnIds.includes('listadd_viewevidence:req-auto-1'), 'View evidence button appears once image is attached');
+  assert.deepEqual(redrawnIds, [
+    'listadd_approve:req-auto-1',
+    'listadd_reject:req-auto-1',
+    'listadd_viewevidence:req-auto-1',
+    'listadd_edit:req-auto-1',
+  ]);
 
   assert.equal(synced.length, 1);
   assert.deepEqual(synced[0].options, { excludeMessageId: 'msg-1' });
-  assert.ok(fieldByName(synced[0].en.embeds[0], t('dialogue.approval.fields.reason', 'en')));
+  assert.ok(synced[0].en.embeds[0].data.description.includes('-# ✏️ Edited by ModOne'));
+  assert.ok(fieldByName(synced[0].en.embeds[0], t('dialogue.approval.artist.fields.note', 'en')));
 });
 
 test('attaching only an image on an auto-whitelist card keeps reasonEdited false so raw summary is not duplicated', async (tCtx) => {
@@ -321,8 +331,12 @@ test('attaching only an image on an auto-whitelist card keeps reasonEdited false
   });
 
   assert.equal(Boolean(store.get().reasonEdited), false);
+  assert.equal(store.get().editedByUserId, 'approver-1');
+  assert.equal(store.get().editedByDisplayName, 'ModOne');
   assert.equal(store.get().imageMessageId, 'arc-msg-2');
+  assert.ok(edited[0].embeds[0].data.description.includes('-# ✏️ Đã sửa bởi ModOne'));
   assert.ok(fieldByName(edited[0].embeds[0], t('dialogue.approval.artist.fields.buffs', 'vi')));
+  assert.equal(fieldByName(edited[0].embeds[0], t('dialogue.approval.artist.fields.note', 'vi')), undefined);
   assert.equal(fieldByName(edited[0].embeds[0], t('dialogue.approval.fields.reason', 'vi')), undefined);
 });
 
@@ -404,10 +418,12 @@ test('submitting Edit refuses to mutate when another approver claims the decisio
   assert.match(followUps.at(-1).embeds[0].toJSON().title, /in progress/i);
 });
 
-test('an auto-whitelist proposal with reasonEdited true shows both buff table and custom reason on decided card and Notify broadcast', () => {
+test('an auto-whitelist proposal with reasonEdited true shows both buff table and additional note on decided card and Notify broadcast', () => {
   const editedAuto = autoPayload({
     reason: 'Giữ buff chuẩn cả 2 gate, party clear sạch',
     reasonEdited: true,
+    editedByUserId: 'approver-1',
+    editedByDisplayName: 'ModOne',
     imageMessageId: 'arc-msg-7',
     imageChannelId: 'arc-ch-7',
   });
@@ -420,11 +436,13 @@ test('an auto-whitelist proposal with reasonEdited true shows both buff table an
     lang: 'vi',
   });
   const decidedEmbed = decided.embeds[0];
+  assert.ok(decidedEmbed.data.description.includes('-# ✏️ Đã sửa bởi ModOne'));
   assert.ok(fieldByName(decidedEmbed, t('dialogue.approval.artist.fields.buffs', 'vi')));
   assert.equal(
-    fieldByName(decidedEmbed, t('dialogue.approval.fields.reason', 'vi'))?.value,
+    fieldByName(decidedEmbed, t('dialogue.approval.artist.fields.note', 'vi'))?.value,
     'Giữ buff chuẩn cả 2 gate, party clear sạch',
   );
+  assert.equal(fieldByName(decidedEmbed, t('dialogue.approval.fields.reason', 'vi')), undefined);
   assert.equal(
     decided.components[0].toJSON().components[1]?.custom_id,
     'listbroadcast_evidence:arc-ch-7:arc-msg-7',
@@ -452,9 +470,10 @@ test('an auto-whitelist proposal with reasonEdited true shows both buff table an
   });
   assert.ok(fieldByName(broadcastEmbed, t('dialogue.approval.artist.fields.buffs', 'vi')));
   assert.equal(
-    fieldByName(broadcastEmbed, t('dialogue.broadcast.fields.reason', 'vi'))?.value,
+    fieldByName(broadcastEmbed, t('dialogue.approval.artist.fields.note', 'vi'))?.value,
     'Giữ buff chuẩn cả 2 gate, party clear sạch',
   );
+  assert.equal(fieldByName(broadcastEmbed, t('dialogue.broadcast.fields.reason', 'vi')), undefined);
   assert.equal(
     components[0].toJSON().components[0]?.custom_id,
     'listbroadcast_evidence:arc-ch-7:arc-msg-7',

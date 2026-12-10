@@ -158,11 +158,18 @@ export function buildListEntryInlineFields({
  * @param {string} [options.previousReason] - the reason before the edit;
  *   omit it when the reason did not change
  * @param {string|null} [options.noteLine=null] - the note count line under the reason
+ * @param {string} [options.labelKey='dialogue.listAdd.success.fields.reason'] - locale key for the field heading
  * @param {string} options.lang - locale
  * @returns {{name: string, value: string, inline: boolean}}
  */
-export function buildListEntryReasonField({ reason, previousReason, noteLine = null, lang }) {
-  const label = `📝 ${t('dialogue.listAdd.success.fields.reason', lang)}`;
+export function buildListEntryReasonField({
+  reason,
+  previousReason,
+  noteLine = null,
+  labelKey = 'dialogue.listAdd.success.fields.reason',
+  lang,
+}) {
+  const label = `📝 ${t(labelKey, lang)}`;
   const notAvailable = t('dialogue.broadcast.notAvailable', lang);
   const limit = FIELD_VALUE_LIMIT - (noteLine ? noteLine.length + 1 : 0);
   const withLine = value => (noteLine ? `${value}\n${noteLine}` : value);

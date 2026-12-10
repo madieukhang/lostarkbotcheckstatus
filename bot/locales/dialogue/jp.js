@@ -395,7 +395,7 @@ export default {
           'Artist が **{raid}** のログを改めて調べたところ、{name} は全関門で安定したバフ回しでしたの。{list} へお送りいたしますわ。',
         ],
       },
-      fields: { buffs: 'Artist が見たバフ' },
+      fields: { buffs: 'Artist が見たバフ', note: '補足メモ' },
       requester: {
         public: 'Artist · [公開ログ]({url}) から送信',
         publicNoLink: 'Artist · 公開ログから送信',
@@ -442,6 +442,7 @@ export default {
       originalMissing: { title: '元の項目がありませんの', description: '完了する前に別の場所から重複項目が削除されたようですわ。', tip: '/la-list add をもう一度実行して新しく登録してくださいませ' },
       processingTitle: '判断を保存中ですの',
     },
+    editedBy: '{name} が編集済み',
     editModal: {
       title: '編集 · {name}',
       reasonLabel: '理由 (任意)',
