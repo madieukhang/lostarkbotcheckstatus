@@ -64,6 +64,49 @@ function normalizeWhitelistSupAutoConfig(doc) {
   };
 }
 
+const INVALID_THRESHOLDS = 'Thresholds must be whole integers between 0 and 100.';
+
+/**
+ * Throw unless brand, buffAtk, identity and, when allowed and given,
+ * identityZ2 are whole numbers from 0 to 100.
+ * @param {object} thresholds - submitted values
+ * @param {{ allowZ2?: boolean }} [options] - whether identityZ2 is read
+ * @returns {boolean} whether identityZ2 was given and checked
+ */
+function assertThresholdValues(thresholds, { allowZ2 = true } = {}) {
+  const hasZ2 = allowZ2 && thresholds?.identityZ2 !== undefined;
+  const values = [thresholds?.brand, thresholds?.buffAtk, thresholds?.identity, ...(hasZ2 ? [thresholds.identityZ2] : [])];
+  if (!values.every((value) => isValidThresholdValue(value))) throw new Error(INVALID_THRESHOLDS);
+  return hasZ2;
+}
+
+/**
+ * One upsert of the singleton config: $set carries the change and who made
+ * it, and insertDefaults fill a config this write creates. A default must not
+ * share a path with the change, which Mongo refuses.
+ * @param {object} change - fields to set
+ * @param {{ userId?: string, userTag?: string }} audit - who changed it
+ * @param {object} insertDefaults - fields for a newly created config
+ * @param {{ ConfigModel: object, connectDBFn: Function }} deps
+ * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
+ */
+async function updateConfig(change, audit, insertDefaults, { ConfigModel, connectDBFn }) {
+  await connectDBFn();
+  const doc = await ConfigModel.findOneAndUpdate(
+    { key: CONFIG_SINGLETON_KEY },
+    {
+      $set: {
+        ...change,
+        updatedByUserId: String(audit.userId || ''),
+        updatedByTag: String(audit.userTag || ''),
+      },
+      $setOnInsert: { key: CONFIG_SINGLETON_KEY, ...insertDefaults },
+    },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  return normalizeWhitelistSupAutoConfig(doc);
+}
+
 /**
  * Load the shared auto-whitelist config (returns defaults if not yet persisted).
  * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
@@ -90,23 +133,12 @@ export async function setWhitelistSupAutoEnabled(
   audit = {},
   { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
 ) {
-  await connectDBFn();
-  const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
-    {
-      $set: {
-        enabled: enabled === true,
-        updatedByUserId: String(audit.userId || ''),
-        updatedByTag: String(audit.userTag || ''),
-      },
-      $setOnInsert: {
-        key: CONFIG_SINGLETON_KEY,
-        thresholds: buildDefaultSupportThresholds(),
-      },
-    },
-    { upsert: true, returnDocument: 'after' },
-  ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+  return updateConfig(
+    { enabled: enabled === true },
+    audit,
+    { thresholds: buildDefaultSupportThresholds() },
+    { ConfigModel, connectDBFn },
+  );
 }
 
 /**
@@ -122,24 +154,12 @@ export async function setWhitelistSupAutoCaptureEvidence(
   audit = {},
   { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
 ) {
-  await connectDBFn();
-  const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
-    {
-      $set: {
-        captureEvidence: captureEvidence === true,
-        updatedByUserId: String(audit.userId || ''),
-        updatedByTag: String(audit.userTag || ''),
-      },
-      $setOnInsert: {
-        key: CONFIG_SINGLETON_KEY,
-        enabled: false,
-        thresholds: buildDefaultSupportThresholds(),
-      },
-    },
-    { upsert: true, returnDocument: 'after' },
-  ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+  return updateConfig(
+    { captureEvidence: captureEvidence === true },
+    audit,
+    { enabled: false, thresholds: buildDefaultSupportThresholds() },
+    { ConfigModel, connectDBFn },
+  );
 }
 
 /**
@@ -158,39 +178,18 @@ export async function setSupportClassThresholds(
 ) {
   const canonical = normalizeSupportClassName(className);
   if (!canonical) throw new Error(`Unsupported support class: ${className}`);
-  if (
-    !isValidThresholdValue(thresholds?.brand)
-    || !isValidThresholdValue(thresholds?.buffAtk)
-    || !isValidThresholdValue(thresholds?.identity)
-  ) {
-    throw new Error('Thresholds must be whole integers between 0 and 100.');
-  }
-  const hasBardZ2 = canonical === 'Bard' && thresholds?.identityZ2 !== undefined;
-  if (hasBardZ2 && !isValidThresholdValue(thresholds.identityZ2)) {
-    throw new Error('Thresholds must be whole integers between 0 and 100.');
-  }
-
-  await connectDBFn();
-  const setFields = {
-    [`thresholds.${canonical}.brand`]: thresholds.brand,
-    [`thresholds.${canonical}.buffAtk`]: thresholds.buffAtk,
-    [`thresholds.${canonical}.identity`]: thresholds.identity,
-    ...(hasBardZ2 ? { [`thresholds.${canonical}.identityZ2`]: thresholds.identityZ2 } : {}),
-    updatedByUserId: String(audit.userId || ''),
-    updatedByTag: String(audit.userTag || ''),
-  };
-  const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
+  const hasBardZ2 = assertThresholdValues(thresholds, { allowZ2: canonical === 'Bard' });
+  return updateConfig(
     {
-      $set: setFields,
-      $setOnInsert: {
-        key: CONFIG_SINGLETON_KEY,
-        enabled: false,
-      },
+      [`thresholds.${canonical}.brand`]: thresholds.brand,
+      [`thresholds.${canonical}.buffAtk`]: thresholds.buffAtk,
+      [`thresholds.${canonical}.identity`]: thresholds.identity,
+      ...(hasBardZ2 ? { [`thresholds.${canonical}.identityZ2`]: thresholds.identityZ2 } : {}),
     },
-    { upsert: true, returnDocument: 'after' },
-  ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+    audit,
+    { enabled: false },
+    { ConfigModel, connectDBFn },
+  );
 }
 
 /**
@@ -206,24 +205,12 @@ export async function setWhitelistSupAutoAltEnabled(
   audit = {},
   { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
 ) {
-  await connectDBFn();
-  const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
-    {
-      $set: {
-        'altBranch.enabled': enabled === true,
-        updatedByUserId: String(audit.userId || ''),
-        updatedByTag: String(audit.userTag || ''),
-      },
-      $setOnInsert: {
-        key: CONFIG_SINGLETON_KEY,
-        enabled: false,
-        thresholds: buildDefaultSupportThresholds(),
-      },
-    },
-    { upsert: true, returnDocument: 'after' },
-  ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+  return updateConfig(
+    { 'altBranch.enabled': enabled === true },
+    audit,
+    { enabled: false, thresholds: buildDefaultSupportThresholds() },
+    { ConfigModel, connectDBFn },
+  );
 }
 
 /**
@@ -239,40 +226,18 @@ export async function setWhitelistSupAutoAltThresholds(
   audit = {},
   { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
 ) {
-  if (
-    !isValidThresholdValue(thresholds?.brand)
-    || !isValidThresholdValue(thresholds?.buffAtk)
-    || !isValidThresholdValue(thresholds?.identity)
-  ) {
-    throw new Error('Thresholds must be whole integers between 0 and 100.');
-  }
-  const hasZ2 = thresholds?.identityZ2 !== undefined;
-  if (hasZ2 && !isValidThresholdValue(thresholds.identityZ2)) {
-    throw new Error('Thresholds must be whole integers between 0 and 100.');
-  }
-
-  await connectDBFn();
-  const setFields = {
-    'altBranch.brand': thresholds.brand,
-    'altBranch.buffAtk': thresholds.buffAtk,
-    'altBranch.identity': thresholds.identity,
-    ...(hasZ2 ? { 'altBranch.identityZ2': thresholds.identityZ2 } : {}),
-    updatedByUserId: String(audit.userId || ''),
-    updatedByTag: String(audit.userTag || ''),
-  };
-  const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
+  const hasZ2 = assertThresholdValues(thresholds);
+  return updateConfig(
     {
-      $set: setFields,
-      $setOnInsert: {
-        key: CONFIG_SINGLETON_KEY,
-        enabled: false,
-        thresholds: buildDefaultSupportThresholds(),
-      },
+      'altBranch.brand': thresholds.brand,
+      'altBranch.buffAtk': thresholds.buffAtk,
+      'altBranch.identity': thresholds.identity,
+      ...(hasZ2 ? { 'altBranch.identityZ2': thresholds.identityZ2 } : {}),
     },
-    { upsert: true, returnDocument: 'after' },
-  ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+    audit,
+    { enabled: false, thresholds: buildDefaultSupportThresholds() },
+    { ConfigModel, connectDBFn },
+  );
 }
 
 /**
@@ -286,27 +251,18 @@ export async function resetWhitelistSupAutoThresholds(
   audit = {},
   { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
 ) {
-  await connectDBFn();
-  const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
+  return updateConfig(
     {
-      $set: {
-        thresholds: buildDefaultSupportThresholds(),
-        'altBranch.brand': DEFAULT_ALT_BRANCH.brand,
-        'altBranch.buffAtk': DEFAULT_ALT_BRANCH.buffAtk,
-        'altBranch.identity': DEFAULT_ALT_BRANCH.identity,
-        'altBranch.identityZ2': DEFAULT_ALT_BRANCH.identityZ2,
-        updatedByUserId: String(audit.userId || ''),
-        updatedByTag: String(audit.userTag || ''),
-      },
-      $setOnInsert: {
-        key: CONFIG_SINGLETON_KEY,
-        enabled: false,
-      },
+      thresholds: buildDefaultSupportThresholds(),
+      'altBranch.brand': DEFAULT_ALT_BRANCH.brand,
+      'altBranch.buffAtk': DEFAULT_ALT_BRANCH.buffAtk,
+      'altBranch.identity': DEFAULT_ALT_BRANCH.identity,
+      'altBranch.identityZ2': DEFAULT_ALT_BRANCH.identityZ2,
     },
-    { upsert: true, returnDocument: 'after' },
-  ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+    audit,
+    { enabled: false },
+    { ConfigModel, connectDBFn },
+  );
 }
 
 /**
