@@ -9,7 +9,7 @@
 import { connectDB } from '../../../db.js';
 import PendingApproval from '../../../models/PendingApproval.js';
 import UserPreference from '../../../models/UserPreference.js';
-import { refreshImageUrl } from '../../../utils/imageRehost.js';
+import { resolveDisplayImageUrl } from '../../../utils/imageRehost.js';
 import { NoticeKind } from '../../../utils/alertEmbed.js';
 import { deferEphemeralReply, editAlert, editEmbed } from '../../../utils/interactionReplies.js';
 import { getUserLanguage, t } from '../../../services/i18n/index.js';
@@ -49,12 +49,11 @@ export function createListAddViewEvidenceButtonHandler({ client }) {
       return;
     }
 
-    // Resolve the freshest possible URL: rehost-aware first, legacy fallback.
-    const rehostedUrl = payload.imageMessageId && payload.imageChannelId
-      ? await refreshImageUrl(payload.imageMessageId, payload.imageChannelId, client)
-      : null;
-    const freshUrl = rehostedUrl || payload.imageUrl || null;
-    const isLegacy = !rehostedUrl && Boolean(payload.imageUrl);
+    // The same resolver as every other evidence view: the archive message,
+    // then the stored database copy when that message is gone, then the
+    // re-signed legacy link.
+    const freshUrl = await resolveDisplayImageUrl(payload, client);
+    const isLegacy = !payload.imageMessageId && Boolean(payload.imageUrl);
 
     if (!freshUrl) {
       await editAlert(interaction, {
