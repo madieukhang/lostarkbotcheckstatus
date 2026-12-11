@@ -36,7 +36,7 @@ const HEALTH_CASES = [
   {
     name: 'maintenance is reported when no server is offline',
     counts: { onlineCount: 2, offlineCount: 0, maintenanceCount: 1, unknownCount: 0, totalCount: 3 },
-    expected: { state: 'maintenance', titleIcon: '🟡', color: COLORS.warning, count: 1 },
+    expected: { state: 'maintenance', titleIcon: '🔧', color: COLORS.warning, count: 1 },
   },
   {
     name: 'all known servers online is healthy',
@@ -82,7 +82,7 @@ test('system status uses a public deferred embed reply', async (t) => {
   // The headline already carries the count, so the fields list servers only.
   assert.deepEqual(
     calls[1].payload.embeds[0].toJSON().fields.map((field) => field.name),
-    ['🟡 Una', '🟢 Azena'],
+    ['🔧 Una', '🟢 Azena'],
   );
 });
 
