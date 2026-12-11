@@ -54,6 +54,32 @@ function sanitizeOptions(options = {}) {
   return out;
 }
 
+// The heartbeat updates about every 15 s and counts as stale after 30 s, so
+// reusing one read for 3 s (chosen) changes nothing a caller can notice
+// while a deep scan stops reading it before each of its fetches.
+const WORKER_HEALTH_CACHE_MS = 3_000;
+
+/**
+ * Wrap a heartbeat probe so reads within ttlMs share one answer, including
+ * one still in flight.
+ * @param {Function} probe - returns the worker health
+ * @param {Function} now - clock in milliseconds
+ * @param {number} ttlMs - how long one read is reused
+ * @returns {Function} the cached probe
+ */
+function cacheHealthProbe(probe, now, ttlMs) {
+  let cached = null;
+  return () => {
+    if (!cached || now() - cached.at >= ttlMs) {
+      const read = Promise.resolve().then(probe);
+      cached = { at: now(), read };
+      // A failed read is not reused.
+      read.catch(() => { if (cached?.read === read) cached = null; });
+    }
+    return cached.read;
+  };
+}
+
 /**
  * Build a worker-routed bible client. Factory takes injected deps so
  * tests can pass a fake ScrapeJob model + shorter polling cadence.
@@ -81,6 +107,9 @@ export function createWorkerBibleClient({
   if (!Number.isInteger(maxPendingAdmissions) || maxPendingAdmissions < 0) {
     throw new RangeError('maxPendingAdmissions must be a non-negative integer');
   }
+  const readWorkerHealth = getWorkerHealth
+    ? cacheHealthProbe(getWorkerHealth, now, WORKER_HEALTH_CACHE_MS)
+    : null;
   let admissionActive = false;
   const pendingAdmissions = [];
 
@@ -175,8 +204,8 @@ export function createWorkerBibleClient({
       const startedAtMs = now();
       const sanitized = sanitizeOptions(options);
 
-      if (getWorkerHealth) {
-        const health = await getWorkerHealth();
+      if (readWorkerHealth) {
+        const health = await readWorkerHealth();
         signal?.throwIfAborted();
         if (!health.online) {
           const age = Number.isFinite(health.ageMs)

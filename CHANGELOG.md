@@ -1,5 +1,7 @@
 # Changelog
 
+- Stronghold lookups through the local worker reuse one heartbeat read for 3 seconds instead of reading it before every page fetch.
+
 - `/la-list` and `/la-evidence` name suggestions fetch only the name, scope and add time of each entry instead of the whole entry on every keystroke.
 
 - Database: `/la-check` accent-correction lookups and evidence archive lookups (by archive message and by image hash) now use indexes instead of scanning whole collections. The indexes build on the next start.

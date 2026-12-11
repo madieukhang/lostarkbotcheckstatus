@@ -405,3 +405,21 @@ for (const workerDone of [false, true]) {
     assert.equal(ScrapeJob.updates().length, 1);
   });
 }
+
+test('the worker heartbeat is read once per few seconds, not before every fetch', async () => {
+  let clock = 1_000_000;
+  let reads = 0;
+  const client = createWorkerBibleClient({
+    ScrapeJob: {},
+    now: () => clock,
+    getWorkerHealth: async () => { reads += 1; return { online: false, reason: 'stale-heartbeat', ageMs: 60_000 }; },
+  });
+  const offline = /offline/;
+  await assert.rejects(client.fetch('https://lostark.bible/a'), offline);
+  clock += 2_000;
+  await assert.rejects(client.fetch('https://lostark.bible/b'), offline);
+  assert.equal(reads, 1, 'a second fetch within the cache window reuses the read');
+  clock += 2_000;
+  await assert.rejects(client.fetch('https://lostark.bible/c'), offline);
+  assert.equal(reads, 2, 'a read older than the window is refreshed');
+});
