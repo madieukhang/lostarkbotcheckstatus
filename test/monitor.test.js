@@ -414,7 +414,7 @@ test('a downtime outside the schedule is announced once, then the recovery as us
   assert.equal(sent.length, 0, 'a single down read announces nothing');
   await tickAt(150_000, 3);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].embeds[0].data.title, /^🟡 /);
+  assert.match(sent[0].embeds[0].data.title, /^🔧 /);
   assert.doesNotMatch(JSON.stringify(sent[0].embeds[0].data), /dialogue\./, 'every outage string resolves');
   assert.equal(sent[0].content, '@here');
   await tickAt(180_000, 4);
@@ -470,7 +470,7 @@ test('a downtime inside the weekly window posts one scheduled close notice', asy
   assert.equal(sent.length, 0, 'a single down read announces nothing');
   await tickAt(60_000, 3);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].embeds[0].data.title, /^🗓️ /);
+  assert.match(sent[0].embeds[0].data.title, /^🛠️ /);
   assert.doesNotMatch(JSON.stringify(sent[0].embeds[0].data), /dialogue\./, 'every scheduled string resolves');
   await tickAt(90_000, 4);
   assert.equal(sent.length, 1, 'the scheduled close is announced once');

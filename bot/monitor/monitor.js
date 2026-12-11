@@ -86,13 +86,13 @@ function sendOnlineNotification(client, serverName) {
 
 // The wrench is announced maintenance; a server down without it may have
 // crashed, so the two outages read differently. Glyphs match /la-status. The
-// weekly maintenance has its own calendar notice, so players can tell the
-// planned close from an unplanned one.
+// weekly maintenance has its own tools glyph, so players can tell the planned
+// close from an unplanned one.
 const SCHEDULED_CLOSE = 'scheduled';
 const OUTAGE_NOTICE_STYLE = Object.freeze({
-  [STATUS.MAINTENANCE]: { key: 'maintenance', glyph: '🟡', color: COLORS.warning },
+  [STATUS.MAINTENANCE]: { key: 'maintenance', glyph: '🔧', color: COLORS.warning },
   [STATUS.OFFLINE]: { key: 'offline', glyph: '🔴', color: COLORS.danger },
-  [SCHEDULED_CLOSE]: { key: 'scheduled', glyph: '🗓️', color: COLORS.info },
+  [SCHEDULED_CLOSE]: { key: 'scheduled', glyph: '🛠️', color: COLORS.info },
 });
 
 function sendOutageNotification(client, serverName, status) {
@@ -135,7 +135,7 @@ export function needsRecoveryPolling(statusMap) {
 /**
  * True from an hour before the weekly maintenance window until it ends. A
  * downtime first seen here is the scheduled one, possibly starting early, so
- * it gets the recovery alert only and no outage alert.
+ * it gets the scheduled close notice and never an outage alert.
  * @param {Date} [now]
  * @returns {boolean}
  */

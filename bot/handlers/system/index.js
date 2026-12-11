@@ -12,7 +12,7 @@ import { getUserLanguage, t } from '../../services/i18n/index.js';
 const STATUS_GLYPH = Object.freeze({
   [STATUS.ONLINE]:      '🟢',
   [STATUS.OFFLINE]:     '🔴',
-  [STATUS.MAINTENANCE]: '🟡',
+  [STATUS.MAINTENANCE]: '🔧',
 });
 
 const STATUS_LABEL_KEY = Object.freeze({
