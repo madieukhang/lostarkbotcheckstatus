@@ -528,8 +528,8 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
  */
 export function formatAutoWhitelistReason({ raidLabel, gates, source = 'local' }) {
   const sourceLabel = source === 'public' ? 'public log' : 'local log';
-  const gateList = [...(gates || [])]
-    .map((entry) => String(entry.gate))
+  // Two syncs can store one gate twice, so each gate is named once.
+  const gateList = [...new Set((gates || []).map((entry) => String(entry.gate)))]
     .sort((a, b) => a.localeCompare(b))
     .join(' + ');
   return `Auto-whitelist: support buffs passed the thresholds in ${raidLabel} ${gateList} (${sourceLabel})`;

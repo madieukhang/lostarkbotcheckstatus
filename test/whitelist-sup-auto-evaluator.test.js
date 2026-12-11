@@ -367,6 +367,14 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
     source: 'local',
   });
   assert.equal(bardReason, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 (local log)');
+
+  // Two syncs can store one gate twice; the reason names it once.
+  const twiceStored = formatAutoWhitelistReason({
+    raidLabel: 'Kazeros Hard',
+    gates: [{ gate: 'G2' }, { gate: 'G1' }, { gate: 'G1' }],
+    source: 'public',
+  });
+  assert.equal(twiceStored, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 + G2 (public log)');
 });
 
 test('shared altBranch passes high-identity supports across all four classes when primary is 95/95', () => {

@@ -175,7 +175,7 @@ test('interaction router maps listadd_edit button and listadd_edit_modal submit 
   assert.deepEqual(calls, [['button', 'listadd_edit:req-1'], ['modal', 'listadd_edit_modal:req-1']]);
 });
 
-test('clicking Edit opens a 2-slot modal without deferring first; regular prefills reason, unedited auto leaves reason blank', async (tCtx) => {
+test('clicking Edit opens a 2-slot modal without deferring first; both regular and unedited auto requests prefill the current reason', async (tCtx) => {
   setupDbMocks(tCtx, regularPayload(), 'en');
   const { handleListAddEditButton } = createListAddEditHandlers({
     client: { guilds: { cache: new Map([[OWNER_GUILD.id, OWNER_GUILD]]) } },
