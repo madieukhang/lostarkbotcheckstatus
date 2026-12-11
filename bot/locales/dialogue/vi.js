@@ -371,7 +371,7 @@ export default {
   broadcast: {
     list: { black: 'Blacklist', white: 'Whitelist', watch: 'Watchlist' },
     localTag: 'Nội bộ server',
-    titles: { added: '{list} · Đã thêm · {name}', removed: '{list} · Đã gỡ · {name}', edited: '{list} · Đã cập nhật · {name}', enriched: '{list} · Thêm alt · {name}', noted: '{list} · Ghi chú mới · {name}' },
+    titles: { added: '{list} · Đã thêm · {name}', addedByArtist: '{list} · Auto-add · {name}', removed: '{list} · Đã gỡ · {name}', edited: '{list} · Đã cập nhật · {name}', enriched: '{list} · Thêm alt · {name}', noted: '{list} · Ghi chú mới · {name}' },
     headlines: {
       added: '{name} đã được thêm vào **{list}**{scope}.',
       addedByArtist: 'Artist tìm thấy {name} trong log và đề xuất đã được duyệt vào **{list}**{scope}.',
@@ -432,7 +432,7 @@ export default {
       },
       footer: 'Duyệt hoặc từ chối ở bên dưới. Nếu từ chối, Artist sẽ không đề xuất lại tên này trong {days} ngày.',
       decidedFooter: 'Đề xuất của Artist đã được chốt.',
-      defaultReason: 'Auto-whitelist: đạt ngưỡng buff support ở {raid} {gates} ({source})',
+      defaultReason: 'Support giữ buff đều tay ở {gates} ({source})',
       reasonSource: { public: 'log public', local: 'log local' },
     },
     bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },

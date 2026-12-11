@@ -86,6 +86,12 @@ export function padInlineRow(inlineFields) {
   return padded;
 }
 
+function toUnixSeconds(when) {
+  if (!when) return null;
+  const ts = typeof when === 'number' ? when : new Date(when).getTime();
+  return Number.isNaN(ts) ? null : Math.floor(ts / 1000);
+}
+
 /**
  * Discord native relative timestamp (`<t:UNIX:R>`). Renders client-side
  * and ticks live without a message edit, so a "5 minutes ago" footer
@@ -96,10 +102,24 @@ export function padInlineRow(inlineFields) {
  * @returns {string}
  */
 export function relativeTime(when) {
-  if (!when) return '';
-  const ts = typeof when === 'number' ? when : new Date(when).getTime();
-  if (Number.isNaN(ts)) return '';
-  return `<t:${Math.floor(ts / 1000)}:R>`;
+  const unix = toUnixSeconds(when);
+  return unix === null ? '' : `<t:${unix}:R>`;
+}
+
+/**
+ * Discord native calendar date paired with a live relative timestamp:
+ * `<t:UNIX:d> · <t:UNIX:R>` for compact inline fields, or
+ * `<t:UNIX:f> (<t:UNIX:R>)` when `withTime` is true for full-width lines.
+ * Returns `''` for falsy or unparseable input.
+ *
+ * @param {Date|number|string} when
+ * @param {{ withTime?: boolean }} [options]
+ * @returns {string}
+ */
+export function dateWithRelativeTime(when, { withTime = false } = {}) {
+  const unix = toUnixSeconds(when);
+  if (unix === null) return '';
+  return withTime ? `<t:${unix}:f> (<t:${unix}:R>)` : `<t:${unix}:d> · <t:${unix}:R>`;
 }
 
 /**

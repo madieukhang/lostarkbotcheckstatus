@@ -38,8 +38,9 @@ test('broadcast fields keep optional metadata ordered without empty placeholders
     { name: '🗡️ Raid ✏️', value: '~~Brelshaza~~\n`Aegir`' },
   );
   // An edit is stamped with the time of the edit, not of the add.
-  const [, editedAt] = fields[2].value.match(/^<t:(\d+):R>$/);
-  assert.ok(Math.abs(Number(editedAt) - Date.now() / 1000) < 60);
+  const [, editedDate, editedRel] = fields[2].value.match(/^<t:(\d+):d> · <t:(\d+):R>$/);
+  assert.equal(editedDate, editedRel);
+  assert.ok(Math.abs(Number(editedRel) - Date.now() / 1000) < 60);
   assert.equal(fields[3].value, '`1790.00`');
   assert.equal(fields[4].value, '`6180.57 CP`');
   assert.equal(fields.filter((field) => field.inline).length % 3, 0);

@@ -437,6 +437,7 @@ export default {
     localTag: 'Local',
     titles: {
       added: '{list} · Added · {name}',
+      addedByArtist: '{list} · Auto-added · {name}',
       removed: '{list} · Removed · {name}',
       edited: '{list} · Updated · {name}',
       enriched: '{list} · New alts · {name}',
@@ -508,7 +509,7 @@ export default {
       },
       footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',
       decidedFooter: 'Artist\'s proposal has been decided.',
-      defaultReason: 'Auto-whitelist: support buffs passed the thresholds in {raid} {gates} ({source})',
+      defaultReason: 'Steady support buff uptime in {gates} ({source})',
       reasonSource: { public: 'public log', local: 'local log' },
     },
     bulk: {

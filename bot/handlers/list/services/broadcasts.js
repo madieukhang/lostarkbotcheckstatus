@@ -17,7 +17,7 @@ import { buildRosterCharacters } from '../../../services/roster/buildRosterChara
 import { normalizeCombatScore } from '../../../services/roster/parsers.js';
 import { upsertRosterSnapshots } from '../../../services/roster/rosterSnapshots.js';
 import { getGuildLanguage, t } from '../../../services/i18n/index.js';
-import { COLORS, padInlineRow, relativeTime } from '../../../utils/ui.js';
+import { COLORS, dateWithRelativeTime, padInlineRow } from '../../../utils/ui.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 import { mapWithConcurrency } from '../../../utils/async.js';
 import { normalizeNameKey } from '../../../utils/names.js';
@@ -152,7 +152,7 @@ export function buildTrackedAltsField(entry, statMap = new Map(), options = {}) 
  * then the inline metadata row, then the roster list. An edit marks the
  * reason and raid it replaced in place, as the /la-list edit card does.
  * Fixed tokens and numbers (raid, ilvl, CP) are code-wrapped; the
- * timestamp stays plain so Discord can localize <t:UNIX:R>.
+ * timestamp stays plain so Discord can localize <t:UNIX:d> and <t:UNIX:R>.
  * @param {object} options
  * @param {object} options.entry - the list entry being announced
  * @param {'added'|'edited'|'removed'|'enriched'|'noted'} options.action - an
@@ -203,7 +203,7 @@ export function buildBroadcastFields({
     stampedAt
       ? {
           name: `🕐 ${t(`dialogue.broadcast.fields.${stampField || 'added'}`, lang)}`,
-          value: relativeTime(stampedAt),
+          value: dateWithRelativeTime(stampedAt),
           inline: true,
         }
       : null,
@@ -221,18 +221,16 @@ export function buildBroadcastFields({
   const artistBuffField = action === 'added'
     ? buildAutoGatesBuffField(autoGates, lang)
     : null;
-  const reasonField = (!artistBuffField || reasonEdited)
-    ? buildListEntryReasonField({
-        reason: entry.reason,
-        previousReason,
-        // A removed entry has no history left to open.
-        noteLine: action === 'removed' ? null : buildNoteCountLine(entry, lang),
-        labelKey: artistBuffField
-          ? 'dialogue.approval.artist.fields.note'
-          : 'dialogue.listAdd.success.fields.reason',
-        lang,
-      })
-    : null;
+  const reasonField = buildListEntryReasonField({
+    reason: entry.reason,
+    previousReason,
+    // A removed entry has no history left to open.
+    noteLine: action === 'removed' ? null : buildNoteCountLine(entry, lang),
+    labelKey: artistBuffField && reasonEdited
+      ? 'dialogue.approval.artist.fields.note'
+      : 'dialogue.listAdd.success.fields.reason',
+    lang,
+  });
   return [
     artistBuffField,
     reasonField,
@@ -339,8 +337,9 @@ export function buildBroadcastPayload({
     reasonEdited: isArtistAdded && Boolean(reasonEdited),
   });
 
+  const titleKey = isArtistAdded ? 'addedByArtist' : action;
   const embed = createArtistEmbed()
-    .setTitle(`${BROADCAST_TITLE_ICONS[action] || icon} ${t(`dialogue.broadcast.titles.${action}`, lang, {
+    .setTitle(`${BROADCAST_TITLE_ICONS[action] || icon} ${t(`dialogue.broadcast.titles.${titleKey}`, lang, {
       list: listLabel,
       name: entry.name,
     })}`)

@@ -285,7 +285,7 @@ test('evaluateSupportCandidate rejects disabled config and bus logs, and formats
     ],
     source: 'local',
   });
-  assert.equal(reason, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 + G2 (local log)');
+  assert.equal(reason, 'Steady support buff uptime in G1 + G2 (local log)');
 });
 
 test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z2 threshold, and formats breakdown', () => {
@@ -366,7 +366,7 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
     gates: [{ gate: 'G1', ...good.metrics }],
     source: 'local',
   });
-  assert.equal(bardReason, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 (local log)');
+  assert.equal(bardReason, 'Steady support buff uptime in G1 (local log)');
 
   // Two syncs can store one gate twice; the reason names it once.
   const twiceStored = formatAutoWhitelistReason({
@@ -374,13 +374,14 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
     gates: [{ gate: 'G2' }, { gate: 'G1' }, { gate: 'G1' }],
     source: 'public',
   });
-  assert.equal(twiceStored, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 + G2 (public log)');
+  assert.equal(twiceStored, 'Steady support buff uptime in G1 + G2 (public log)');
 
   // The line follows the language it is asked for, the owner server's in production.
   const vi = formatAutoWhitelistReason({ raidLabel: 'Kazeros Hard', gates: [{ gate: 'G1' }, { gate: 'G2' }], source: 'public', lang: 'vi' });
-  assert.equal(vi, 'Auto-whitelist: đạt ngưỡng buff support ở Kazeros Hard G1 + G2 (log public)');
+  assert.equal(vi, 'Support giữ buff đều tay ở G1 + G2 (log public)');
+  assert.ok(!vi.includes('Kazeros Hard'), 'raid name stays in its own field instead of repeating in the reason');
   const jp = formatAutoWhitelistReason({ raidLabel: 'Kazeros Hard', gates: [{ gate: 'G1' }], source: 'local', lang: 'jp' });
-  assert.ok(jp.includes('Kazeros Hard G1') && jp.includes('ローカルログ'), jp);
+  assert.ok(jp.includes('G1') && jp.includes('ローカルログ') && !jp.includes('Kazeros Hard'), jp);
 });
 
 test('shared altBranch passes high-identity supports across all four classes when primary is 95/95', () => {

@@ -624,5 +624,5 @@ test('the default reason is written in the owner server language', async () => {
   const result = await submitter.evaluateCandidates({ source: 'public', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
   assert.equal(result.results[0].status, 'proposed');
   assert.deepEqual(asked, ['owner-guild-1']);
-  assert.equal(sent[0].reason, 'Auto-whitelist: đạt ngưỡng buff support ở Kazeros Hard G1 + G2 (log public)');
+  assert.equal(sent[0].reason, 'Support giữ buff đều tay ở G1 + G2 (log public)');
 });

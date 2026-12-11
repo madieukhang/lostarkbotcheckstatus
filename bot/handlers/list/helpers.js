@@ -16,7 +16,7 @@ import Blacklist from '../../models/Blacklist.js';
 import Whitelist from '../../models/Whitelist.js';
 import Watchlist from '../../models/Watchlist.js';
 import { buildAlertEmbed, AlertSeverity, NoticeKind } from '../../utils/alertEmbed.js';
-import { COLORS, ICONS, padInlineRow } from '../../utils/ui.js';
+import { COLORS, ICONS, dateWithRelativeTime, padInlineRow } from '../../utils/ui.js';
 import { codeSpanText, escapeEmbedText, escapeLinkBrackets, isSafeLogsUrl } from '../../utils/discordText.js';
 import { normalizeNameKey } from '../../utils/names.js';
 import { t, tPick } from '../../services/i18n/index.js';
@@ -723,7 +723,7 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
         name: `${ICONS.shield} ${t('dialogue.approval.decided.field', lang)}`,
         value: t(`dialogue.approval.decided.lines.${outcome}`, lang, {
           user: approver,
-          time: `<t:${Math.floor(Date.now() / 1000)}:R>`,
+          time: dateWithRelativeTime(Date.now(), { withTime: true }),
           result,
         }),
         inline: false,

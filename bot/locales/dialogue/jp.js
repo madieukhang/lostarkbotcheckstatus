@@ -347,7 +347,7 @@ export default {
   broadcast: {
     list: { black: 'Blacklist', white: 'Whitelist', watch: 'Watchlist' },
     localTag: 'サーバー内',
-    titles: { added: '{list} · 追加 · {name}', removed: '{list} · 削除 · {name}', edited: '{list} · 更新 · {name}', enriched: '{list} · 別キャラ追加 · {name}', noted: '{list} · 新しいメモ · {name}' },
+    titles: { added: '{list} · 追加 · {name}', addedByArtist: '{list} · 自動追加 · {name}', removed: '{list} · 削除 · {name}', edited: '{list} · 更新 · {name}', enriched: '{list} · 別キャラ追加 · {name}', noted: '{list} · 新しいメモ · {name}' },
     headlines: {
       added: '{name} が **{list}**{scope} に追加されましたわ。',
       addedByArtist: 'Artist がログから見つけた {name} が承認され、**{list}**{scope} に加わりましたわ。',
@@ -408,7 +408,7 @@ export default {
       },
       footer: '下のボタンで承認または却下してくださいませ。却下された名前は {days} 日間、Artist から再提案されませんわ。',
       decidedFooter: 'Artist の提案は決定済みですわ。',
-      defaultReason: 'Auto-whitelist: {raid} {gates} でサポートのバフが基準を達成（{source}）',
+      defaultReason: '{gates} でサポートのバフ維持が安定（{source}）',
       reasonSource: { public: '公開ログ', local: 'ローカルログ' },
     },
     bulk: { title: '一括追加の承認 · {count} 行', outcome: '内訳: {breakdown}', reviewing: '**{count}** 件を確認中ですの。', local: 'サーバー内', more: '...ほか {count} 行' },

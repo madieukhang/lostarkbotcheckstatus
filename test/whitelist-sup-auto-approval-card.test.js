@@ -151,11 +151,21 @@ test('all three locales define six dash-free Artist hero variants and Notify Art
     assert.match(notifyLine, /Artist/);
     assert.match(notifyLine, /Protectionavi/);
     assert.doesNotMatch(notifyLine, /[—–]| - /);
+    const autoTitle = t('dialogue.broadcast.titles.addedByArtist', lang, {
+      list: 'Whitelist',
+      name: 'Protectionavi',
+    });
+    assert.ok(autoTitle.includes('Whitelist') && autoTitle.includes('Protectionavi'), autoTitle);
+    assert.notEqual(
+      autoTitle,
+      t('dialogue.broadcast.titles.added', lang, { list: 'Whitelist', name: 'Protectionavi' }),
+    );
+    assert.doesNotMatch(autoTitle, /[—–]| - /);
   }
 });
 
-test('an approved Artist Notify broadcast uses the Artist headline and per-gate buff table', () => {
-  const payload = autoPayload();
+test('an approved Artist Notify broadcast uses the auto-add title, buff table, default reason, and calendar date', () => {
+  const payload = autoPayload({ reason: 'Support giữ buff đều tay ở G1 + G2 (log public)' });
   const entry = {
     name: payload.name,
     reason: payload.reason,
@@ -174,9 +184,15 @@ test('an approved Artist Notify broadcast uses the Artist headline and per-gate 
     lang: 'vi',
   });
 
+  assert.equal(artistEmbed.data.title, '✅ Whitelist · Auto-add · Protectionavi');
   assert.match(artistEmbed.data.description, /Artist/);
   assert.ok(fieldByName(artistEmbed, t('dialogue.approval.artist.fields.buffs', 'vi')));
-  assert.equal(fieldByName(artistEmbed, t('dialogue.broadcast.fields.reason', 'vi')), undefined);
+  assert.equal(fieldByName(artistEmbed, t('dialogue.broadcast.fields.reason', 'vi'))?.value, payload.reason);
+  assert.equal(fieldByName(artistEmbed, t('dialogue.approval.artist.fields.note', 'vi')), undefined);
+  assert.equal(
+    fieldByName(artistEmbed, t('dialogue.broadcast.fields.added', 'vi'))?.value,
+    '<t:1796688000:d> · <t:1796688000:R>',
+  );
 
   const { embeds: [memberEmbed] } = buildBroadcastPayload({
     action: 'added',
@@ -185,6 +201,7 @@ test('an approved Artist Notify broadcast uses the Artist headline and per-gate 
     statMap: new Map(),
     lang: 'vi',
   });
+  assert.equal(memberEmbed.data.title, '✅ Whitelist · Đã thêm · Protectionavi');
   assert.doesNotMatch(memberEmbed.data.description, /Artist/);
   assert.equal(fieldByName(memberEmbed, t('dialogue.broadcast.fields.reason', 'vi')).value, 'Good support');
 });
