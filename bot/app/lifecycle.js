@@ -18,6 +18,7 @@ import Blacklist from '../models/Blacklist.js';
 import TrustedUser from '../models/TrustedUser.js';
 import ServerMonitorState from '../models/ServerMonitorState.js';
 import { backfillTrustedRosterLinks } from '../services/maintenance/trustedBackfill.js';
+import { backfillListNameKeys } from '../services/maintenance/nameKeyBackfill.js';
 import { registerCommands } from './command-registration.js';
 import config from '../config.js';
 import { getWhitelistSupAutoConfig } from '../services/whitelist-sup-auto/store.js';
@@ -149,6 +150,9 @@ export function createReadyHandler(client, { onBridgeHandle = null } = {}) {
       onBridgeHandle(bridgeHandle);
     }
 
+    backfillListNameKeys().catch((err) =>
+      console.warn('[bot] nameKey backfill rejected (non-fatal):', err?.message || err),
+    );
     backfillTrustedRosterLinks().catch((err) =>
       console.warn('[bot] trusted roster backfill rejected (non-fatal):', err?.message || err),
     );

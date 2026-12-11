@@ -9,8 +9,8 @@
  */
 
 import { connectDB } from '../../../db.js';
-import { CASE_INSENSITIVE_COLLATION } from '../../../models/collation.js';
 import { cutChoiceText } from '../../../utils/discordText.js';
+import { normalizeNameKey } from '../../../utils/names.js';
 import { buildScopedListQuery } from '../../../utils/scope.js';
 import { LIST_TYPES, getListContext } from '../helpers.js';
 
@@ -41,10 +41,11 @@ async function findEntrySuggestions(query, guildId) {
 
   const buildBaseQuery = () => {
     if (!trimmed) return {};
-    // Escape regex metacharacters and anchor with `^` so MongoDB can hit
-    // the compound (name, scope, guildId) index for a prefix range scan.
-    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return { name: new RegExp(`^${escaped}`, 'i') };
+    // Anchored case-sensitive regex on the uncollated `nameKey` index executes
+    // a bounded prefix range IXSCAN instead of scanning every index key.
+    const prefix = normalizeNameKey(trimmed);
+    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return { nameKey: new RegExp(`^${escaped}`) };
   };
 
   const perListCap = trimmed ? PER_LIST_FETCH_CAP : RECENT_LIMIT;
@@ -53,7 +54,6 @@ async function findEntrySuggestions(query, guildId) {
     const scoped = buildScopedListQuery(type, buildBaseQuery(), guildId);
     const docs = await model
       .find(scoped, SUGGESTION_FIELDS)
-      .collation(CASE_INSENSITIVE_COLLATION)
       .sort({ addedAt: -1 })
       .limit(perListCap)
       .lean();

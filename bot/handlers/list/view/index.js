@@ -33,7 +33,7 @@ import {
   buildListViewComponents,
   buildTrustedListEmbed,
 } from './ui.js';
-import { loadListViewStatMap } from './pageData.js';
+import { collectListViewSnapshotNames, loadListViewStatMap } from './pageData.js';
 import { buildNoteHistoryRows } from '../notes/entryNotes.js';
 import { resetSelectMenu } from '../../../utils/selectMenu.js';
 
@@ -87,6 +87,102 @@ export function buildBlacklistViewQuery(context) {
   return rules.find(({ matches }) => matches()).build();
 }
 
+function decorateRawEntries(entries, { listType, label, color, icon }) {
+  return entries.map((entry) => ({
+    ...entry,
+    _listType: listType,
+    _label: label,
+    _color: color,
+    _icon: icon,
+  }));
+}
+
+function resolveTypeQuery(listType, { isOwnerGuild, scopeFilter, viewGuildId }) {
+  return listType === 'black' && viewGuildId
+    ? buildBlacklistViewQuery({ isOwnerGuild, scopeFilter, viewGuildId })
+    : {};
+}
+
+/**
+ * Load one DB-paginated page of list entries, newest first, without their note
+ * history. Single-list views run count + skip/limit in parallel; mixed `all`
+ * views count all three lists and fetch only up to `(page + 1) * limit` rows
+ * per collection before merge-sorting.
+ * @param {object} filters
+ * @param {boolean} filters.isOwnerGuild
+ * @param {string} [filters.scopeFilter]
+ * @param {string} filters.type - `black`, `white`, `watch` or `all`
+ * @param {string} [filters.viewGuildId]
+ * @param {number} [filters.page=0] - zero-based page index
+ * @param {number} [filters.limit=8] - entries per page
+ * @param {object} [deps]
+ * @param {Function} [deps.resolveListContext]
+ * @returns {Promise<{entries: object[], totalCount: number, page: number}>}
+ */
+export async function loadListPage(
+  { isOwnerGuild, scopeFilter, type, viewGuildId, page = 0, limit = ITEMS_PER_PAGE },
+  { resolveListContext = getListContext } = {},
+) {
+  const safePage = Math.max(0, Math.floor(Number(page) || 0));
+  const safeLimit = Math.max(1, Math.floor(Number(limit) || ITEMS_PER_PAGE));
+  const types = resolveTypes(type, scopeFilter);
+
+  if (types.length === 1) {
+    const listType = types[0];
+    const ctx = resolveListContext(listType);
+    const query = resolveTypeQuery(listType, { isOwnerGuild, scopeFilter, viewGuildId });
+    const fetchSlice = (pageIndex) => ctx.model
+      .find(query, { notes: 0 })
+      .sort({ addedAt: -1 })
+      .skip(pageIndex * safeLimit)
+      .limit(safeLimit)
+      .lean();
+    const [totalCount, initialRows] = await Promise.all([
+      ctx.model.countDocuments(query),
+      fetchSlice(safePage),
+    ]);
+    if (totalCount === 0) return { entries: [], totalCount: 0, page: 0 };
+    const clampedPage = Math.min(safePage, Math.max(0, Math.ceil(totalCount / safeLimit) - 1));
+    const rows = clampedPage === safePage ? initialRows : await fetchSlice(clampedPage);
+    return {
+      entries: decorateRawEntries(rows, { ...ctx, listType }),
+      totalCount,
+      page: clampedPage,
+    };
+  }
+
+  const contexts = types.map((listType) => ({
+    listType,
+    ctx: resolveListContext(listType),
+    query: resolveTypeQuery(listType, { isOwnerGuild, scopeFilter, viewGuildId }),
+  }));
+  const counts = await Promise.all(
+    contexts.map(({ ctx, query }) => ctx.model.countDocuments(query)),
+  );
+  const totalCount = counts.reduce((sum, count) => sum + count, 0);
+  if (totalCount === 0) return { entries: [], totalCount: 0, page: 0 };
+
+  const clampedPage = Math.min(safePage, Math.max(0, Math.ceil(totalCount / safeLimit) - 1));
+  const needed = (clampedPage + 1) * safeLimit;
+  const groups = await Promise.all(contexts.map(async ({ listType, ctx, query }, idx) => {
+    if (counts[idx] === 0) return [];
+    const rows = await ctx.model
+      .find(query, { notes: 0 })
+      .sort({ addedAt: -1 })
+      .limit(needed)
+      .lean();
+    return decorateRawEntries(rows, { ...ctx, listType });
+  }));
+  const merged = groups.flat();
+  merged.sort((a, b) => new Date(b.addedAt || 0) - new Date(a.addedAt || 0));
+  const start = clampedPage * safeLimit;
+  return {
+    entries: merged.slice(start, start + safeLimit),
+    totalCount,
+    page: clampedPage,
+  };
+}
+
 /**
  * Load the entries of the requested list type, newest first, without their
  * note history. Each entry carries `_listType`, `_label`, `_color` and `_icon`.
@@ -107,19 +203,11 @@ export async function loadListEntries(
   const types = resolveTypes(type, scopeFilter);
 
   const entryGroups = await Promise.all(types.map(async (listType) => {
-    const { model, label, color, icon } = resolveListContext(listType);
-    const query = listType === 'black' && viewGuildId
-      ? buildBlacklistViewQuery({ isOwnerGuild, scopeFilter, viewGuildId })
-      : {};
+    const ctx = resolveListContext(listType);
+    const query = resolveTypeQuery(listType, { isOwnerGuild, scopeFilter, viewGuildId });
     // History is loaded on demand by loadListViewEvidenceEntry.
-    const entries = await model.find(query, { notes: 0 }).sort({ addedAt: -1 }).lean();
-    return entries.map((entry) => ({
-      ...entry,
-      _listType: listType,
-      _label: label,
-      _color: color,
-      _icon: icon,
-    }));
+    const entries = await ctx.model.find(query, { notes: 0 }).sort({ addedAt: -1 }).lean();
+    return decorateRawEntries(entries, { ...ctx, listType });
   }));
 
   const allEntries = entryGroups.flat();
@@ -127,14 +215,35 @@ export async function loadListEntries(
   return allEntries;
 }
 
-function seedGuildNameCache({ allEntries, client, isOwnerGuild, guildNameCache = new Map() }) {
+function seedGuildNameCache({ entries, client, isOwnerGuild, guildNameCache = new Map() }) {
   if (!isOwnerGuild) return guildNameCache;
-  for (const entry of allEntries) {
+  for (const entry of entries) {
     if (entry.scope !== 'server' || !entry.guildId || guildNameCache.has(entry.guildId)) continue;
     const cachedGuild = client?.guilds?.cache?.get?.(entry.guildId);
     if (cachedGuild?.name) guildNameCache.set(entry.guildId, cachedGuild.name);
   }
   return guildNameCache;
+}
+
+function createFullEntriesPageAdapter(loadEntriesFn) {
+  let cachedEntries = null;
+  return async ({ isOwnerGuild, scopeFilter, type, viewGuildId, page = 0, limit = ITEMS_PER_PAGE, forceRefresh = false }) => {
+    if (forceRefresh || !cachedEntries) {
+      cachedEntries = await loadEntriesFn({ isOwnerGuild, scopeFilter, type, viewGuildId });
+    }
+    const totalCount = cachedEntries.length;
+    if (totalCount === 0) return { entries: [], totalCount: 0, page: 0 };
+    const clampedPage = Math.min(
+      Math.max(0, page),
+      Math.max(0, Math.ceil(totalCount / limit) - 1),
+    );
+    const start = clampedPage * limit;
+    return {
+      entries: cachedEntries.slice(start, start + limit),
+      totalCount,
+      page: clampedPage,
+    };
+  };
 }
 
 /**
@@ -148,7 +257,8 @@ function seedGuildNameCache({ allEntries, client, isOwnerGuild, guildNameCache =
 export function createViewHandlers({
   client,
   connectDatabase = connectDB,
-  loadEntries = loadListEntries,
+  loadPage = null,
+  loadEntries = null,
   getLanguage = getUserLanguage,
   loadStatMap = loadListViewStatMap,
   loadEvidenceEntry = loadListViewEvidenceEntry,
@@ -175,22 +285,41 @@ export function createViewHandlers({
     const viewGuildId = interaction.guild.id;
     const isOwnerGuild = viewGuildId === config.ownerGuildId;
     const languagePromise = getLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
+    const fetchPage = loadPage || (loadEntries ? createFullEntriesPageAdapter(loadEntries) : loadListPage);
 
     try {
+      const fetchInitialData = async () => {
+        await connectDatabase();
+        if (type === 'trusted') {
+          const trustedEntries = await TrustedUser.find({}).sort({ addedAt: -1 }).lean();
+          const statMap = trustedEntries.length > 0
+            ? await loadStatMap({ names: collectListViewSnapshotNames(trustedEntries) })
+            : new Map();
+          return { trustedEntries, statMap };
+        }
+        const firstPage = await fetchPage({
+          isOwnerGuild,
+          scopeFilter,
+          type,
+          viewGuildId,
+          page: 0,
+          limit: ITEMS_PER_PAGE,
+        });
+        const statMap = firstPage.entries.length > 0
+          ? await loadStatMap({ names: collectListViewSnapshotNames(firstPage.entries) })
+          : new Map();
+        return { firstPage, statMap };
+      };
+
       const [resolvedLang, initialData] = await Promise.all([
         languagePromise,
-        connectDatabase().then(() => Promise.all([
-          type === 'trusted'
-            ? TrustedUser.find({}).sort({ addedAt: -1 }).lean()
-            : loadEntries({ isOwnerGuild, scopeFilter, type, viewGuildId }),
-          loadStatMap(),
-        ])),
+        fetchInitialData(),
       ]);
       lang = resolvedLang || lang;
-      let [allEntries, statMap] = initialData;
 
       if (type === 'trusted') {
-        if (allEntries.length === 0) {
+        const { trustedEntries, statMap } = initialData;
+        if (trustedEntries.length === 0) {
           await editAlert(interaction, {
             kind: NoticeKind.EMPTY,
             title: t('listView.trusted.emptyTitle', lang),
@@ -199,9 +328,9 @@ export function createViewHandlers({
           });
           return;
         }
-        await editEmbed(interaction, buildTrustedListEmbed(allEntries, lang, statMap));
+        await editEmbed(interaction, buildTrustedListEmbed(trustedEntries, lang, statMap));
         console.log(
-          `[list-view] rendered type=trusted entries=${allEntries.length} snapshots=${statMap.size} ackMs=${acknowledgedAt - startedAt} openMs=${Number(now()) - startedAt}`
+          `[list-view] rendered type=trusted entries=${trustedEntries.length} snapshots=${statMap.size} ackMs=${acknowledgedAt - startedAt} openMs=${Number(now()) - startedAt}`
         );
         return;
       }
@@ -219,38 +348,70 @@ export function createViewHandlers({
           };
       };
 
-      if (allEntries.length === 0) {
+      let pageEntries = initialData.firstPage.entries;
+      let totalEntries = initialData.firstPage.totalCount;
+      let statMap = initialData.statMap;
+
+      if (totalEntries === 0) {
         await editAlert(interaction, { kind: NoticeKind.EMPTY, ...buildEmptyCopy() });
         return;
       }
 
-      const guildNameCache = seedGuildNameCache({ allEntries, client, isOwnerGuild });
-      let totalPages = Math.max(1, Math.ceil(allEntries.length / ITEMS_PER_PAGE));
-      let currentPage = 0;
+      const guildNameCache = seedGuildNameCache({ entries: pageEntries, client, isOwnerGuild });
+      let totalPages = Math.max(1, Math.ceil(totalEntries / ITEMS_PER_PAGE));
+      let currentPage = initialData.firstPage.page;
+      const pageCache = new Map([[currentPage, { entries: pageEntries, statMap }]]);
+      let pageLoadSeq = 0;
       let refreshPromise = null;
+
+      const loadVisiblePage = async (targetPage, { forceRefresh = false } = {}) => {
+        const boundedTarget = Math.max(0, Math.min(totalPages - 1, targetPage));
+        const seq = ++pageLoadSeq;
+        if (!forceRefresh && pageCache.has(boundedTarget)) {
+          const cached = pageCache.get(boundedTarget);
+          currentPage = boundedTarget;
+          pageEntries = cached.entries;
+          statMap = cached.statMap;
+          return;
+        }
+        const loaded = await fetchPage({
+          isOwnerGuild,
+          scopeFilter,
+          type,
+          viewGuildId,
+          page: boundedTarget,
+          limit: ITEMS_PER_PAGE,
+          forceRefresh,
+        });
+        if (seq !== pageLoadSeq) return;
+        const nextStatMap = loaded.entries.length > 0
+          ? await loadStatMap({ names: collectListViewSnapshotNames(loaded.entries) })
+          : new Map();
+        if (seq !== pageLoadSeq) return;
+        if (forceRefresh) pageCache.clear();
+        totalEntries = loaded.totalCount;
+        totalPages = Math.max(1, Math.ceil(totalEntries / ITEMS_PER_PAGE));
+        currentPage = loaded.page;
+        pageEntries = loaded.entries;
+        statMap = nextStatMap;
+        pageCache.set(currentPage, { entries: pageEntries, statMap });
+        seedGuildNameCache({ entries: pageEntries, client, isOwnerGuild, guildNameCache });
+      };
 
       const refreshEntries = () => {
         if (refreshPromise) return refreshPromise;
 
-        refreshPromise = (async () => {
-          const [nextEntries, nextStatMap] = await Promise.all([
-            loadEntries({ isOwnerGuild, scopeFilter, type, viewGuildId }),
-            loadStatMap(),
-          ]);
-          allEntries = nextEntries;
-          statMap = nextStatMap;
-          totalPages = Math.max(1, Math.ceil(allEntries.length / ITEMS_PER_PAGE));
-          currentPage = Math.min(currentPage, totalPages - 1);
-          seedGuildNameCache({ allEntries, client, isOwnerGuild, guildNameCache });
-          return true;
-        })().finally(() => {
-          refreshPromise = null;
-        });
+        refreshPromise = loadVisiblePage(currentPage, { forceRefresh: true })
+          .then(() => true)
+          .finally(() => {
+            refreshPromise = null;
+          });
         return refreshPromise;
       };
 
       const pageOptions = () => ({
-        allEntries,
+        pageEntries,
+        totalEntries,
         currentType: type,
         getListContext,
         guildNameCache,
@@ -261,7 +422,7 @@ export function createViewHandlers({
         statMap,
       });
       const componentOptions = () => ({
-        allEntries,
+        pageEntries,
         itemsPerPage: ITEMS_PER_PAGE,
         lang,
         page: currentPage,
@@ -273,13 +434,13 @@ export function createViewHandlers({
         components: buildListViewComponents(componentOptions()),
       });
       console.log(
-        `[list-view] rendered type=${type} entries=${allEntries.length} snapshots=${statMap.size} ackMs=${acknowledgedAt - startedAt} firstRenderMs=${Number(now()) - firstRenderStartedAt} openMs=${Number(now()) - startedAt}`
+        `[list-view] rendered type=${type} entries=${totalEntries} pageEntries=${pageEntries.length} snapshots=${statMap.size} ackMs=${acknowledgedAt - startedAt} firstRenderMs=${Number(now()) - firstRenderStartedAt} openMs=${Number(now()) - startedAt}`
       );
 
       let collectorEnded = false;
       const renderQueue = createLatestOnlyQueue(async () => {
         if (collectorEnded) return;
-        const embed = allEntries.length === 0
+        const embed = totalEntries === 0
           ? buildAlertEmbed({ kind: NoticeKind.EMPTY, ...buildEmptyCopy() })
           : buildListPageEmbed(pageOptions());
         await editEmbed(interaction, embed, {
@@ -348,12 +509,12 @@ export function createViewHandlers({
       }
 
       const componentHandlers = {
-        listview_prev: redrawAfter('pagination', () => {
-          currentPage = Math.max(0, currentPage - 1);
-        }),
-        listview_next: redrawAfter('pagination', () => {
-          currentPage = Math.min(totalPages - 1, currentPage + 1);
-        }),
+        listview_prev: redrawAfter('pagination', () => loadVisiblePage(currentPage - 1).catch((err) => {
+          console.warn('[list] Page load failed:', err.message);
+        })),
+        listview_next: redrawAfter('pagination', () => loadVisiblePage(currentPage + 1).catch((err) => {
+          console.warn('[list] Page load failed:', err.message);
+        })),
         listview_refresh: redrawAfter('refresh', () => refreshEntries().catch((err) => {
           console.warn('[list] Live view refresh failed:', err.message);
         })),

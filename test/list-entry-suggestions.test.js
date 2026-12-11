@@ -29,7 +29,13 @@ function stubLists(t, docs) {
     t.mock.method(model, 'find', (query, fields) => {
       queries[type] = query;
       queries[`${type}Fields`] = fields;
-      const chain = { collation: () => chain, sort: () => chain, limit: () => chain, lean: async () => docs[type] ?? [] };
+      queries[`${type}Collation`] = null;
+      const chain = {
+        collation: (c) => { queries[`${type}Collation`] = c; return chain; },
+        sort: () => chain,
+        limit: () => chain,
+        lean: async () => docs[type] ?? [],
+      };
       if (docs[type] instanceof Error) chain.lean = async () => { throw docs[type]; };
       return chain;
     });
@@ -62,17 +68,21 @@ test('suggestions show the list icon, the name and a server tag only, valued by 
     { name: '⛔ Mokoko [S]', value: 'black:b1' },
     { name: '✅ Mokobear', value: 'white:w1' },
   ]);
-  const prefix = { name: /^mok/i };
+  const prefix = { nameKey: /^mok/ };
   assert.deepEqual(queries.black, buildScopedListQuery('black', prefix, GUILD));
   assert.deepEqual(queries.white, prefix);
   assert.deepEqual(queries.watch, prefix);
+  assert.equal(queries.blackCollation, null, 'nameKey prefix query must stay uncollated to hit prefix IXSCAN');
+  assert.equal(queries.whiteCollation, null);
+  assert.equal(queries.watchCollation, null);
   assert.equal(queries.snapshots, undefined, 'no roster lookup for a name-only label');
 });
 
 test('evidence suggestions match the typed text literally and list recent entries when nothing is typed', async (t) => {
   const queries = stubLists(t, {});
-  await suggest({ name: 'name', value: 'a.b(' });
-  assert.equal(queries.white.name.source, '^a\\.b\\(');
+  await suggest({ name: 'name', value: 'A.b(' });
+  assert.equal(queries.white.nameKey.source, '^a\\.b\\(');
+  assert.equal(queries.white.nameKey.flags, '');
   await suggest({ name: 'name', value: '  ' });
   assert.deepEqual(queries.white, {});
 });

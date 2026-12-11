@@ -6,6 +6,7 @@
 
 import mongoose from 'mongoose';
 import { CASE_INSENSITIVE_COLLATION } from './collation.js';
+import { normalizeNameKey } from '../utils/names.js';
 
 // Longest reason a new add, edit or multiadd row may carry. Every card that
 // shows a reason is shared across servers, and a longer one overflowed them.
@@ -32,6 +33,9 @@ export function buildRosterIdentityFields() {
 function buildCommonFields() {
   return {
     ...buildRosterIdentityFields(),
+    // Lowercased NFC mirror of `name` so autocomplete prefix queries use an
+    // uncollated prefix index range scan instead of case-insensitive regex.
+    nameKey: { type: String, default: '', trim: true },
     raid: { type: String, default: '', trim: true },
     logsUrl: { type: String, default: '', trim: true },
     // Report history, oldest first. `reason` and `raid` above mirror the
@@ -102,10 +106,30 @@ export function createListEntrySchema({ scoped = false } = {}) {
     );
   }
   schema.index({ addedAt: -1 });
+  // Uncollated prefix index for Discord autocomplete on `nameKey`.
+  schema.index(scoped ? { nameKey: 1, scope: 1, guildId: 1 } : { nameKey: 1 });
   // The evidence archive finds entries by archive message (orphan cleanup,
   // the pending-image sweep, heals) and by image hash (heals of hash-only
   // entries); both would scan the whole list without these.
   schema.index({ imageMessageId: 1 });
   schema.index({ imageSha256: 1 });
+
+  schema.pre('validate', function syncNameKey() {
+    if (typeof this.name === 'string' && this.name.trim()) {
+      this.nameKey = normalizeNameKey(this.name);
+    }
+  });
+  schema.pre(['updateOne', 'findOneAndUpdate', 'updateMany'], function syncNameKeyOnUpdate() {
+    const update = this.getUpdate();
+    if (!update || Array.isArray(update)) return;
+    const nextName = update.$set?.name ?? update.name;
+    if (typeof nextName !== 'string' || !nextName.trim()) return;
+    const nextKey = normalizeNameKey(nextName);
+    if (update.$set && typeof update.$set === 'object') {
+      update.$set.nameKey = nextKey;
+    } else {
+      update.$set = { nameKey: nextKey };
+    }
+  });
   return schema;
 }

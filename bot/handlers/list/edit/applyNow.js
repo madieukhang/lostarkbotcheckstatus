@@ -11,7 +11,7 @@ import { CASE_INSENSITIVE_COLLATION } from '../../../models/collation.js';
 import { hasEvidence, resolveDisplayImageUrl } from '../../../utils/imageRehost.js';
 import { NoticeKind } from '../../../utils/alertEmbed.js';
 import { editAlert, editAlertAfterSavedWrite, editEmbed } from '../../../utils/interactionReplies.js';
-import { getInteractionDisplayName } from '../../../utils/names.js';
+import { getInteractionDisplayName, normalizeNameKey } from '../../../utils/names.js';
 import { buildScopedListQuery } from '../../../utils/scope.js';
 import { t } from '../../../services/i18n/index.js';
 import { loadCheckDetailStatMap } from '../check/index.js';
@@ -73,6 +73,7 @@ export function buildMovedEntryData({
   const hasManualAlts = additionalNamesParsed.added.length > 0;
   return {
     name: existing.name,
+    nameKey: normalizeNameKey(existing.name),
     reason: newReason || existing.reason,
     raid: newRaid || existing.raid,
     logsUrl: existing.logsUrl,

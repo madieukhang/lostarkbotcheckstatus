@@ -360,6 +360,7 @@ function resolveEntryScope(payload) {
 export function buildListEntryCreateData({ payload, name, allCharacters, entryScope }) {
   const data = {
     name,
+    nameKey: normalizeNameKey(name),
     reason: payload.reason,
     raid: payload.raid,
     logsUrl: payload.logsUrl || '',

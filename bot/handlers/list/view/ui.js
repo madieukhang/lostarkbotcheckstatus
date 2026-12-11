@@ -173,7 +173,9 @@ export function buildTrustedListEmbed(entries, lang = 'en', statMap = new Map())
 
 export function buildListPageEmbed(options) {
   const {
-    allEntries,
+    allEntries = [],
+    pageEntries: providedPageEntries = null,
+    totalEntries = null,
     currentType,
     getListContext,
     guildNameCache,
@@ -184,7 +186,10 @@ export function buildListPageEmbed(options) {
     statMap = new Map(),
   } = options;
   const start = page * itemsPerPage;
-  const pageEntries = allEntries.slice(start, start + itemsPerPage);
+  const pageEntries = Array.isArray(providedPageEntries)
+    ? providedPageEntries
+    : allEntries.slice(start, start + itemsPerPage);
+  const totalCount = Number.isInteger(totalEntries) ? totalEntries : allEntries.length;
 
   const renderDescription = ({ includeMeta, previewLimit }) => {
     // Empty lines separate complete entry blocks. When rich alt rows exceed
@@ -229,7 +234,7 @@ export function buildListPageEmbed(options) {
   );
 
   return createArtistEmbed()
-    .setTitle(`${titleIcon} ${labelCap} · ${allEntries.length} ${t('listView.summary.entries', lang)}`)
+    .setTitle(`${titleIcon} ${labelCap} · ${totalCount} ${t('listView.summary.entries', lang)}`)
     .setDescription(description)
     .setColor(currentType === 'all' ? COLORS.info : ctx.color)
     .setFooter({
@@ -249,7 +254,14 @@ export function buildListPageEmbed(options) {
  * @param {number} options.totalPages - total page count
  * @returns {ActionRowBuilder[]} Discord component rows
  */
-export function buildListViewComponents({ allEntries, itemsPerPage, lang = 'en', page, totalPages }) {
+export function buildListViewComponents({
+  allEntries = [],
+  pageEntries: providedPageEntries = null,
+  itemsPerPage,
+  lang = 'en',
+  page,
+  totalPages,
+}) {
   const rows = [];
   rows.push(
     new ActionRowBuilder().addComponents(
@@ -279,7 +291,9 @@ export function buildListViewComponents({ allEntries, itemsPerPage, lang = 'en',
   );
 
   const start = page * itemsPerPage;
-  const pageEntries = allEntries.slice(start, start + itemsPerPage);
+  const pageEntries = Array.isArray(providedPageEntries)
+    ? providedPageEntries
+    : allEntries.slice(start, start + itemsPerPage);
   // Stable references preserve the selected report if a refresh reorders rows
   // before Discord delivers an already-issued evidence interaction.
   const withImages = pageEntries.filter(hasEvidence);

@@ -197,3 +197,35 @@ test('/la-list view evidence values keep stable record references across refresh
   const options = rows[1].toJSON().components[0].options;
   assert.deepEqual(options.map((option) => option.value), [`black:${'a'.repeat(24)}`, `black:${'b'.repeat(24)}`, 'none']);
 });
+
+test('/la-list view stat loader queries only the given names via $in with collation and skips DB on empty list', async () => {
+  const seenQueries = [];
+  const seenCollations = [];
+  const RosterSnapshotModel = {
+    find(query, projection) {
+      seenQueries.push({ query, projection });
+      return {
+        collation(col) {
+          seenCollations.push(col);
+          return this;
+        },
+        async lean() {
+          return [{ name: 'Testchar', classId: 'bard' }];
+        },
+      };
+    },
+  };
+
+  const emptyMap = await loadListViewStatMap({ RosterSnapshotModel, names: [] });
+  assert.equal(emptyMap.size, 0);
+  assert.equal(seenQueries.length, 0);
+
+  const statMap = await loadListViewStatMap({
+    RosterSnapshotModel,
+    names: ['Testchar', 'testchar', ' Altchar '],
+  });
+  assert.equal(seenQueries.length, 1);
+  assert.deepEqual(seenQueries[0].query, { name: { $in: ['Testchar', 'Altchar'] } });
+  assert.deepEqual(seenCollations, [{ locale: 'en', strength: 2 }]);
+  assert.equal(statMap.get('testchar')?.classId, 'bard');
+});

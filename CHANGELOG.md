@@ -1,5 +1,9 @@
 # Changelog
 
+- Database: `/la-list` and `/la-evidence` autocomplete now queries an indexed lowercase `nameKey` field (backfilled automatically on startup and kept in sync on creates, moves, and renames) using a bounded prefix index scan instead of case-insensitive regex.
+
+- Database: `/la-list view` now paginates directly in MongoDB (8 entries per page, cached per page in session) and loads `roster_snapshots` only for the characters visible on the current page via `$in`.
+
 - Stronghold lookups through the local worker reuse one heartbeat read for 3 seconds instead of reading it before every page fetch.
 
 - `/la-list` and `/la-evidence` name suggestions fetch only the name, scope and add time of each entry instead of the whole entry on every keystroke.

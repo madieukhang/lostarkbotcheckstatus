@@ -398,25 +398,26 @@ test('/la-list view reuses its session snapshot for pagination and reloads only 
 
   await click('listview_next');
   assert.equal(loadCalls, 1, 'recent navigation should reuse the session snapshot');
-  assert.equal(statLoadCalls, 1, 'pagination should reuse the same stat map');
+  assert.equal(statLoadCalls, 2, 'an unvisited page loads scoped snapshots for its visible rows');
   assert.match(messageEdits.at(-1).embeds[0].toJSON().description, /Blocked9/u);
 
   currentRows = buildRows(12);
   await click('listview_prev');
   assert.equal(loadCalls, 1, 'pagination should not turn into an implicit full-list query');
+  assert.equal(statLoadCalls, 2, 'returning to a cached page reuses its cached stat map');
   assert.match(messageEdits.at(-1).embeds[0].toJSON().title, /11 entries/);
 
   currentRows = buildRows(13);
   await click('listview_refresh');
   assert.equal(loadCalls, 2, 'the refresh button should explicitly reload the list');
-  assert.equal(statLoadCalls, 2, 'the refresh button should reload the stat map too');
+  assert.equal(statLoadCalls, 3, 'the refresh button should reload the stat map too');
   assert.match(messageEdits.at(-1).embeds[0].toJSON().title, /13 entries/);
 });
 
-test('/la-list view loads entries and stats concurrently, then renders the complete page once', async () => {
+test('/la-list view loads page entries then scoped snapshots for visible names only, rendering once', async () => {
   let collectHandler = null;
   let entriesStarted = false;
-  let statsStarted = false;
+  let requestedStatNames = null;
   let releaseLoads;
   const messageEdits = [];
   const loadGate = new Promise((resolve) => {
@@ -448,9 +449,8 @@ test('/la-list view loads entries and stats concurrently, then renders the compl
     client: { guilds: { cache: new Map() } },
     connectDatabase: async () => {},
     getLanguage: async () => 'en',
-    loadStatMap: async () => {
-      statsStarted = true;
-      await loadGate;
+    loadStatMap: async ({ names } = {}) => {
+      requestedStatNames = names;
       return new Map([['fastfirst', { name: 'Fastfirst', classId: 'bard' }]]);
     },
     loadEntries: async () => {
@@ -458,6 +458,7 @@ test('/la-list view loads entries and stats concurrently, then renders the compl
       await loadGate;
       return [{
         name: 'Fastfirst',
+        allCharacters: ['Fastfirst', 'Fastalt'],
         reason: 'test',
         addedAt: new Date('2026-01-01T00:00:00Z'),
         _listType: 'black',
@@ -472,12 +473,13 @@ test('/la-list view loads entries and stats concurrently, then renders the compl
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(entriesStarted, true);
-  assert.equal(statsStarted, true, 'the stat query should overlap the list query');
+  assert.equal(requestedStatNames, null, 'scoped snapshots wait for the visible page names');
   assert.equal(messageEdits.length, 0, 'an incomplete page should never be displayed');
 
   releaseLoads();
   await commandPromise;
 
+  assert.deepEqual(requestedStatNames, ['Fastfirst', 'Fastalt']);
   assert.equal(messageEdits.length, 1, 'the complete page should render once');
   assert.match(messageEdits[0].embeds[0].toJSON().description, /Bard \*\*\[Fastfirst\]/u);
   assert.equal(typeof collectHandler, 'function');

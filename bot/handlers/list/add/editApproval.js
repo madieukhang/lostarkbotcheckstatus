@@ -8,7 +8,7 @@ import { CASE_INSENSITIVE_COLLATION } from '../../../models/collation.js';
 import { buildAlertEmbed, NoticeKind } from '../../../utils/alertEmbed.js';
 import { editPayload } from '../../../utils/interactionReplies.js';
 import { buildScopedListQuery } from '../../../utils/scope.js';
-import { normalizeNameList } from '../../../utils/names.js';
+import { normalizeNameKey, normalizeNameList } from '../../../utils/names.js';
 import { t } from '../../../services/i18n/index.js';
 import { findTrustedEditConflict } from '../edit/trustedGuard.js';
 import { moveListEntry } from '../services/moveEntry.js';
@@ -79,6 +79,7 @@ function resolveApprovalMoveScope(payload, existingEntry) {
 export function buildApprovalMoveData(payload, existingEntry) {
   return {
     name: existingEntry.name,
+    nameKey: normalizeNameKey(existingEntry.name),
     reason: payload.reason || existingEntry.reason,
     raid: payload.raid || existingEntry.raid,
     logsUrl: payload.logsUrl || existingEntry.logsUrl,
