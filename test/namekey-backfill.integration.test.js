@@ -60,6 +60,11 @@ test('list schemas and explicit payload builders keep nameKey synced on create, 
   await Whitelist.updateOne({ _id: doc._id }, { $set: { name: 'AureliaRenamed' } });
   const reloaded = await Whitelist.findById(doc._id).lean();
   assert.equal(reloaded.nameKey, 'aureliarenamed');
+
+  // Top-level update without $set must not mix $set into the update document.
+  await Whitelist.updateOne({ _id: doc._id }, { name: 'AureliaPlain' });
+  const reloadedPlain = await Whitelist.findById(doc._id).lean();
+  assert.equal(reloadedPlain.nameKey, 'aureliaplain');
 });
 
 test('backfillListNameKeys fills legacy entries across all three lists in batches and is idempotent', async () => {

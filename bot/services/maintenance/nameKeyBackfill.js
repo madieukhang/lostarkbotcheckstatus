@@ -10,7 +10,7 @@ import { normalizeNameKey } from '../../utils/names.js';
 
 const DEFAULT_BATCH_SIZE = 500;
 
-export const MISSING_NAME_KEY_QUERY = Object.freeze({
+const MISSING_NAME_KEY_QUERY = Object.freeze({
   $or: [
     { nameKey: { $exists: false } },
     { nameKey: null },

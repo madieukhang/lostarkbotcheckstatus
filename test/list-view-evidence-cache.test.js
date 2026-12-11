@@ -48,14 +48,16 @@ test('/la-list view loads one compact stat map before the pure renderer runs', a
     totalPages: 1,
   };
   const statMap = await loadListViewStatMap({
+    names: ['Testchar', 'Altchar'],
     RosterSnapshotModel: {
       find(query, projection) {
         snapshotCalls += 1;
-        assert.deepEqual(query, {});
+        assert.deepEqual(query, { name: { $in: ['Testchar', 'Altchar'] } });
         assert.equal(projection._id, 0);
         assert.equal(projection.name, 1);
         assert.equal(projection.classId, 1);
         return {
+          collation() { return this; },
           async lean() {
             return [
               { name: 'Testchar', classId: 'bard' },

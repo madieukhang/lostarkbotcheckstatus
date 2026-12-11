@@ -7,7 +7,7 @@ import Whitelist from '../bot/models/Whitelist.js';
 import Watchlist from '../bot/models/Watchlist.js';
 import TrustedUser from '../bot/models/TrustedUser.js';
 import { loadListLookup } from '../bot/services/list-check/lookup.js';
-import { loadListEntries, loadListViewEvidenceEntry } from '../bot/handlers/list/view/index.js';
+import { loadListPage, loadListViewEvidenceEntry } from '../bot/handlers/list/view/index.js';
 
 let mongo;
 test.before(async () => {
@@ -74,7 +74,7 @@ test('list browsing omits histories while evidence still loads them under curren
   };
   await Promise.all([Blacklist, Whitelist, Watchlist].map((model) => model.create(report)));
   await Blacklist.create({ ...report, name: 'Hidden', scope: 'server', guildId: 'other' });
-  const entries = await loadListEntries({ type: 'all', viewGuildId: 'current', isOwnerGuild: false });
+  const { entries } = await loadListPage({ type: 'all', viewGuildId: 'current', isOwnerGuild: false });
   assert.equal(entries.length, 3);
   for (const entry of entries) {
     assert.equal(Object.hasOwn(entry, 'notes'), false);

@@ -11,8 +11,25 @@ import { getListContext } from '../bot/handlers/list/helpers.js';
 import {
   buildBlacklistViewQuery,
   createViewHandlers,
-  loadListEntries,
+  loadListPage,
 } from '../bot/handlers/list/view/index.js';
+
+function makePageLoader(getRows, onLoad) {
+  return async ({ page = 0, limit = 8 } = {}) => {
+    if (onLoad) await onLoad({ page, limit });
+    const rows = typeof getRows === 'function' ? await getRows() : getRows;
+    const totalCount = rows.length;
+    const clampedPage = totalCount === 0
+      ? 0
+      : Math.min(Math.max(0, page), Math.max(0, Math.ceil(totalCount / limit) - 1));
+    const start = clampedPage * limit;
+    return {
+      entries: rows.slice(start, start + limit),
+      totalCount,
+      page: clampedPage,
+    };
+  };
+}
 
 for (const type of ['black', 'trusted']) {
   test(`/la-list view ${type} overlaps locale with data after connecting`, async (t) => {
@@ -32,7 +49,7 @@ for (const type of ['black', 'trusted']) {
     const pending = createViewHandlers({
       connectDatabase: () => connection,
       getLanguage: () => language,
-      loadEntries: async () => { reads.push('black'); return entries; },
+      loadPage: makePageLoader(entries, () => { reads.push('black'); }),
       loadStatMap: async () => { reads.push('stats'); return new Map(); },
     }).handleListViewCommand({
       guild: { id: 'locale-overlap-guild' }, user: { id: 'locale-overlap-viewer' },
@@ -67,7 +84,7 @@ test('/la-list view keeps the caller locale when list loading fails before langu
   let reply;
   const pending = createViewHandlers({
     connectDatabase: async () => {}, getLanguage: () => language,
-    loadEntries: async () => { throw new Error('list unavailable'); },
+    loadPage: async () => { throw new Error('list unavailable'); },
     loadStatMap: async () => new Map(),
   }).handleListViewCommand({
     guild: { id: 'error-guild' }, user: { id: 'error-locale-viewer' },
@@ -96,7 +113,7 @@ for (const revoked of [true, false]) {
     let detailReply;
     const handler = createViewHandlers({
       client: {}, connectDatabase: async () => {}, getLanguage: async () => 'en',
-      loadStatMap: async () => new Map(), loadEntries: async () => rows,
+      loadStatMap: async () => new Map(), loadPage: makePageLoader(() => rows),
       resolveImageUrl: async entry => { imageReads += 1; return entry.imageUrl; },
     }).handleListViewCommand;
     await handler({
@@ -133,7 +150,7 @@ test('list-view detail carries the History button from two notes', async t => {
   let detailReply;
   await createViewHandlers({
     client: {}, connectDatabase: async () => {}, getLanguage: async () => 'en',
-    loadStatMap: async () => new Map(), loadEntries: async () => [entry],
+    loadStatMap: async () => new Map(), loadPage: makePageLoader([entry]),
     resolveImageUrl: async () => '',
   }).handleListViewCommand({
     user: { id: 'viewer' }, guild: { id: 'guild' }, options: { getString: key => key === 'type' ? 'black' : null },
@@ -157,7 +174,7 @@ test('list-view Refresh renders an empty notice instead of failing when the last
   const edits = [];
   await createViewHandlers({
     client: {}, connectDatabase: async () => {}, getLanguage: async () => 'en',
-    loadStatMap: async () => new Map(), loadEntries: async () => rows,
+    loadStatMap: async () => new Map(), loadPage: makePageLoader(() => rows),
   }).handleListViewCommand({
     user: { id: 'viewer' }, guild: { id: 'guild' }, options: { getString: (key) => (key === 'type' ? 'black' : null) },
     deferReply: async () => {},
@@ -187,7 +204,7 @@ test('list-view collector survives a button Discord has already expired', async 
   const handler = createViewHandlers({
     client: {}, connectDatabase: async () => {}, getLanguage: async () => 'en',
     loadStatMap: async () => new Map(),
-    loadEntries: async () => [{ _id: 'a'.repeat(24), name: 'Original', reason: 'Initial report', _listType: 'black', _icon: '⛔', _color: 0xed4245 }],
+    loadPage: makePageLoader([{ _id: 'a'.repeat(24), name: 'Original', reason: 'Initial report', _listType: 'black', _icon: '⛔', _color: 0xed4245 }]),
   }).handleListViewCommand;
   await handler({
     user: { id: 'viewer' }, guild: { id: 'guild' }, options: { getString: key => key === 'type' ? 'black' : null },
@@ -228,10 +245,10 @@ test('list-view reset is owner-only and leaves the result card intact', async ()
   let reads = 0;
   const handler = createViewHandlers({
     client: {}, connectDatabase: async () => {}, getLanguage: async () => 'en', loadStatMap: async () => new Map(),
-    loadEntries: async () => {
-      reads += 1;
-      return [{ _id: 'a'.repeat(24), name: 'Onlychar', reason: 'Report', imageUrl: 'https://example.test/evidence.png', _listType: 'black', _icon: '⛔', _color: 0xed4245 }];
-    },
+    loadPage: makePageLoader(
+      [{ _id: 'a'.repeat(24), name: 'Onlychar', reason: 'Report', imageUrl: 'https://example.test/evidence.png', _listType: 'black', _icon: '⛔', _color: 0xed4245 }],
+      () => { reads += 1; },
+    ),
   }).handleListViewCommand;
   await handler({
     user: { id: 'owner' }, guild: { id: 'guild' }, options: { getString: key => key === 'type' ? 'black' : null },
@@ -295,16 +312,23 @@ test('/la-list view loads all list collections concurrently and keeps global rec
     color: `${listType}-color`,
     icon: `${listType}-icon`,
     model: {
+      async countDocuments() {
+        return rowsByType[listType].length;
+      },
       find() {
         return {
           sort() {
             return {
-              async lean() {
-                activeQueries += 1;
-                maxActiveQueries = Math.max(maxActiveQueries, activeQueries);
-                await new Promise((resolve) => setImmediate(resolve));
-                activeQueries -= 1;
-                return rowsByType[listType];
+              limit(n) {
+                return {
+                  async lean() {
+                    activeQueries += 1;
+                    maxActiveQueries = Math.max(maxActiveQueries, activeQueries);
+                    await new Promise((resolve) => setImmediate(resolve));
+                    activeQueries -= 1;
+                    return rowsByType[listType].slice(0, n);
+                  },
+                };
               },
             };
           },
@@ -313,7 +337,7 @@ test('/la-list view loads all list collections concurrently and keeps global rec
     },
   });
 
-  const entries = await loadListEntries({
+  const { entries, totalCount, page } = await loadListPage({
     isOwnerGuild: true,
     scopeFilter: '',
     type: 'all',
@@ -321,12 +345,14 @@ test('/la-list view loads all list collections concurrently and keeps global rec
   }, { resolveListContext });
 
   assert.equal(maxActiveQueries, 3);
+  assert.equal(totalCount, 3);
+  assert.equal(page, 0);
   assert.deepEqual(entries.map((entry) => entry.name), ['White', 'Watch', 'Black']);
   assert.deepEqual(entries.map((entry) => entry._listType), ['white', 'watch', 'black']);
   assert.equal(entries[0]._label, 'white-label');
 });
 
-test('/la-list view reuses its session snapshot for pagination and reloads only on refresh', async () => {
+test('/la-list view caches visited DB pages for pagination and reloads only on refresh', async () => {
   let loadCalls = 0;
   let statLoadCalls = 0;
   let fetchReplyCalls = 0;
@@ -371,10 +397,9 @@ test('/la-list view reuses its session snapshot for pagination and reloads only 
   const { handleListViewCommand } = createViewHandlers({
     client: { guilds: { fetch: async () => ({ name: 'Guild' }) } },
     connectDatabase: async () => {},
-    loadEntries: async () => {
+    loadPage: makePageLoader(() => currentRows, () => {
       loadCalls += 1;
-      return currentRows;
-    },
+    }),
     loadStatMap: async () => {
       statLoadCalls += 1;
       return new Map();
@@ -397,19 +422,19 @@ test('/la-list view reuses its session snapshot for pagination and reloads only 
   });
 
   await click('listview_next');
-  assert.equal(loadCalls, 1, 'recent navigation should reuse the session snapshot');
+  assert.equal(loadCalls, 2, 'an unvisited page loads its DB slice on demand');
   assert.equal(statLoadCalls, 2, 'an unvisited page loads scoped snapshots for its visible rows');
   assert.match(messageEdits.at(-1).embeds[0].toJSON().description, /Blocked9/u);
 
   currentRows = buildRows(12);
   await click('listview_prev');
-  assert.equal(loadCalls, 1, 'pagination should not turn into an implicit full-list query');
+  assert.equal(loadCalls, 2, 'returning to a visited page reuses the cached page slice');
   assert.equal(statLoadCalls, 2, 'returning to a cached page reuses its cached stat map');
   assert.match(messageEdits.at(-1).embeds[0].toJSON().title, /11 entries/);
 
   currentRows = buildRows(13);
   await click('listview_refresh');
-  assert.equal(loadCalls, 2, 'the refresh button should explicitly reload the list');
+  assert.equal(loadCalls, 3, 'the refresh button should explicitly reload the current page');
   assert.equal(statLoadCalls, 3, 'the refresh button should reload the stat map too');
   assert.match(messageEdits.at(-1).embeds[0].toJSON().title, /13 entries/);
 });
@@ -453,19 +478,23 @@ test('/la-list view loads page entries then scoped snapshots for visible names o
       requestedStatNames = names;
       return new Map([['fastfirst', { name: 'Fastfirst', classId: 'bard' }]]);
     },
-    loadEntries: async () => {
+    loadPage: async () => {
       entriesStarted = true;
       await loadGate;
-      return [{
-        name: 'Fastfirst',
-        allCharacters: ['Fastfirst', 'Fastalt'],
-        reason: 'test',
-        addedAt: new Date('2026-01-01T00:00:00Z'),
-        _listType: 'black',
-        _label: 'Blacklist',
-        _color: 0xed4245,
-        _icon: '⛔',
-      }];
+      return {
+        entries: [{
+          name: 'Fastfirst',
+          allCharacters: ['Fastfirst', 'Fastalt'],
+          reason: 'test',
+          addedAt: new Date('2026-01-01T00:00:00Z'),
+          _listType: 'black',
+          _label: 'Blacklist',
+          _color: 0xed4245,
+          _icon: '⛔',
+        }],
+        totalCount: 1,
+        page: 0,
+      };
     },
   });
 
@@ -492,7 +521,7 @@ async function openListView({ type = 'black', entries, ...deps }) {
   const replies = [];
   await createViewHandlers({
     client: {}, connectDatabase: async () => {}, getLanguage: async () => 'en',
-    loadStatMap: async () => new Map(), loadEntries: async () => entries,
+    loadStatMap: async () => new Map(), loadPage: makePageLoader(entries),
     ...deps,
   }).handleListViewCommand({
     user: { id: 'viewer' }, guild: { id: 'guild' },
@@ -576,11 +605,29 @@ for (const type of ['all', 'black']) {
 }
 
 test('/la-list view type:all scope:all reads all three lists', async () => {
-  const read = [];
+  const counted = [];
+  const fetched = [];
   const resolveListContext = (listType) => ({
     label: listType, color: 0, icon: '',
-    model: { find() { return { sort() { return { async lean() { read.push(listType); return []; } }; } }; } },
+    model: {
+      async countDocuments() { counted.push(listType); return 1; },
+      find() {
+        return {
+          sort() {
+            return {
+              limit() {
+                return {
+                  async lean() { fetched.push(listType); return [{ name: listType }]; },
+                };
+              },
+            };
+          },
+        };
+      },
+    },
   });
-  await loadListEntries({ isOwnerGuild: false, scopeFilter: 'all', type: 'all', viewGuildId: 'g1' }, { resolveListContext });
-  assert.deepEqual(read.sort(), ['black', 'watch', 'white']);
+  const result = await loadListPage({ isOwnerGuild: false, scopeFilter: 'all', type: 'all', viewGuildId: 'g1' }, { resolveListContext });
+  assert.equal(result.totalCount, 3);
+  assert.deepEqual(counted.sort(), ['black', 'watch', 'white']);
+  assert.deepEqual(fetched.sort(), ['black', 'watch', 'white']);
 });

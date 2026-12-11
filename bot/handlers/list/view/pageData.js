@@ -19,6 +19,16 @@ export const LIST_VIEW_SNAPSHOT_PROJECTION = Object.freeze({
   world: 1,
 });
 
+function dedupeSnapshotNames(rawNames = []) {
+  const uniqueByKey = new Map();
+  for (const raw of rawNames) {
+    const trimmed = String(raw || '').trim();
+    const key = normalizeNameKey(trimmed);
+    if (key && !uniqueByKey.has(key)) uniqueByKey.set(key, trimmed);
+  }
+  return [...uniqueByKey.values()];
+}
+
 /**
  * Collect unique character names (primary + tracked alts) across the visible
  * list entries so one indexed `$in` snapshot query decorates both the page and
@@ -27,46 +37,29 @@ export const LIST_VIEW_SNAPSHOT_PROJECTION = Object.freeze({
  * @returns {string[]}
  */
 export function collectListViewSnapshotNames(entries = []) {
-  const uniqueByKey = new Map();
+  const rawNames = [];
   for (const entry of entries || []) {
-    for (const rawName of [entry?.name, ...(entry?.allCharacters || [])]) {
-      const trimmed = String(rawName || '').trim();
-      const key = normalizeNameKey(trimmed);
-      if (key && !uniqueByKey.has(key)) uniqueByKey.set(key, trimmed);
-    }
+    rawNames.push(entry?.name, ...(entry?.allCharacters || []));
   }
-  return [...uniqueByKey.values()];
+  return dedupeSnapshotNames(rawNames);
 }
 
 export async function loadListViewStatMap({
   RosterSnapshotModel = RosterSnapshot,
-  names = null,
+  names = [],
 } = {}) {
   try {
-    if (Array.isArray(names)) {
-      const uniqueByKey = new Map();
-      for (const raw of names) {
-        const trimmed = String(raw || '').trim();
-        const key = normalizeNameKey(trimmed);
-        if (key && !uniqueByKey.has(key)) uniqueByKey.set(key, trimmed);
-      }
-      const uniqueNames = [...uniqueByKey.values()];
-      if (uniqueNames.length === 0) return new Map();
+    const uniqueNames = dedupeSnapshotNames(names);
+    if (uniqueNames.length === 0) return new Map();
 
-      let query = RosterSnapshotModel.find(
-        { name: { $in: uniqueNames } },
-        LIST_VIEW_SNAPSHOT_PROJECTION,
-      );
-      if (typeof query?.collation === 'function') {
-        query = query.collation(CASE_INSENSITIVE_COLLATION);
-      }
-      const snapshots = await query.lean();
-      return buildNameKeyMap(snapshots);
+    let query = RosterSnapshotModel.find(
+      { name: { $in: uniqueNames } },
+      LIST_VIEW_SNAPSHOT_PROJECTION,
+    );
+    if (typeof query?.collation === 'function') {
+      query = query.collation(CASE_INSENSITIVE_COLLATION);
     }
-
-    const snapshots = await RosterSnapshotModel
-      .find({}, LIST_VIEW_SNAPSHOT_PROJECTION)
-      .lean();
+    const snapshots = await query.lean();
     return buildNameKeyMap(snapshots);
   } catch (err) {
     // Class/stat decoration is useful but must not make the list unavailable.

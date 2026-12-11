@@ -183,38 +183,6 @@ export async function loadListPage(
   };
 }
 
-/**
- * Load the entries of the requested list type, newest first, without their
- * note history. Each entry carries `_listType`, `_label`, `_color` and `_icon`.
- * @param {object} filters
- * @param {boolean} filters.isOwnerGuild - viewing guild is the owner guild
- * @param {string} [filters.scopeFilter] - `global`, `server` or `all`; narrows the blacklist
- * @param {string} filters.type - `black`, `white`, `watch` or `all`
- * @param {string} [filters.viewGuildId] - viewing guild, used for blacklist visibility;
- *   without it the blacklist is not filtered by visibility
- * @param {object} [deps]
- * @param {Function} [deps.resolveListContext] - maps a list type to its model and display tokens
- * @returns {Promise<object[]>} decorated entries
- */
-export async function loadListEntries(
-  { isOwnerGuild, scopeFilter, type, viewGuildId },
-  { resolveListContext = getListContext } = {}
-) {
-  const types = resolveTypes(type, scopeFilter);
-
-  const entryGroups = await Promise.all(types.map(async (listType) => {
-    const ctx = resolveListContext(listType);
-    const query = resolveTypeQuery(listType, { isOwnerGuild, scopeFilter, viewGuildId });
-    // History is loaded on demand by loadListViewEvidenceEntry.
-    const entries = await ctx.model.find(query, { notes: 0 }).sort({ addedAt: -1 }).lean();
-    return decorateRawEntries(entries, { ...ctx, listType });
-  }));
-
-  const allEntries = entryGroups.flat();
-  allEntries.sort((a, b) => new Date(b.addedAt || 0) - new Date(a.addedAt || 0));
-  return allEntries;
-}
-
 function seedGuildNameCache({ entries, client, isOwnerGuild, guildNameCache = new Map() }) {
   if (!isOwnerGuild) return guildNameCache;
   for (const entry of entries) {
@@ -225,24 +193,148 @@ function seedGuildNameCache({ entries, client, isOwnerGuild, guildNameCache = ne
   return guildNameCache;
 }
 
-function createFullEntriesPageAdapter(loadEntriesFn) {
-  let cachedEntries = null;
-  return async ({ isOwnerGuild, scopeFilter, type, viewGuildId, page = 0, limit = ITEMS_PER_PAGE, forceRefresh = false }) => {
-    if (forceRefresh || !cachedEntries) {
-      cachedEntries = await loadEntriesFn({ isOwnerGuild, scopeFilter, type, viewGuildId });
+function createViewPageSession({
+  initialPage,
+  initialStatMap,
+  filters,
+  client,
+  lang,
+  loadPage,
+  loadStatMap,
+}) {
+  let pageEntries = initialPage.entries;
+  let totalEntries = initialPage.totalCount;
+  let statMap = initialStatMap;
+  let totalPages = Math.max(1, Math.ceil(totalEntries / ITEMS_PER_PAGE));
+  let currentPage = initialPage.page;
+  const guildNameCache = seedGuildNameCache({
+    entries: pageEntries,
+    client,
+    isOwnerGuild: filters.isOwnerGuild,
+  });
+  const pageCache = new Map([[currentPage, { entries: pageEntries, statMap }]]);
+  let pageLoadSeq = 0;
+  let refreshPromise = null;
+
+  async function goToPage(targetPage, { forceRefresh = false } = {}) {
+    const boundedTarget = Math.max(0, Math.min(totalPages - 1, targetPage));
+    const seq = ++pageLoadSeq;
+    if (!forceRefresh && pageCache.has(boundedTarget)) {
+      const cached = pageCache.get(boundedTarget);
+      currentPage = boundedTarget;
+      pageEntries = cached.entries;
+      statMap = cached.statMap;
+      return;
     }
-    const totalCount = cachedEntries.length;
-    if (totalCount === 0) return { entries: [], totalCount: 0, page: 0 };
-    const clampedPage = Math.min(
-      Math.max(0, page),
-      Math.max(0, Math.ceil(totalCount / limit) - 1),
-    );
-    const start = clampedPage * limit;
-    return {
-      entries: cachedEntries.slice(start, start + limit),
-      totalCount,
-      page: clampedPage,
-    };
+    const loaded = await loadPage({
+      ...filters,
+      page: boundedTarget,
+      limit: ITEMS_PER_PAGE,
+    });
+    if (seq !== pageLoadSeq) return;
+    const nextStatMap = loaded.entries.length > 0
+      ? await loadStatMap({ names: collectListViewSnapshotNames(loaded.entries) })
+      : new Map();
+    if (seq !== pageLoadSeq) return;
+    if (forceRefresh) pageCache.clear();
+    totalEntries = loaded.totalCount;
+    totalPages = Math.max(1, Math.ceil(totalEntries / ITEMS_PER_PAGE));
+    currentPage = loaded.page;
+    pageEntries = loaded.entries;
+    statMap = nextStatMap;
+    pageCache.set(currentPage, { entries: pageEntries, statMap });
+    seedGuildNameCache({
+      entries: pageEntries,
+      client,
+      isOwnerGuild: filters.isOwnerGuild,
+      guildNameCache,
+    });
+  }
+
+  function refresh() {
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = goToPage(currentPage, { forceRefresh: true })
+      .then(() => true)
+      .finally(() => {
+        refreshPromise = null;
+      });
+    return refreshPromise;
+  }
+
+  return {
+    get currentPage() { return currentPage; },
+    get pageEntries() { return pageEntries; },
+    get totalEntries() { return totalEntries; },
+    get statMap() { return statMap; },
+    goToPage,
+    refresh,
+    pageOptions: () => ({
+      pageEntries,
+      totalEntries,
+      currentType: filters.type,
+      getListContext,
+      guildNameCache,
+      isOwnerGuild: filters.isOwnerGuild,
+      itemsPerPage: ITEMS_PER_PAGE,
+      lang,
+      page: currentPage,
+      statMap,
+    }),
+    componentOptions: () => ({
+      pageEntries,
+      itemsPerPage: ITEMS_PER_PAGE,
+      lang,
+      page: currentPage,
+      totalPages,
+    }),
+  };
+}
+
+function createEvidenceCardHandler({
+  client,
+  lang,
+  viewGuildId,
+  loadEvidenceEntry,
+  resolveImageUrl,
+  getStatMap,
+}) {
+  return async function showEvidenceCard(componentInteraction) {
+    if (componentInteraction.values?.[0] === 'none') {
+      await resetSelectMenu(componentInteraction, 'listview_evidence');
+      return;
+    }
+    await deferReply(componentInteraction, { ephemeral: true });
+    try {
+      const entry = await loadEvidenceEntry(componentInteraction.values?.[0], viewGuildId);
+      if (!entry) {
+        await editAlert(componentInteraction, {
+          kind: NoticeKind.EXPIRED,
+          ...t('dialogue.check.entryRemoved', lang),
+        });
+        return;
+      }
+      // An entry without a screenshot still has a reason, a raid and
+      // its tracked alts · the card renders those and says the
+      // evidence is missing.
+      const displayUrl = hasEvidence(entry)
+        ? await resolveImageUrl(entry, client)
+        : '';
+      await editEmbed(componentInteraction, buildEvidenceEmbed(entry, displayUrl, {
+        includeAddedBy: isOfficerOrSenior(componentInteraction.user.id),
+        // The typed list view already told the user which collection they
+        // opened, so the detail card should spend this slot on new data.
+        includeList: false,
+        lang,
+        statMap: getStatMap(),
+      }), { components: buildNoteHistoryRows(entry._listType, entry, lang) });
+    } catch (err) {
+      console.warn('[list-view] Evidence lookup failed:', err.message);
+      await editAlert(componentInteraction, {
+        kind: NoticeKind.FAILURE,
+        ...t('dialogue.listView.failed', lang),
+        fields: [{ name: t('dialogue.common.fields.details', lang), value: `\`${err.message}\``, inline: false }],
+      });
+    }
   };
 }
 
@@ -250,15 +342,14 @@ function createFullEntriesPageAdapter(loadEntriesFn) {
  * Build the /la-list view handler bag.
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client - Discord client
- *   (used to refresh rehosted evidence URLs when the dropdown asks
- *   for an image that's past its CDN expiry)
+ *   that refreshes rehosted evidence URLs when the dropdown asks
+ *   for an image past its CDN expiry
  * @returns {{handleListViewCommand: Function}}
  */
 export function createViewHandlers({
   client,
   connectDatabase = connectDB,
-  loadPage = null,
-  loadEntries = null,
+  loadPage = loadListPage,
   getLanguage = getUserLanguage,
   loadStatMap = loadListViewStatMap,
   loadEvidenceEntry = loadListViewEvidenceEntry,
@@ -284,8 +375,8 @@ export function createViewHandlers({
     const scopeFilter = interaction.options.getString('scope') || '';
     const viewGuildId = interaction.guild.id;
     const isOwnerGuild = viewGuildId === config.ownerGuildId;
+    const filters = { isOwnerGuild, scopeFilter, type, viewGuildId };
     const languagePromise = getLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
-    const fetchPage = loadPage || (loadEntries ? createFullEntriesPageAdapter(loadEntries) : loadListPage);
 
     try {
       const fetchInitialData = async () => {
@@ -297,14 +388,7 @@ export function createViewHandlers({
             : new Map();
           return { trustedEntries, statMap };
         }
-        const firstPage = await fetchPage({
-          isOwnerGuild,
-          scopeFilter,
-          type,
-          viewGuildId,
-          page: 0,
-          limit: ITEMS_PER_PAGE,
-        });
+        const firstPage = await loadPage({ ...filters, page: 0, limit: ITEMS_PER_PAGE });
         const statMap = firstPage.entries.length > 0
           ? await loadStatMap({ names: collectListViewSnapshotNames(firstPage.entries) })
           : new Map();
@@ -348,103 +432,37 @@ export function createViewHandlers({
           };
       };
 
-      let pageEntries = initialData.firstPage.entries;
-      let totalEntries = initialData.firstPage.totalCount;
-      let statMap = initialData.statMap;
-
-      if (totalEntries === 0) {
+      if (initialData.firstPage.totalCount === 0) {
         await editAlert(interaction, { kind: NoticeKind.EMPTY, ...buildEmptyCopy() });
         return;
       }
 
-      const guildNameCache = seedGuildNameCache({ entries: pageEntries, client, isOwnerGuild });
-      let totalPages = Math.max(1, Math.ceil(totalEntries / ITEMS_PER_PAGE));
-      let currentPage = initialData.firstPage.page;
-      const pageCache = new Map([[currentPage, { entries: pageEntries, statMap }]]);
-      let pageLoadSeq = 0;
-      let refreshPromise = null;
-
-      const loadVisiblePage = async (targetPage, { forceRefresh = false } = {}) => {
-        const boundedTarget = Math.max(0, Math.min(totalPages - 1, targetPage));
-        const seq = ++pageLoadSeq;
-        if (!forceRefresh && pageCache.has(boundedTarget)) {
-          const cached = pageCache.get(boundedTarget);
-          currentPage = boundedTarget;
-          pageEntries = cached.entries;
-          statMap = cached.statMap;
-          return;
-        }
-        const loaded = await fetchPage({
-          isOwnerGuild,
-          scopeFilter,
-          type,
-          viewGuildId,
-          page: boundedTarget,
-          limit: ITEMS_PER_PAGE,
-          forceRefresh,
-        });
-        if (seq !== pageLoadSeq) return;
-        const nextStatMap = loaded.entries.length > 0
-          ? await loadStatMap({ names: collectListViewSnapshotNames(loaded.entries) })
-          : new Map();
-        if (seq !== pageLoadSeq) return;
-        if (forceRefresh) pageCache.clear();
-        totalEntries = loaded.totalCount;
-        totalPages = Math.max(1, Math.ceil(totalEntries / ITEMS_PER_PAGE));
-        currentPage = loaded.page;
-        pageEntries = loaded.entries;
-        statMap = nextStatMap;
-        pageCache.set(currentPage, { entries: pageEntries, statMap });
-        seedGuildNameCache({ entries: pageEntries, client, isOwnerGuild, guildNameCache });
-      };
-
-      const refreshEntries = () => {
-        if (refreshPromise) return refreshPromise;
-
-        refreshPromise = loadVisiblePage(currentPage, { forceRefresh: true })
-          .then(() => true)
-          .finally(() => {
-            refreshPromise = null;
-          });
-        return refreshPromise;
-      };
-
-      const pageOptions = () => ({
-        pageEntries,
-        totalEntries,
-        currentType: type,
-        getListContext,
-        guildNameCache,
-        isOwnerGuild,
-        itemsPerPage: ITEMS_PER_PAGE,
+      const session = createViewPageSession({
+        initialPage: initialData.firstPage,
+        initialStatMap: initialData.statMap,
+        filters,
+        client,
         lang,
-        page: currentPage,
-        statMap,
-      });
-      const componentOptions = () => ({
-        pageEntries,
-        itemsPerPage: ITEMS_PER_PAGE,
-        lang,
-        page: currentPage,
-        totalPages,
+        loadPage,
+        loadStatMap,
       });
 
       const firstRenderStartedAt = Number(now());
-      const messageFromEdit = await editEmbed(interaction, buildListPageEmbed(pageOptions()), {
-        components: buildListViewComponents(componentOptions()),
+      const messageFromEdit = await editEmbed(interaction, buildListPageEmbed(session.pageOptions()), {
+        components: buildListViewComponents(session.componentOptions()),
       });
       console.log(
-        `[list-view] rendered type=${type} entries=${totalEntries} pageEntries=${pageEntries.length} snapshots=${statMap.size} ackMs=${acknowledgedAt - startedAt} firstRenderMs=${Number(now()) - firstRenderStartedAt} openMs=${Number(now()) - startedAt}`
+        `[list-view] rendered type=${type} entries=${session.totalEntries} pageEntries=${session.pageEntries.length} snapshots=${session.statMap.size} ackMs=${acknowledgedAt - startedAt} firstRenderMs=${Number(now()) - firstRenderStartedAt} openMs=${Number(now()) - startedAt}`
       );
 
       let collectorEnded = false;
       const renderQueue = createLatestOnlyQueue(async () => {
         if (collectorEnded) return;
-        const embed = totalEntries === 0
+        const embed = session.totalEntries === 0
           ? buildAlertEmbed({ kind: NoticeKind.EMPTY, ...buildEmptyCopy() })
-          : buildListPageEmbed(pageOptions());
+          : buildListPageEmbed(session.pageOptions());
         await editEmbed(interaction, embed, {
-          components: buildListViewComponents(componentOptions()),
+          components: buildListViewComponents(session.componentOptions()),
         });
       }, {
         onError: (err, labels) => {
@@ -468,54 +486,23 @@ export function createViewHandlers({
         await renderQueue.request(label);
       };
 
-      // Opens one entry's evidence card, read again under the viewer's scope.
-      async function showEvidenceCard(componentInteraction) {
-        if (componentInteraction.values?.[0] === 'none') {
-          await resetSelectMenu(componentInteraction, 'listview_evidence');
-          return;
-        }
-        await deferReply(componentInteraction, { ephemeral: true });
-        try {
-          const entry = await loadEvidenceEntry(componentInteraction.values?.[0], viewGuildId);
-          if (!entry) {
-            await editAlert(componentInteraction, {
-              kind: NoticeKind.EXPIRED,
-              ...t('dialogue.check.entryRemoved', lang),
-            });
-            return;
-          }
-          // An entry without a screenshot still has a reason, a raid and
-          // its tracked alts · the card renders those and says the
-          // evidence is missing.
-          const displayUrl = hasEvidence(entry)
-            ? await resolveImageUrl(entry, client)
-            : '';
-          await editEmbed(componentInteraction, buildEvidenceEmbed(entry, displayUrl, {
-            includeAddedBy: isOfficerOrSenior(componentInteraction.user.id),
-            // The typed list view already told the user which collection they
-            // opened, so the detail card should spend this slot on new data.
-            includeList: false,
-            lang,
-            statMap,
-          }), { components: buildNoteHistoryRows(entry._listType, entry, lang) });
-        } catch (err) {
-          console.warn('[list-view] Evidence lookup failed:', err.message);
-          await editAlert(componentInteraction, {
-            kind: NoticeKind.FAILURE,
-            ...t('dialogue.listView.failed', lang),
-            fields: [{ name: t('dialogue.common.fields.details', lang), value: `\`${err.message}\``, inline: false }],
-          });
-        }
-      }
+      const showEvidenceCard = createEvidenceCardHandler({
+        client,
+        lang,
+        viewGuildId,
+        loadEvidenceEntry,
+        resolveImageUrl,
+        getStatMap: () => session.statMap,
+      });
 
       const componentHandlers = {
-        listview_prev: redrawAfter('pagination', () => loadVisiblePage(currentPage - 1).catch((err) => {
+        listview_prev: redrawAfter('pagination', () => session.goToPage(session.currentPage - 1).catch((err) => {
           console.warn('[list] Page load failed:', err.message);
         })),
-        listview_next: redrawAfter('pagination', () => loadVisiblePage(currentPage + 1).catch((err) => {
+        listview_next: redrawAfter('pagination', () => session.goToPage(session.currentPage + 1).catch((err) => {
           console.warn('[list] Page load failed:', err.message);
         })),
-        listview_refresh: redrawAfter('refresh', () => refreshEntries().catch((err) => {
+        listview_refresh: redrawAfter('refresh', () => session.refresh().catch((err) => {
           console.warn('[list] Live view refresh failed:', err.message);
         })),
         listview_evidence: showEvidenceCard,

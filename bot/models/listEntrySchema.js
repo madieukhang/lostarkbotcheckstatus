@@ -128,7 +128,7 @@ export function createListEntrySchema({ scoped = false } = {}) {
     if (update.$set && typeof update.$set === 'object') {
       update.$set.nameKey = nextKey;
     } else {
-      update.$set = { nameKey: nextKey };
+      update.nameKey = nextKey;
     }
   });
   return schema;
