@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist: a gate reported by two syncs at the same moment no longer shows twice on the proposal card, and the first write for a new support retries once if another sync created it first.
+
 - Server monitor and `/la-status`: maintenance now shows a 🔧 wrench and the weekly maintenance close a 🛠️, instead of 🟡 and 🗓️.
 
 - `/la-list multiadd`: the Excel download now gives up after 15 seconds and refuses a body over 1 MB, and a parse failure without details still shows its notice.

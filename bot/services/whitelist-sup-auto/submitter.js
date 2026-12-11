@@ -67,7 +67,10 @@ function defaultWeekKey(now = new Date()) {
  * @returns {Array<{gate: string, brandTenths: number, buffAtkTenths: number, identityTenths: number, identityZ2Tenths: number|null}>}
  */
 function toAutoGates(gates) {
-  return [...gates]
+  // Two syncs reporting one gate at once can store it twice; the newest copy,
+  // pushed last, wins.
+  const byGate = new Map(gates.map((entry) => [entry.gate, entry]));
+  return [...byGate.values()]
     .sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
     .map((entry) => ({
       gate: entry.gate,
@@ -93,7 +96,7 @@ function toAutoGates(gates) {
  * @returns {Promise<object|null>} the state after the push
  */
 async function recordGateProgress(StateModel, { nameKey, fields, incoming }) {
-  await StateModel.updateOne(
+  const pullStale = () => StateModel.updateOne(
     { nameKey },
     {
       $set: fields,
@@ -105,6 +108,14 @@ async function recordGateProgress(StateModel, { nameKey, fields, incoming }) {
     },
     { upsert: true },
   );
+  try {
+    await pullStale();
+  } catch (err) {
+    // Two first writes for one support can both try to insert; the loser
+    // finds the new document on its retry.
+    if (err?.code !== 11000) throw err;
+    await pullStale();
+  }
   return StateModel.findOneAndUpdate(
     { nameKey },
     { $push: { gateProgress: { $each: [incoming], $slice: -MAX_STORED_GATE_ENTRIES } } },
@@ -533,7 +544,7 @@ export function createAutoWhitelistSubmitter({
       logger?.warn?.('[whitelist-sup-auto] Snapshot lookup after evidence attach failed (non-fatal):', err?.message || err);
       return null;
     });
-    if (!(await isAwaitingDecision(PendingModel, trimmedId))) {
+    if (!(await isAwaitingDecision(PendingModel, trimmedId, nowFn()))) {
       return { ok: true, status: 'attached', imageMessageId: archived.messageId };
     }
     await syncApproverDmMessages(updated, (targetLang) => ({

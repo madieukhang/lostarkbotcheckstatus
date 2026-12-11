@@ -581,3 +581,34 @@ test('a failed delivery does not clear a lease another sync took over', async ()
   const state = await WhitelistSupAutoState.findOne({ nameKey: 'aurelia' }).lean();
   assert.equal(state.proposalInFlightUntil?.getTime(), otherLease.getTime());
 });
+
+test('a gate stored twice by two simultaneous syncs shows once on the proposal', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const seenAt = new Date();
+  await WhitelistSupAutoState.create({
+    nameKey: 'aurelia', name: 'Aurelia', className: 'Paladin',
+    gateProgress: [
+      { weekKey: '2026-12-02', raid: 'Kazeros Hard', gate: 'G1', brandTenths: 900, buffAtkTenths: 900, identityTenths: 700, seenAt },
+      { weekKey: '2026-12-02', raid: 'Kazeros Hard', gate: 'G1', brandTenths: 950, buffAtkTenths: 950, identityTenths: 750, seenAt },
+    ],
+  });
+  const { submitter, sent } = raceSubmitter();
+  const result = await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
+  assert.equal(result.results[0].status, 'proposed');
+  assert.deepEqual(sent[0].autoGates.map((entry) => entry.gate), ['G1', 'G2']);
+  assert.equal(sent[0].autoGates[0].brandTenths, 950, 'the newest copy wins');
+});
+
+test('a first gate write that loses the insert race to another sync retries as an update', async (t) => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const original = WhitelistSupAutoState.updateOne.bind(WhitelistSupAutoState);
+  let calls = 0;
+  t.mock.method(WhitelistSupAutoState, 'updateOne', async (...args) => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
+    return original(...args);
+  });
+  const { submitter } = raceSubmitter();
+  const result = await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] });
+  assert.equal(result.results[0].status, 'gate_recorded');
+});
