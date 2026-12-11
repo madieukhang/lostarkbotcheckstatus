@@ -20,6 +20,10 @@ const PER_LIST_FETCH_CAP = 25;
 // With nothing typed, the suggestions are the newest entries across the lists.
 const RECENT_LIMIT = 10;
 
+// A choice reads the id, the name, the scope and the add time; notes and
+// alias lists stay in the database on every keystroke.
+const SUGGESTION_FIELDS = Object.freeze({ name: 1, scope: 1, addedAt: 1 });
+
 const addedTime = ({ doc }) => new Date(doc.addedAt || 0).getTime();
 
 /**
@@ -48,7 +52,7 @@ async function findEntrySuggestions(query, guildId) {
     const { model } = getListContext(type);
     const scoped = buildScopedListQuery(type, buildBaseQuery(), guildId);
     const docs = await model
-      .find(scoped)
+      .find(scoped, SUGGESTION_FIELDS)
       .collation(CASE_INSENSITIVE_COLLATION)
       .sort({ addedAt: -1 })
       .limit(perListCap)

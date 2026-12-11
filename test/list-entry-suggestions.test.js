@@ -26,8 +26,9 @@ function stubLists(t, docs) {
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   const queries = {};
   for (const [type, model] of [['black', Blacklist], ['white', Whitelist], ['watch', Watchlist], ['snapshots', RosterSnapshot]]) {
-    t.mock.method(model, 'find', (query) => {
+    t.mock.method(model, 'find', (query, fields) => {
       queries[type] = query;
+      queries[`${type}Fields`] = fields;
       const chain = { collation: () => chain, sort: () => chain, limit: () => chain, lean: async () => docs[type] ?? [] };
       if (docs[type] instanceof Error) chain.lean = async () => { throw docs[type]; };
       return chain;
@@ -159,4 +160,12 @@ test('the name option searches in edit, remove and edit-form, where it is requir
   for (const sub of ['edit', 'remove', 'edit-form']) assert.equal(nameOf(sub).autocomplete, true, sub);
   assert.ok(!nameOf('add').autocomplete);
   assert.equal(nameOf('edit-form').required, true);
+});
+
+test('suggestions fetch only the fields a choice reads', async (t) => {
+  const queries = stubLists(t, {});
+  await suggest({ name: 'name', value: 'Ab' });
+  for (const type of ['black', 'white', 'watch']) {
+    assert.deepEqual(queries[`${type}Fields`], { name: 1, scope: 1, addedAt: 1 }, type);
+  }
 });

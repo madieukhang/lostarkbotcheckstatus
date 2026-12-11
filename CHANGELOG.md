@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list` and `/la-evidence` name suggestions fetch only the name, scope and add time of each entry instead of the whole entry on every keystroke.
+
 - Database: `/la-check` accent-correction lookups and evidence archive lookups (by archive message and by image hash) now use indexes instead of scanning whole collections. The indexes build on the next start.
 
 - Support auto-whitelist: the default reason is written in the owner server's language (vi, en or jp, the one Notify uses), so a proposal approved without editing saves it in that language.
