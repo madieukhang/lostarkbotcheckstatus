@@ -436,16 +436,16 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en') {
 }
 
 // An auto-whitelist proposal's buff table: one row per gate, G1 first, under
-// the same header icons as the /la-whitelist-sup-auto panel. When an approver
-// edits the reason before approving, the custom note appears right below the
-// table so neither the buff data nor the approver's note is lost. Proposals
-// saved before the gates were stored fall back to their reason text.
+// the same header icons as the /la-whitelist-sup-auto panel. The reason that
+// Approve would save sits right below it: the short default, or the
+// approver's note once edited. Proposals saved before the gates were stored
+// fall back to their reason text.
 function autoGatesFields(context) {
   const buffField = buildAutoGatesBuffField(context.payload?.autoGates, context.lang);
   if (!buffField) return [reasonField(context)];
   return context.payload?.reasonEdited
     ? [buffField, reasonField(context, 'dialogue.approval.artist.fields.note')]
-    : [buffField];
+    : [buffField, reasonField(context)];
 }
 
 // Artist as the requester, with clickable links for every gate log when present.

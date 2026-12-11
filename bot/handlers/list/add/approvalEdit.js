@@ -27,10 +27,7 @@ import {
   replyAlert,
 } from '../../../utils/interactionReplies.js';
 import { getInteractionDisplayName } from '../../../utils/names.js';
-import {
-  buildListAddApprovalEmbed,
-  isAutoWhitelistRequest,
-} from '../helpers.js';
+import { buildListAddApprovalEmbed } from '../helpers.js';
 import {
   buildListAddApprovalActionRow,
   createApprovalMessageUpdater,
@@ -74,18 +71,15 @@ const submittedFile = (fields, id) => (
 
 /**
  * Build the 2-slot modal that edits a pending approval's reason and optional
- * evidence screenshot. Member requests pre-fill their current reason; unedited
- * auto-whitelist proposals start blank so approvers can attach an image alone
- * or type a short note without clearing the generated summary first.
+ * evidence screenshot. The box starts from the current reason, the short
+ * default for an unedited auto-whitelist proposal, so an approver can tweak it
+ * or attach an image alone; an unchanged or cleared box keeps the reason.
  * @param {object} payload - pending approval document
  * @param {string} [lang='en'] - approver language
  * @returns {ModalBuilder}
  */
 export function buildApprovalEditModal(payload, lang = 'en') {
-  const shouldPrefillReason = !isAutoWhitelistRequest(payload) || Boolean(payload.reasonEdited);
-  const initialReason = shouldPrefillReason
-    ? String(payload.reason || '').slice(0, LIST_REASON_MAX_LENGTH)
-    : '';
+  const initialReason = String(payload.reason || '').slice(0, LIST_REASON_MAX_LENGTH);
   const reasonInput = new TextInputBuilder()
     .setCustomId(APPROVAL_EDIT_IDS.reason)
     .setStyle(TextInputStyle.Paragraph)

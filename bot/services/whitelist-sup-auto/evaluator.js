@@ -519,29 +519,18 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
 }
 
 /**
- * Build a concise, factual reason line for an auto-whitelist proposal covering
- * all cleared gates of one raid.
- * @param {{ raidLabel: string, gates: Array<{ gate: string, brandTenths: number, buffAtkTenths: number, identityTenths: number, identityZ2Tenths?: number | null, bardBreakdown?: string }>, source: 'local'|'public' }} args
+ * Build the short default reason of an auto-whitelist proposal: the raid, its
+ * cleared gates and the log source. The buff numbers stay out, since the card
+ * and the Notify show them in the gate table; this line is what an approver
+ * keeps by approving without editing.
+ * @param {{ raidLabel: string, gates: Array<{ gate: string }>, source: 'local'|'public' }} args
  * @returns {string}
  */
 export function formatAutoWhitelistReason({ raidLabel, gates, source = 'local' }) {
-  const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
-  const ordered = [...(gates || [])].sort((a, b) => String(a.gate).localeCompare(String(b.gate)));
-  const isBard = ordered.some((entry) => entry?.bardBreakdown || entry?.identityZ2Tenths != null);
-  const gateSummary = ordered
-    .map((entry) => {
-      const base = `${entry.gate} ${formatTenthsPercent(entry.brandTenths)}/${formatTenthsPercent(entry.buffAtkTenths)}`;
-      if (entry?.bardBreakdown) {
-        return `${base} · ${entry.bardBreakdown}`;
-      }
-      if (entry?.identityZ2Tenths != null) {
-        return `${base}/${formatTenthsPercent(entry.identityTenths)}/${formatTenthsPercent(entry.identityZ2Tenths)}`;
-      }
-      return `${base}/${formatTenthsPercent(entry.identityTenths)}`;
-    })
-    .join(' · ');
-  const metricHeader = isBard
-    ? 'Brand/Atk · Z1/Z2 (3b-eq) avg 3 DPS'
-    : 'Brand/Atk/Identity avg 3 DPS';
-  return `Auto-whitelist (${sourceLabel}) · ${metricHeader} · ${raidLabel}: ${gateSummary}`;
+  const sourceLabel = source === 'public' ? 'public log' : 'local log';
+  const gateList = [...(gates || [])]
+    .map((entry) => String(entry.gate))
+    .sort((a, b) => a.localeCompare(b))
+    .join(' + ');
+  return `Auto-whitelist: support buffs passed the thresholds in ${raidLabel} ${gateList} (${sourceLabel})`;
 }

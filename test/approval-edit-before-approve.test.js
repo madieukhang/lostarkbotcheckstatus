@@ -202,7 +202,7 @@ test('clicking Edit opens a 2-slot modal without deferring first; regular prefil
   assert.equal(shown[0].components[1].component.custom_id, APPROVAL_EDIT_IDS.image);
 
   const autoModal = buildApprovalEditModal(autoPayload(), 'vi').toJSON();
-  assert.equal(autoModal.components[0].component.value, undefined, 'unedited auto-whitelist starts with blank reason box');
+  assert.equal(autoModal.components[0].component.value, autoPayload().reason, 'unedited auto-whitelist starts from the default reason');
 
   const editedAutoModal = buildApprovalEditModal(
     autoPayload({ reason: 'Buff chuẩn, shield đều', reasonEdited: true }),
@@ -306,7 +306,7 @@ test('submitting Edit on an auto-whitelist card with custom reason and image arc
   assert.ok(fieldByName(synced[0].en.embeds[0], t('dialogue.approval.artist.fields.note', 'en')));
 });
 
-test('attaching only an image on an auto-whitelist card keeps reasonEdited false so raw summary is not duplicated', async (tCtx) => {
+test('attaching only an image on an auto-whitelist card keeps reasonEdited false and the default reason', async (tCtx) => {
   const store = setupDbMocks(tCtx, autoPayload(), 'vi');
   const edited = [];
   const { handleListAddEditModal } = createListAddEditHandlers({
@@ -337,7 +337,13 @@ test('attaching only an image on an auto-whitelist card keeps reasonEdited false
   assert.ok(edited[0].embeds[0].data.description.includes('-# ✏️ Đã sửa bởi ModOne'));
   assert.ok(fieldByName(edited[0].embeds[0], t('dialogue.approval.artist.fields.buffs', 'vi')));
   assert.equal(fieldByName(edited[0].embeds[0], t('dialogue.approval.artist.fields.note', 'vi')), undefined);
-  assert.equal(fieldByName(edited[0].embeds[0], t('dialogue.approval.fields.reason', 'vi')), undefined);
+  assert.equal(fieldByName(edited[0].embeds[0], t('dialogue.approval.fields.reason', 'vi'))?.value, autoPayload().reason);
+  const names = edited[0].embeds[0].data.fields.map((field) => field.name);
+  assert.equal(
+    names.indexOf(`📝 ${t('dialogue.approval.fields.reason', 'vi')}`),
+    names.indexOf(`📊 ${t('dialogue.approval.artist.fields.buffs', 'vi')}`) + 1,
+    'the default reason sits right below the buff table',
+  );
 });
 
 test('submitting Edit rejects non-image uploads and no-op submits without rehosting or mutating DB', async (tCtx) => {

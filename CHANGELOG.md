@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist proposals: the default reason is now one short line (raid, gates, log source), shown under the buff table on the approval card and prefilled in the Edit form, so approvers see what Approve saves and can tweak it in place.
+
 - Support auto-whitelist: a gate reported by two syncs at the same moment no longer shows twice on the proposal card, and the first write for a new support retries once if another sync created it first.
 
 - Server monitor and `/la-status`: maintenance now shows a 🔧 wrench and the weekly maintenance close a 🛠️, instead of 🟡 and 🗓️.

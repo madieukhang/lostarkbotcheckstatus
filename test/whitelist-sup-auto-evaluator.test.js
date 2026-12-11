@@ -285,10 +285,7 @@ test('evaluateSupportCandidate rejects disabled config and bus logs, and formats
     ],
     source: 'local',
   });
-  assert.equal(
-    reason,
-    'Auto-whitelist (Local log) · Brand/Atk/Identity avg 3 DPS · Kazeros Hard: G1 95.0%/96.0%/70.0% · G2 94.2%/96.1%/68.5%',
-  );
+  assert.equal(reason, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 + G2 (local log)');
 });
 
 test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z2 threshold, and formats breakdown', () => {
@@ -369,9 +366,7 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
     gates: [{ gate: 'G1', ...good.metrics }],
     source: 'local',
   });
-  assert.ok(bardReason.includes('Z1/Z2 (3b-eq)'));
-  assert.ok(bardReason.includes('Z1 74.1%'));
-  assert.ok(bardReason.includes('Z2 74.5%'));
+  assert.equal(bardReason, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 (local log)');
 });
 
 test('shared altBranch passes high-identity supports across all four classes when primary is 95/95', () => {
