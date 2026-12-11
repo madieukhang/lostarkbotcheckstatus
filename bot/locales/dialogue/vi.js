@@ -432,6 +432,8 @@ export default {
       },
       footer: 'Duyệt hoặc từ chối ở bên dưới. Nếu từ chối, Artist sẽ không đề xuất lại tên này trong {days} ngày.',
       decidedFooter: 'Đề xuất của Artist đã được chốt.',
+      defaultReason: 'Auto-whitelist: đạt ngưỡng buff support ở {raid} {gates} ({source})',
+      reasonSource: { public: 'log public', local: 'log local' },
     },
     bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },
     public: {

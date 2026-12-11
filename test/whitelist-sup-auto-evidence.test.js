@@ -212,6 +212,8 @@ test('submitter stores per-gate logsUrl on autoGates and emits evidenceCapture o
     const deliveredPayloads = [];
     const PendingModel = makeInMemoryPendingModel();
     const submitter = createAutoWhitelistSubmitter({
+      // No database here, so the owner server language is given.
+      resolveReasonLanguageFn: async () => 'en',
       client: { guilds: { cache: new Map([[OWNER_GUILD.id, OWNER_GUILD]]) } },
       ownerGuildId: OWNER_GUILD.id,
       sendListAddApprovalToApprovers: async (_guild, payload) => {
@@ -306,6 +308,10 @@ test('attachProposalEvidence archives PNG, updates PendingApproval, redraws appr
   const synced = [];
 
   const submitter = createAutoWhitelistSubmitter({
+
+    // No database here, so the owner server language is given.
+
+    resolveReasonLanguageFn: async () => 'en',
     client: { guilds: { cache: new Map([[OWNER_GUILD.id, OWNER_GUILD]]) } },
     ownerGuildId: OWNER_GUILD.id,
     sendListAddApprovalToApprovers: async () => ({ success: true }),
@@ -417,6 +423,8 @@ test('attachProposalEvidence does not redraw a card an approver decided while th
     processingAction: '', processingUntil: null, approverIds: ['app-1'], dmMessages: [],
   });
   const submitter = createAutoWhitelistSubmitter({
+    // No database here, so the owner server language is given.
+    resolveReasonLanguageFn: async () => 'en',
     client: { guilds: { cache: new Map([[OWNER_GUILD.id, OWNER_GUILD]]) } },
     ownerGuildId: OWNER_GUILD.id,
     sendListAddApprovalToApprovers: async () => ({ success: true }),

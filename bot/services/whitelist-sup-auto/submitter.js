@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 
 import { connectDB } from '../../db.js';
 import Blacklist from '../../models/Blacklist.js';
+import GuildConfig from '../../models/GuildConfig.js';
 import PendingApproval from '../../models/PendingApproval.js';
 import TrustedUser from '../../models/TrustedUser.js';
 import Watchlist from '../../models/Watchlist.js';
@@ -31,6 +32,7 @@ import {
   resolveEligibleRaid,
 } from './evaluator.js';
 import { getWhitelistSupAutoConfig } from './store.js';
+import { getGuildLanguage } from '../i18n/index.js';
 
 const PROPOSAL_LEASE_MS = 60_000;
 const MAX_STORED_GATE_ENTRIES = 24;
@@ -157,6 +159,7 @@ function formatEvaluateLogItem(entry) {
  * @param {() => Date} [deps.nowFn]
  * @param {'unweighted'|'weighted'} [deps.aggregationMode]
  * @param {string} [deps.ownerGuildId]
+ * @param {(guildId: string) => Promise<string>} [deps.resolveReasonLanguageFn] - language of the stored default reason
  * @param {Console} [deps.logger]
  * @returns {{ evaluateCandidates: Function }}
  */
@@ -173,6 +176,8 @@ export function createAutoWhitelistSubmitter({
   nowFn = () => new Date(),
   aggregationMode = DEFAULT_AGGREGATION_MODE,
   ownerGuildId = '',
+  // The default reason is stored once, in the owner server's language, as Notify uses.
+  resolveReasonLanguageFn = (guildId) => getGuildLanguage(guildId, { GuildConfigModel: GuildConfig }),
   logger = console,
 } = {}) {
   if (typeof sendListAddApprovalToApprovers !== 'function') {
@@ -349,6 +354,7 @@ export function createAutoWhitelistSubmitter({
       const logsUrl = autoGates.map((entry) => entry.logsUrl).find(Boolean) || '';
       const requestId = randomUUID();
       const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
+      const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
       const requesterId = /^\d{15,22}$/.test(reportedByDiscordId) ? reportedByDiscordId : 'auto-whitelist';
       const payload = {
         requestId,
@@ -356,7 +362,7 @@ export function createAutoWhitelistSubmitter({
         channelId: '',
         type: 'white',
         name: supportName,
-        reason: formatAutoWhitelistReason({ raidLabel, gates: raidGates, source }),
+        reason: formatAutoWhitelistReason({ raidLabel, gates: raidGates, source, lang: reasonLang }),
         autoGates,
         raid: raidLabel,
         logsUrl,

@@ -515,9 +515,10 @@ test('evaluateCandidates logs one concise summary line per batch with per-gate o
   assert.equal(logs[0].includes('owner-guild-1'), false, 'never log guild IDs');
 });
 
-function raceSubmitter({ onSend } = {}) {
+function raceSubmitter({ onSend, ...deps } = {}) {
   const sent = [];
   const submitter = createAutoWhitelistSubmitter({
+    ...deps,
     connectDBFn: noopConnect,
     ownerGuildId: 'owner-guild-1',
     getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
@@ -611,4 +612,17 @@ test('a first gate write that loses the insert race to another sync retries as a
   const { submitter } = raceSubmitter();
   const result = await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] });
   assert.equal(result.results[0].status, 'gate_recorded');
+});
+
+test('the default reason is written in the owner server language', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const asked = [];
+  const { submitter, sent } = raceSubmitter({
+    resolveReasonLanguageFn: async (guildId) => { asked.push(guildId); return 'vi'; },
+  });
+  await submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] });
+  const result = await submitter.evaluateCandidates({ source: 'public', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
+  assert.equal(result.results[0].status, 'proposed');
+  assert.deepEqual(asked, ['owner-guild-1']);
+  assert.equal(sent[0].reason, 'Auto-whitelist: đạt ngưỡng buff support ở Kazeros Hard G1 + G2 (log public)');
 });

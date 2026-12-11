@@ -375,6 +375,12 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
     source: 'public',
   });
   assert.equal(twiceStored, 'Auto-whitelist: support buffs passed the thresholds in Kazeros Hard G1 + G2 (public log)');
+
+  // The line follows the language it is asked for, the owner server's in production.
+  const vi = formatAutoWhitelistReason({ raidLabel: 'Kazeros Hard', gates: [{ gate: 'G1' }, { gate: 'G2' }], source: 'public', lang: 'vi' });
+  assert.equal(vi, 'Auto-whitelist: đạt ngưỡng buff support ở Kazeros Hard G1 + G2 (log public)');
+  const jp = formatAutoWhitelistReason({ raidLabel: 'Kazeros Hard', gates: [{ gate: 'G1' }], source: 'local', lang: 'jp' });
+  assert.ok(jp.includes('Kazeros Hard G1') && jp.includes('ローカルログ'), jp);
 });
 
 test('shared altBranch passes high-identity supports across all four classes when primary is 95/95', () => {

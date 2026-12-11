@@ -10,6 +10,7 @@ import {
   DEFAULT_BARD_IDENTITY_Z2,
   SUPPORT_CLASSES,
 } from '../../models/WhitelistSupAutoConfig.js';
+import { t } from '../i18n/index.js';
 
 export const AGGREGATION_MODE = Object.freeze({
   UNWEIGHTED: 'unweighted',
@@ -522,15 +523,20 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
  * Build the short default reason of an auto-whitelist proposal: the raid, its
  * cleared gates and the log source. The buff numbers stay out, since the card
  * and the Notify show them in the gate table; this line is what an approver
- * keeps by approving without editing.
- * @param {{ raidLabel: string, gates: Array<{ gate: string }>, source: 'local'|'public' }} args
+ * keeps by approving without editing. It is stored once, so the caller picks
+ * the language (the owner server's).
+ * @param {{ raidLabel: string, gates: Array<{ gate: string }>, source: 'local'|'public', lang?: string }} args
  * @returns {string}
  */
-export function formatAutoWhitelistReason({ raidLabel, gates, source = 'local' }) {
-  const sourceLabel = source === 'public' ? 'public log' : 'local log';
+export function formatAutoWhitelistReason({ raidLabel, gates, source = 'local', lang = 'en' }) {
+  const sourceKey = source === 'public' ? 'public' : 'local';
   // Two syncs can store one gate twice, so each gate is named once.
   const gateList = [...new Set((gates || []).map((entry) => String(entry.gate)))]
     .sort((a, b) => a.localeCompare(b))
     .join(' + ');
-  return `Auto-whitelist: support buffs passed the thresholds in ${raidLabel} ${gateList} (${sourceLabel})`;
+  return t('dialogue.approval.artist.defaultReason', lang, {
+    raid: raidLabel,
+    gates: gateList,
+    source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
+  });
 }

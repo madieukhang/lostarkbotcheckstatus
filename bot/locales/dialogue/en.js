@@ -508,6 +508,8 @@ export default {
       },
       footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',
       decidedFooter: 'Artist\'s proposal has been decided.',
+      defaultReason: 'Auto-whitelist: support buffs passed the thresholds in {raid} {gates} ({source})',
+      reasonSource: { public: 'public log', local: 'local log' },
     },
     bulk: {
       title: 'Bulk add approval · {count} rows',

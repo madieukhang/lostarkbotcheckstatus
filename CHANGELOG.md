@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist: the default reason is written in the owner server's language (vi, en or jp, the one Notify uses), so a proposal approved without editing saves it in that language.
+
 - Support auto-whitelist: the default reason names each gate once, even when two syncs stored the same gate.
 
 - Support auto-whitelist proposals: the default reason is now one short line (raid, gates, log source), shown under the buff table on the approval card and prefilled in the Edit form, so approvers see what Approve saves and can tweak it in place.
