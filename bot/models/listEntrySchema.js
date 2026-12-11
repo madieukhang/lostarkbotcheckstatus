@@ -102,5 +102,10 @@ export function createListEntrySchema({ scoped = false } = {}) {
     );
   }
   schema.index({ addedAt: -1 });
+  // The evidence archive finds entries by archive message (orphan cleanup,
+  // the pending-image sweep, heals) and by image hash (heals of hash-only
+  // entries); both would scan the whole list without these.
+  schema.index({ imageMessageId: 1 });
+  schema.index({ imageSha256: 1 });
   return schema;
 }

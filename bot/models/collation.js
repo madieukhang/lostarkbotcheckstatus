@@ -8,3 +8,11 @@
  * queries, so indexes and lookups must share this exact object value.
  */
 export const CASE_INSENSITIVE_COLLATION = Object.freeze({ locale: 'en', strength: 2 });
+
+/**
+ * The accent- and case-insensitive collation: strength 1 compares base
+ * letters only, so "Banana" matches "Bánana". The party-level accent
+ * correction looks up roster siblings this way, and RosterSnapshot keeps an
+ * index built with this exact value so that lookup stays indexed.
+ */
+export const ACCENT_INSENSITIVE_COLLATION = Object.freeze({ locale: 'en', strength: 1 });

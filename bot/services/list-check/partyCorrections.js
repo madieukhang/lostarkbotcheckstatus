@@ -1,4 +1,5 @@
 import RosterSnapshot from '../../models/RosterSnapshot.js';
+import { ACCENT_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import { getClassName } from '../../models/Class.js';
 import { hasAnyDiacritic, stripDiacritics } from './nameRecovery.js';
 
@@ -106,8 +107,11 @@ export async function applyMarkedSiblingLevelCorrections(results) {
   );
 
   const names = exactUnmarked.map((item) => item.name);
-  const siblingSnapshots = await RosterSnapshot.find({ name: { $in: names } })
-    .collation({ locale: 'en', strength: 1 })
+  const siblingSnapshots = await RosterSnapshot.find(
+    { name: { $in: names } },
+    { _id: 0, name: 1, itemLevel: 1, classId: 1, combatScore: 1 },
+  )
+    .collation(ACCENT_INSENSITIVE_COLLATION)
     .lean();
   if (siblingSnapshots.length === 0) return;
 

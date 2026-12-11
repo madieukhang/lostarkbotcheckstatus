@@ -5,7 +5,7 @@
  */
 
 import mongoose from 'mongoose';
-import { CASE_INSENSITIVE_COLLATION } from './collation.js';
+import { ACCENT_INSENSITIVE_COLLATION, CASE_INSENSITIVE_COLLATION } from './collation.js';
 
 const rosterSnapshotSchema = new mongoose.Schema({
   /** Character name (unique per snapshot) */
@@ -38,6 +38,14 @@ const rosterSnapshotSchema = new mongoose.Schema({
 rosterSnapshotSchema.index(
   { name: 1 },
   { unique: true, collation: CASE_INSENSITIVE_COLLATION }
+);
+
+// The /la-check accent correction looks names up with the accent-insensitive
+// collation; Mongo uses only an index built with the query's collation, so
+// this one sits beside the unique case-insensitive index under its own name.
+rosterSnapshotSchema.index(
+  { name: 1 },
+  { collation: ACCENT_INSENSITIVE_COLLATION, name: 'name_ci_base' }
 );
 
 rosterSnapshotSchema.index({ rosterName: 1 });

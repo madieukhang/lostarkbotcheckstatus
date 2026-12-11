@@ -1,5 +1,7 @@
 # Changelog
 
+- Database: `/la-check` accent-correction lookups and evidence archive lookups (by archive message and by image hash) now use indexes instead of scanning whole collections. The indexes build on the next start.
+
 - Support auto-whitelist: the default reason is written in the owner server's language (vi, en or jp, the one Notify uses), so a proposal approved without editing saves it in that language.
 
 - Support auto-whitelist: the default reason names each gate once, even when two syncs stored the same gate.
