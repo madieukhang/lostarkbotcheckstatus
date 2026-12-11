@@ -13,6 +13,7 @@ import {
   validateSupportSpec,
 } from '../bot/services/whitelist-sup-auto/evaluator.js';
 import { buildDefaultSupportThresholds } from '../bot/models/WhitelistSupAutoConfig.js';
+import { t } from '../bot/services/i18n/index.js';
 
 const ENABLED_CONFIG = {
   enabled: true,
@@ -285,7 +286,10 @@ test('evaluateSupportCandidate rejects disabled config and bus logs, and formats
     ],
     source: 'local',
   });
-  assert.equal(reason, 'Steady support buff uptime (local log)');
+  const enLocalVariants = t('dialogue.approval.artist.defaultReason.variants', 'en', { source: 'local log' });
+  assert.equal(enLocalVariants.length, 7);
+  assert.ok(enLocalVariants.includes(reason), `unexpected reason: ${reason}`);
+  assert.equal(formatAutoWhitelistReason({ source: 'local', index: 0 }), enLocalVariants[0]);
 });
 
 test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z2 threshold, and formats breakdown', () => {
@@ -366,19 +370,22 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
     gates: [{ gate: 'G1', ...good.metrics }],
     source: 'local',
   });
-  assert.equal(bardReason, 'Steady support buff uptime (local log)');
+  const enLocalPool = t('dialogue.approval.artist.defaultReason.variants', 'en', { source: 'local log' });
+  assert.ok(enLocalPool.includes(bardReason), bardReason);
 
-  const publicReason = formatAutoWhitelistReason({
-    source: 'public',
-  });
-  assert.equal(publicReason, 'Steady support buff uptime (public log)');
+  const enPublicPool = t('dialogue.approval.artist.defaultReason.variants', 'en', { source: 'public log' });
+  const publicReason = formatAutoWhitelistReason({ source: 'public' });
+  assert.ok(enPublicPool.includes(publicReason), publicReason);
 
   // The line follows the language it is asked for, the owner server's in production.
-  const vi = formatAutoWhitelistReason({ source: 'public', lang: 'vi' });
-  assert.equal(vi, 'Support giữ buff đều tay (log public)');
+  const viPool = t('dialogue.approval.artist.defaultReason.variants', 'vi', { source: 'log public' });
+  const vi = formatAutoWhitelistReason({ source: 'public', lang: 'vi', index: 2 });
+  assert.equal(vi, viPool[2]);
+  assert.equal(vi, 'Buff mượt quá trời, Artist lén ghi tên vào sổ ngoan rồi nha~ (log public)');
   assert.ok(!vi.includes('Kazeros Hard') && !vi.includes('G1'), 'raid name and gate list stay out of the default reason');
+  const jpPool = t('dialogue.approval.artist.defaultReason.variants', 'jp', { source: 'ローカルログ' });
   const jp = formatAutoWhitelistReason({ source: 'local', lang: 'jp' });
-  assert.ok(jp.includes('ローカルログ') && !jp.includes('Kazeros Hard') && !jp.includes('G1'), jp);
+  assert.ok(jpPool.includes(jp) && jp.includes('ローカルログ') && !jp.includes('Kazeros Hard') && !jp.includes('G1'), jp);
 });
 
 test('shared altBranch passes high-identity supports across all four classes when primary is 95/95', () => {

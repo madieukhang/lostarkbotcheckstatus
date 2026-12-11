@@ -509,7 +509,17 @@ export default {
       },
       footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',
       decidedFooter: 'Artist\'s proposal has been decided.',
-      defaultReason: 'Steady support buff uptime ({source})',
+      defaultReason: {
+        variants: [
+          'Artist peeked at the logs and those buffs are super tidy~ ({source})',
+          'Spoiling the DPS with steady buffs, Artist approves~ ({source})',
+          'Buffs ran so smooth Artist quietly wrote this name down~ ({source})',
+          'A support holding buffs like this, Artist could not walk past~ ({source})',
+          'Artist strolled through the logs and spotted a super dependable support~ ({source})',
+          'Hehe, with buffs this steady the DPS can swing in peace~ ({source})',
+          'Cleared every buff bar with ease, Artist stamped a gold star~ ({source})',
+        ],
+      },
       reasonSource: { public: 'public log', local: 'local log' },
     },
     bulk: {

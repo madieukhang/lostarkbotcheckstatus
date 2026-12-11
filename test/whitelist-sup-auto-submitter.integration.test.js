@@ -25,6 +25,7 @@ import {
 } from '../bot/handlers/list/helpers.js';
 import { createAutoWhitelistSubmitter } from '../bot/services/whitelist-sup-auto/submitter.js';
 import { startWhitelistSupAutoBridge } from '../bot/app/lifecycle.js';
+import { t } from '../bot/services/i18n/index.js';
 
 let mongo;
 const noopConnect = async () => {};
@@ -232,7 +233,8 @@ test('Option A requires every gate of a Hard/NM clear before raising one Pending
   assert.equal(sentPayloads.length, 1);
   assert.equal(sentPayloads[0].type, 'white');
   assert.equal(sentPayloads[0].raid, 'Kazeros Hard');
-  assert.equal(sentPayloads[0].reason, 'Steady support buff uptime (local log)');
+  const enLocalVariants = t('dialogue.approval.artist.defaultReason.variants', 'en', { source: 'local log' });
+  assert.ok(enLocalVariants.includes(sentPayloads[0].reason), `unexpected reason: ${sentPayloads[0].reason}`);
   // The approval card draws its buff table from these, G1 first.
   assert.deepEqual(sentPayloads[0].autoGates.map((entry) => entry.gate), ['G1', 'G2']);
   assert.ok(sentPayloads[0].autoGates.every((entry) => Number.isInteger(entry.brandTenths)
@@ -624,5 +626,6 @@ test('the default reason is written in the owner server language', async () => {
   const result = await submitter.evaluateCandidates({ source: 'public', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
   assert.equal(result.results[0].status, 'proposed');
   assert.deepEqual(asked, ['owner-guild-1']);
-  assert.equal(sent[0].reason, 'Support giữ buff đều tay (log public)');
+  const viPublicVariants = t('dialogue.approval.artist.defaultReason.variants', 'vi', { source: 'log public' });
+  assert.ok(viPublicVariants.includes(sent[0].reason), `unexpected vi reason: ${sent[0].reason}`);
 });

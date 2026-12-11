@@ -432,7 +432,17 @@ export default {
       },
       footer: 'Duyệt hoặc từ chối ở bên dưới. Nếu từ chối, Artist sẽ không đề xuất lại tên này trong {days} ngày.',
       decidedFooter: 'Đề xuất của Artist đã được chốt.',
-      defaultReason: 'Support giữ buff đều tay ({source})',
+      defaultReason: {
+        variants: [
+          'Artist soi log thấy buff phủ đều tăm tắp luôn~ ({source})',
+          'Nuôi DPS mát tay ghê, Artist chấm điểm cộng liền~ ({source})',
+          'Buff mượt quá trời, Artist lén ghi tên vào sổ ngoan rồi nha~ ({source})',
+          'Gặp support giữ buff thế này là Artist không nỡ bỏ qua đâu~ ({source})',
+          'Artist lượn một vòng log nhặt được support giữ buff cực chắc tay~ ({source})',
+          'Hì, party có người này buff là DPS cứ yên tâm đánh nha~ ({source})',
+          'Buff qua ngưỡng gọn ơ, Artist tặng ngay một dấu sao nha~ ({source})',
+        ],
+      },
       reasonSource: { public: 'log public', local: 'log local' },
     },
     bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },

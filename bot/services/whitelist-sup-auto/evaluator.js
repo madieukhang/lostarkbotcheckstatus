@@ -10,7 +10,7 @@ import {
   DEFAULT_BARD_IDENTITY_Z2,
   SUPPORT_CLASSES,
 } from '../../models/WhitelistSupAutoConfig.js';
-import { t } from '../i18n/index.js';
+import { t, tPick } from '../i18n/index.js';
 
 export const AGGREGATION_MODE = Object.freeze({
   UNWEIGHTED: 'unweighted',
@@ -520,17 +520,17 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
 }
 
 /**
- * Build the short default reason of an auto-whitelist proposal from the log
- * source. The raid sits in its own card field and per-gate buff numbers stay
- * in the gate table; this line is what an approver keeps by approving without
- * editing. It is stored once, so the caller picks the language (the owner
- * server's).
- * @param {{ source?: 'local'|'public', lang?: string }} [args]
+ * Pick one playful Artist-voice default reason for an auto-whitelist proposal
+ * from the log source. The raid sits in its own card field and per-gate buff
+ * numbers stay in the gate table; the picked line is stored once so the DM
+ * card, Edit prefill, Notify broadcast and /la-check all match.
+ * @param {{ source?: 'local'|'public', lang?: string, index?: number }} [args]
  * @returns {string}
  */
-export function formatAutoWhitelistReason({ source = 'local', lang = 'en' } = {}) {
+export function formatAutoWhitelistReason({ source = 'local', lang = 'en', index } = {}) {
   const sourceKey = source === 'public' ? 'public' : 'local';
-  return t('dialogue.approval.artist.defaultReason', lang, {
+  const opts = Number.isInteger(index) ? { index } : {};
+  return tPick('dialogue.approval.artist.defaultReason', lang, {
     source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
-  });
+  }, opts);
 }

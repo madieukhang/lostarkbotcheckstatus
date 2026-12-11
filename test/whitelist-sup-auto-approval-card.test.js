@@ -161,11 +161,18 @@ test('all three locales define six dash-free Artist hero variants and Notify Art
       t('dialogue.broadcast.titles.added', lang, { list: 'Whitelist', name: 'Protectionavi' }),
     );
     assert.doesNotMatch(autoTitle, /[—–]| - /);
+    const reasonVariants = t('dialogue.approval.artist.defaultReason.variants', lang, {
+      source: t('dialogue.approval.artist.reasonSource.public', lang),
+    });
+    assert.equal(reasonVariants.length, 7, `${lang} should have 7 defaultReason variants`);
+    for (const line of reasonVariants) {
+      assert.doesNotMatch(line, /[—–]| - /, `${lang} defaultReason must not use dashes`);
+    }
   }
 });
 
 test('an approved Artist Notify broadcast uses the auto-add title, buff table, default reason, and calendar date', () => {
-  const payload = autoPayload({ reason: 'Support giữ buff đều tay (log public)' });
+  const payload = autoPayload({ reason: 'Buff mượt quá trời, Artist lén ghi tên vào sổ ngoan rồi nha~ (log public)' });
   const entry = {
     name: payload.name,
     reason: payload.reason,
