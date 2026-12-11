@@ -362,7 +362,7 @@ export function createAutoWhitelistSubmitter({
         channelId: '',
         type: 'white',
         name: supportName,
-        reason: formatAutoWhitelistReason({ raidLabel, gates: raidGates, source, lang: reasonLang }),
+        reason: formatAutoWhitelistReason({ source, lang: reasonLang }),
         autoGates,
         raid: raidLabel,
         logsUrl,

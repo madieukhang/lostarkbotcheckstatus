@@ -232,7 +232,7 @@ test('Option A requires every gate of a Hard/NM clear before raising one Pending
   assert.equal(sentPayloads.length, 1);
   assert.equal(sentPayloads[0].type, 'white');
   assert.equal(sentPayloads[0].raid, 'Kazeros Hard');
-  assert.match(sentPayloads[0].reason, /G1 .*G2/);
+  assert.equal(sentPayloads[0].reason, 'Steady support buff uptime (local log)');
   // The approval card draws its buff table from these, G1 first.
   assert.deepEqual(sentPayloads[0].autoGates.map((entry) => entry.gate), ['G1', 'G2']);
   assert.ok(sentPayloads[0].autoGates.every((entry) => Number.isInteger(entry.brandTenths)
@@ -624,5 +624,5 @@ test('the default reason is written in the owner server language', async () => {
   const result = await submitter.evaluateCandidates({ source: 'public', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G2', encounterId: 'enc-2' })] });
   assert.equal(result.results[0].status, 'proposed');
   assert.deepEqual(asked, ['owner-guild-1']);
-  assert.equal(sent[0].reason, 'Support giữ buff đều tay ở G1 + G2 (log public)');
+  assert.equal(sent[0].reason, 'Support giữ buff đều tay (log public)');
 });

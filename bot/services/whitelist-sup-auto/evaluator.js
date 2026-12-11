@@ -520,22 +520,17 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
 }
 
 /**
- * Build the short default reason of an auto-whitelist proposal: the cleared
- * gates and the log source. The raid sits in its own card field and the buff
- * numbers stay in the gate table; this line is what an approver keeps by
- * approving without editing. It is stored once, so the caller picks the
- * language (the owner server's).
- * @param {{ gates: Array<{ gate: string }>, source?: 'local'|'public', lang?: string }} args
+ * Build the short default reason of an auto-whitelist proposal from the log
+ * source. The raid sits in its own card field and per-gate buff numbers stay
+ * in the gate table; this line is what an approver keeps by approving without
+ * editing. It is stored once, so the caller picks the language (the owner
+ * server's).
+ * @param {{ source?: 'local'|'public', lang?: string }} [args]
  * @returns {string}
  */
-export function formatAutoWhitelistReason({ gates, source = 'local', lang = 'en' }) {
+export function formatAutoWhitelistReason({ source = 'local', lang = 'en' } = {}) {
   const sourceKey = source === 'public' ? 'public' : 'local';
-  // Two syncs can store one gate twice, so each gate is named once.
-  const gateList = [...new Set((gates || []).map((entry) => String(entry.gate)))]
-    .sort((a, b) => a.localeCompare(b))
-    .join(' + ');
   return t('dialogue.approval.artist.defaultReason', lang, {
-    gates: gateList,
     source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
   });
 }

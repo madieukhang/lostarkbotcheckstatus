@@ -165,7 +165,7 @@ test('all three locales define six dash-free Artist hero variants and Notify Art
 });
 
 test('an approved Artist Notify broadcast uses the auto-add title, buff table, default reason, and calendar date', () => {
-  const payload = autoPayload({ reason: 'Support giữ buff đều tay ở G1 + G2 (log public)' });
+  const payload = autoPayload({ reason: 'Support giữ buff đều tay (log public)' });
   const entry = {
     name: payload.name,
     reason: payload.reason,

@@ -509,7 +509,7 @@ export default {
       },
       footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',
       decidedFooter: 'Artist\'s proposal has been decided.',
-      defaultReason: 'Steady support buff uptime in {gates} ({source})',
+      defaultReason: 'Steady support buff uptime ({source})',
       reasonSource: { public: 'public log', local: 'local log' },
     },
     bulk: {

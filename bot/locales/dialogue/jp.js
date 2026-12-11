@@ -408,7 +408,7 @@ export default {
       },
       footer: '下のボタンで承認または却下してくださいませ。却下された名前は {days} 日間、Artist から再提案されませんわ。',
       decidedFooter: 'Artist の提案は決定済みですわ。',
-      defaultReason: '{gates} でサポートのバフ維持が安定（{source}）',
+      defaultReason: 'サポートのバフ維持が安定（{source}）',
       reasonSource: { public: '公開ログ', local: 'ローカルログ' },
     },
     bulk: { title: '一括追加の承認 · {count} 行', outcome: '内訳: {breakdown}', reviewing: '**{count}** 件を確認中ですの。', local: 'サーバー内', more: '...ほか {count} 行' },

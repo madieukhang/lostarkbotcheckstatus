@@ -1,6 +1,6 @@
 # Changelog
 
-- Support auto-whitelist and cards: unedited auto-whitelist approvals now keep their Reason field on Notify broadcasts with an auto-added title, the default reason reads naturally without repeating the raid name, and Notify / decided approval cards show the exact Discord calendar date alongside the relative time.
+- Support auto-whitelist and cards: unedited auto-whitelist approvals now keep their Reason field on Notify broadcasts with an auto-added title, the default reason reads naturally without repeating the raid name or gate list, and Notify / decided approval cards show the exact Discord calendar date alongside the relative time.
 
 - Database: `/la-list` and `/la-evidence` autocomplete now queries an indexed lowercase `nameKey` field (backfilled automatically on startup and kept in sync on creates, moves, and renames) using a bounded prefix index scan instead of case-insensitive regex.
 
