@@ -62,6 +62,19 @@ test('/la-check: a full OCR queue is a busy notice with the queue field and the 
   assert.equal(card.footer.text, '💡 Lượt này không bị giữ lại, cậu gửi lại ảnh khi hàng vơi nhé');
 });
 
+test('/la-check: a non-image attachment is an input notice and never reaches OCR', async context => {
+  mockVietnamese(context);
+  const interaction = slashInteraction();
+  interaction.options.getAttachment = () => ({ url: 'https://example.test/a.pdf', contentType: 'application/pdf' });
+  let ocrCalls = 0;
+  await checkHandlers(async () => { ocrCalls += 1; return []; }).handleListCheckCommand(interaction);
+
+  assert.equal(ocrCalls, 0);
+  const card = cardOf(interaction.edits[0]);
+  assert.equal(card.title, '✏️  File đính kèm không phải ảnh');
+  assert.ok(card.description.includes('application/pdf'), card.description);
+});
+
 test('/la-check: an image with no names is an empty notice', async context => {
   mockVietnamese(context);
   const interaction = slashInteraction();

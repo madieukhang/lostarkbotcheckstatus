@@ -239,6 +239,18 @@ export function createCheckHandlers({
     const languagePromise = getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
     let lang;
 
+    // A non-image file can never be read, so it gets the input notice /la-list add
+    // uses instead of the OCR failure card and its "retry in a minute" tip. An
+    // upload without a contentType still goes to OCR.
+    if (image?.contentType && !image.contentType.startsWith('image/')) {
+      lang = await languagePromise;
+      await editAlert(interaction, {
+        kind: NoticeKind.INPUT,
+        ...t('dialogue.listAdd.command.invalidImage', lang, { type: image.contentType }),
+      });
+      return;
+    }
+
     // An explicit analysis request must get the specialized "mode unavailable"
     // notice, not a generic OCR failure after the OCR boundary throws on the
     // empty analysis model chain.
