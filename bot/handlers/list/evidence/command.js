@@ -82,19 +82,22 @@ async function findEntryByName({ name, preferredType, guildId }) {
     ? [preferredType, ...LIST_TYPES.filter((t) => t !== preferredType)]
     : LIST_TYPES;
 
-  for (const type of types) {
-    const { model } = getListContext(type);
-    const query = buildScopedListQuery(type, buildNameRosterQuery(name), guildId);
-    const entry = type === 'black'
-      ? pickPreferredListEntry(
-          await model.find(query).collation(CASE_INSENSITIVE_COLLATION).lean(),
-          [name],
-          { preferServerScope: true, preferredGuildId: guildId },
-        )
-      : await model.findOne(query).collation(CASE_INSENSITIVE_COLLATION).lean();
-    if (entry) return { entry, type };
-  }
-  return { entry: null, type: null };
+  const nameQuery = buildNameRosterQuery(name);
+  const matches = await Promise.all(
+    types.map(async (type) => {
+      const { model } = getListContext(type);
+      const query = buildScopedListQuery(type, nameQuery, guildId);
+      const entry = type === 'black'
+        ? pickPreferredListEntry(
+            await model.find(query).collation(CASE_INSENSITIVE_COLLATION).lean(),
+            [name],
+            { preferServerScope: true, preferredGuildId: guildId },
+          )
+        : await model.findOne(query).collation(CASE_INSENSITIVE_COLLATION).lean();
+      return entry ? { entry, type } : null;
+    }),
+  );
+  return matches.find(Boolean) || { entry: null, type: null };
 }
 
 // The value encodes the Mongo _id so the command fetches the entry
@@ -128,36 +131,39 @@ export function createEvidenceHandlers({ client }) {
     let lang = 'en';
     try {
       await connectDB();
-      lang = usePublic
-        ? await getGuildLanguage(viewerGuildId, { GuildConfigModel: GuildConfig })
-        : await getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
       const { type: preferredType, entryId, name } = parseNameValue(rawNameOpt);
+      const langPromise = usePublic
+        ? getGuildLanguage(viewerGuildId, { GuildConfigModel: GuildConfig })
+        : getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
 
       // Autocomplete path: value carried an _id, look up unambiguously.
       // Scope filter still applied so a leaked _id from another guild
       // does not bypass the boundary.
-      let entry = null;
-      let type = null;
-      if (entryId && preferredType) {
-        ({ entry, type } = await findEntryById({
-          entryId,
-          type: preferredType,
-          guildId: viewerGuildId,
-        }));
-      } else if (name) {
-        // Free-typed path: priority lookup with scope filter for blacklist.
-        ({ entry, type } = await findEntryByName({
-          name,
-          preferredType,
-          guildId: viewerGuildId,
-        }));
-      } else {
+      if (!entryId && !name) {
+        lang = await langPromise;
         await editAlert(interaction, {
           kind: NoticeKind.INPUT,
           ...t('dialogue.evidenceCommand.nameRequired', lang),
         });
         return;
       }
+
+      const [resolvedLang, lookup] = await Promise.all([
+        langPromise,
+        entryId && preferredType
+          ? findEntryById({
+              entryId,
+              type: preferredType,
+              guildId: viewerGuildId,
+            })
+          : findEntryByName({
+              name,
+              preferredType,
+              guildId: viewerGuildId,
+            }),
+      ]);
+      lang = resolvedLang;
+      const { entry, type } = lookup;
 
       if (!entry) {
         const displayName = name || rawNameOpt;

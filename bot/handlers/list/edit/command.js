@@ -93,9 +93,9 @@ function readListEditInput(interaction) {
 async function findListEditTarget({ name, guildId }) {
   const query = buildNameRosterQuery(name);
   const [blackEntries, whiteEntry, watchEntry] = await Promise.all([
-    Blacklist.find(buildBlacklistQuery(query, guildId)).collation(CASE_INSENSITIVE_COLLATION),
-    Whitelist.findOne(query).collation(CASE_INSENSITIVE_COLLATION),
-    Watchlist.findOne(query).collation(CASE_INSENSITIVE_COLLATION),
+    Blacklist.find(buildBlacklistQuery(query, guildId)).collation(CASE_INSENSITIVE_COLLATION).lean(),
+    Whitelist.findOne(query).collation(CASE_INSENSITIVE_COLLATION).lean(),
+    Watchlist.findOne(query).collation(CASE_INSENSITIVE_COLLATION).lean(),
   ]);
   const blackEntry = pickPreferredListEntry(blackEntries, [name], {
     preferServerScope: true,
@@ -215,12 +215,19 @@ async function rejectInvalidListEditState({
   editGuildId,
   lang,
 }) {
-  const conflict = await findScopeConflict({
-    isScopeChange: plan.isScopeChange,
-    existing,
-    targetScope: plan.targetScope,
-    guildId: editGuildId,
-  });
+  const needsTrustedCheck = plan.isTypeChange || plan.isScopeChange
+    || plan.additionalNamesParsed.added.length > 0;
+  const [conflict, trustedCheck] = await Promise.all([
+    findScopeConflict({
+      isScopeChange: plan.isScopeChange,
+      existing,
+      targetScope: plan.targetScope,
+      guildId: editGuildId,
+    }),
+    plan.changes.length > 0 && needsTrustedCheck
+      ? findTrustedEditConflict(existing, plan.additionalNamesParsed.added)
+      : null,
+  ]);
   if (conflict) {
     const descriptionKey = plan.targetScope === 'global'
       ? 'dialogue.listEdit.command.scopeBlockedGlobal'
@@ -242,11 +249,6 @@ async function rejectInvalidListEditState({
     return true;
   }
 
-  const needsTrustedCheck = plan.isTypeChange || plan.isScopeChange
-    || plan.additionalNamesParsed.added.length > 0;
-  const trustedCheck = needsTrustedCheck
-    ? await findTrustedEditConflict(existing, plan.additionalNamesParsed.added)
-    : null;
   if (!trustedCheck) return false;
 
   const isSelf = normalizeNameKey(trustedCheck.name) === normalizeNameKey(existing.name);

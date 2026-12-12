@@ -31,9 +31,9 @@ test('list edit acknowledges before reads and overlaps locale, guild config and 
   const load = async (label, value) => { events.push(label); await held; return value; };
   t.mock.method(UserPreference, 'findOne', () => ({ lean: () => load('locale', { language: 'vi' }) }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: () => load('guild', {}) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: () => load('black', []) }));
-  t.mock.method(Whitelist, 'findOne', () => ({ collation: () => load('white', null) }));
-  t.mock.method(Watchlist, 'findOne', () => ({ collation: () => load('watch', null) }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: () => load('black', []) }));
+  t.mock.method(Whitelist, 'findOne', () => ({ collation() { return this; }, lean: () => load('white', null) }));
+  t.mock.method(Watchlist, 'findOne', () => ({ collation() { return this; }, lean: () => load('watch', null) }));
   const handler = createListEditCommandHandler({ client: {},
     sendListAddApprovalToApprovers: () => assert.fail('no target'),
     broadcastListChange: () => assert.fail('no target'),

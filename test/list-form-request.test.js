@@ -44,7 +44,7 @@ function stubLookups(t, entries = []) {
   const nullQuery = () => ({ collation() { return this; }, lean: async () => null, then: (resolve) => resolve(null) });
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'global' }) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: async () => entries }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => entries }));
   t.mock.method(Blacklist, 'findOne', nullQuery);
   t.mock.method(Whitelist, 'findOne', nullQuery);
   t.mock.method(Watchlist, 'findOne', nullQuery);
@@ -329,4 +329,30 @@ test('/la-list add and edit refuse a reason over 1000 characters before any writ
     rehostImageFn: () => assert.fail('A refused edit must not rehost'),
   })(formSubmit(editReplies), buildListEditInput({ name: 'Mokoko', reason: 'r'.repeat(1001) }));
   assert.ok(editReplies[0].embeds[0].toJSON().title.endsWith(tooLong));
+});
+
+test('/la-list add reuses the queued reply message ID from editReply without calling fetchReply', async (t) => {
+  stubLookups(t);
+  t.mock.method(PendingApproval, 'create', async (doc) => doc);
+  const updates = [];
+  t.mock.method(PendingApproval, 'updateOne', async (filter, update) => { updates.push({ filter, update }); });
+  const handler = createListAddCommandHandler({
+    client: {},
+    sendListAddApprovalToApprovers: async () => ({ success: true, deliveredApproverIds: ['senior'], deliveredDmMessages: [] }),
+    executeListAddToDatabase: () => assert.fail('member add waits for approval'),
+  });
+
+  await handler({
+    user: { id: 'member-1', username: 'Member', tag: 'Member#0001' },
+    guild: { id: 'form-guild', name: 'Guild' },
+    channelId: 'channel',
+    deferReply: async () => {},
+    editReply: async () => ({ id: 'direct-reply-99' }),
+    fetchReply: async () => assert.fail('fetchReply should not be called when editReply already returns the Message'),
+  }, buildListAddRequest({
+    type: 'black', name: 'Mokoko', reason: 'Report', raidInput: 'Serca Hard', image: null, inputScope: 'global',
+  }));
+
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].update.$set.requestMessageId, 'direct-reply-99');
 });

@@ -95,6 +95,7 @@ export function createBulkServices({ client, executeListAddToDatabase, rehostIma
       imageChannelId: rehost?.channelId || '',
       scope,
       skipBroadcast: true,
+      skipEmbedRender: true,
     });
   }
 

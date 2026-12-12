@@ -33,7 +33,7 @@ for (const { delivered, cardFails } of [{ delivered: true }, { delivered: false 
     const nullQuery = () => ({ collation() { return this; }, lean: async () => null, then: resolve => resolve(null) });
     t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
     t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'server' }) }));
-    t.mock.method(Blacklist, 'find', () => ({ collation: async () => [entry] }));
+    t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => [entry] }));
     t.mock.method(Blacklist, 'findOne', nullQuery);
     t.mock.method(Whitelist, 'findOne', nullQuery);
     t.mock.method(Watchlist, 'findOne', nullQuery);
@@ -178,7 +178,7 @@ test('a member approver editing someone else\'s global entry waits for approval'
   const nullQuery = () => ({ collation() { return this; }, lean: async () => null, then: resolve => resolve(null) });
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'global' }) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: async () => [entry] }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => [entry] }));
   for (const Model of [Blacklist, Whitelist, Watchlist, TrustedUser]) t.mock.method(Model, 'findOne', nullQuery);
   t.mock.method(Blacklist, 'updateOne', () => assert.fail('A member approver must not edit another reporter\'s entry directly'));
   t.mock.method(PendingApproval, 'create', async () => {});
@@ -217,7 +217,7 @@ test('a non-approver owner adding names to a global entry waits for approval', a
   const nullQuery = () => ({ collation() { return this; }, lean: async () => null, then: resolve => resolve(null) });
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'global' }) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: async () => [entry] }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => [entry] }));
   for (const Model of [Blacklist, Whitelist, Watchlist, TrustedUser]) t.mock.method(Model, 'findOne', nullQuery);
   t.mock.method(Blacklist, 'updateOne', () => assert.fail('Names on a global entry need an approver'));
   t.mock.method(PendingApproval, 'create', async () => {});

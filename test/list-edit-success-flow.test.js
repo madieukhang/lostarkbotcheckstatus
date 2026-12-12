@@ -192,3 +192,25 @@ test('a direct edit of a server-scoped blacklist entry still tells the owner ser
   assert.equal(broadcasts.length, 1);
   assert.equal(broadcasts[0].options.onlyOwner, true);
 });
+
+test('edit reply reuses newImageRehost.freshUrl without fetching the newly archived message over REST', async t => {
+  const existing = {
+    _id: 'd'.repeat(24), name: 'Tenshi', reason: 'Reason', allCharacters: [],
+    imageUrl: '', imageMessageId: '', imageChannelId: '', addedByUserId: 'owner',
+  };
+  t.mock.method(Blacklist, 'updateOne', async () => ({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }));
+  t.mock.method(RosterSnapshot, 'find', () => ({ collation() { return this; }, lean: async () => [] }));
+  const replies = [];
+  await applyListEditNow({
+    existing, currentType: 'black', targetType: 'black', isTypeChange: false, targetScope: 'global',
+    newImageUrl: 'https://example.test/upload.png',
+    newImageRehost: { messageId: 'new-msg', channelId: 'archive', freshUrl: 'https://example.test/fresh-new.png' },
+    additionalNamesParsed: { added: [] }, isOwner: true, lang: 'en',
+    interaction: { user: { id: 'owner', username: 'Owner' }, editReply: async reply => replies.push(reply) },
+    client: { channels: { fetch: async () => assert.fail('must not fetch newly archived message when freshUrl is available') } },
+    editGuildId: 'guild', editGuildDefaultScope: 'global',
+  });
+  assert.equal(replies.length, 1);
+  const imageUrls = replies[0].embeds.map(embed => embed.toJSON().image?.url).filter(Boolean);
+  assert.deepEqual(imageUrls, ['https://example.test/fresh-new.png']);
+});

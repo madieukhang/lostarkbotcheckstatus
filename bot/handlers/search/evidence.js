@@ -148,10 +148,12 @@ export function createSearchDetailSelectHandler({
 }
 
 /** Attach the per-search details session without changing the parent result card. */
-export async function attachSearchDetailCollector({ interaction, detailResults, lang = 'en' }) {
+export async function attachSearchDetailCollector({ interaction, detailResults, lang = 'en', reply = null }) {
   if (detailResults.length === 0) return;
-  const reply = await interaction.fetchReply();
-  const collector = reply.createMessageComponentCollector({
+  const message = typeof reply?.createMessageComponentCollector === 'function'
+    ? reply
+    : await interaction.fetchReply();
+  const collector = message.createMessageComponentCollector({
     componentType: ComponentType.StringSelect,
     time: 300000,
   });

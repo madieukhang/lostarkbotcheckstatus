@@ -111,9 +111,9 @@ test('owner cannot add a Trusted character through additional_names', async t =>
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   t.mock.method(RosterSnapshot, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'global' }) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: async () => [entry] }));
-  t.mock.method(Whitelist, 'findOne', () => ({ collation: async () => null }));
-  t.mock.method(Watchlist, 'findOne', () => ({ collation: async () => null }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => [entry] }));
+  t.mock.method(Whitelist, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+  t.mock.method(Watchlist, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
   t.mock.method(TrustedUser, 'findOne', () => { trustedReads += 1; return { collation() { return this; }, lean: async () => trusted }; });
   t.mock.method(Blacklist, 'updateOne', async (_filter, update) => { write = update; return { modifiedCount: 1 }; });
   await createListEditCommandHandler({
@@ -141,9 +141,9 @@ async function runOwnerAdditionalNamesEdit(t, additionalNames) {
   let reply;
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'global' }) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: async () => [entry] }));
-  t.mock.method(Whitelist, 'findOne', () => ({ collation: async () => null }));
-  t.mock.method(Watchlist, 'findOne', () => ({ collation: async () => null }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => [entry] }));
+  t.mock.method(Whitelist, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+  t.mock.method(Watchlist, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
   t.mock.method(TrustedUser, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
   t.mock.method(Blacklist, 'updateOne', async (_filter, update) => { write = update; return { modifiedCount: 1 }; });
   await createListEditCommandHandler({

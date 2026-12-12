@@ -168,13 +168,14 @@ export function createListAddCommandHandler({
       imageUrl: rehostResult?.freshUrl || request.image?.url || '',
       imageMessageId: rehostResult?.messageId || '',
       imageChannelId: rehostResult?.channelId || '',
+      ...(rehostResult?.freshUrl ? { freshImageUrl: rehostResult.freshUrl } : {}),
       scope: request.type === 'black' ? scope : 'global',
     });
   }
 
-  async function captureRequestReplyId(interaction, requestId) {
+  async function captureRequestReplyId(interaction, requestId, replyMessage = null) {
     try {
-      const requestReply = await interaction.fetchReply();
+      const requestReply = replyMessage?.id ? replyMessage : await interaction.fetchReply();
       await PendingApproval.updateOne(
         { requestId },
         { $set: { requestMessageId: requestReply.id } }
@@ -185,6 +186,7 @@ export function createListAddCommandHandler({
   }
 
   async function submitListAddRequest(interaction, payload, lang, { ephemeral }) {
+    let queuedReply = null;
     const submission = await submitListMutation({
       interaction,
       payload,
@@ -196,15 +198,18 @@ export function createListAddCommandHandler({
         interaction,
         buildDeliveryFailedAlert('dialogue.listAdd.command.deliveryFailed', delivery, lang),
       ),
-      onQueued: (delivery) => editEmbed(
-        interaction,
-        buildListAddApprovalEmbed(interaction.guild, payload, { forRequester: true, lang, snapshot: delivery.snapshot })
-      ),
+      onQueued: async (delivery) => {
+        queuedReply = await editEmbed(
+          interaction,
+          buildListAddApprovalEmbed(interaction.guild, payload, { forRequester: true, lang, snapshot: delivery.snapshot })
+        );
+        return queuedReply;
+      },
     });
     // The decision later replies to the request message, fetched from its
     // channel; a private reply cannot be fetched that way, so it is not recorded.
     if (submission.status === 'queued' && !ephemeral) {
-      await captureRequestReplyId(interaction, payload.requestId);
+      await captureRequestReplyId(interaction, payload.requestId, queuedReply);
     }
   }
 

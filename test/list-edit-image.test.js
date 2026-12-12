@@ -24,7 +24,7 @@ function mockEditLookup(t, entries) {
   const nullQuery = () => ({ collation() { return this; }, lean: async () => null, then: resolve => resolve(null) });
   t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ defaultBlacklistScope: 'global' }) }));
-  t.mock.method(Blacklist, 'find', () => ({ collation: async () => entries }));
+  t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => entries }));
   t.mock.method(Blacklist, 'findOne', nullQuery);
   t.mock.method(Whitelist, 'findOne', nullQuery);
   t.mock.method(Watchlist, 'findOne', nullQuery);

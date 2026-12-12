@@ -198,3 +198,21 @@ test('search detail actions show a removed-entry notice instead of a stale repor
   assert.equal(card.description, t('dialogue.check.entryRemoved', 'vi').description);
   assert.ok(!card.fields?.some(field => field.value === entry.reason));
 });
+
+test('attachSearchDetailCollector reuses the provided reply without calling fetchReply', async () => {
+  let created = 0;
+  await attachSearchDetailCollector({
+    interaction: {
+      user: { id: 'owner' },
+      fetchReply: async () => assert.fail('fetchReply should not be called when reply is already provided'),
+    },
+    reply: {
+      createMessageComponentCollector: () => {
+        created += 1;
+        return { on: () => {} };
+      },
+    },
+    detailResults: getSearchDetailResults([{ name: 'Hailúa', watch: entry }]),
+  });
+  assert.equal(created, 1);
+});

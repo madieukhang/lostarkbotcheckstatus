@@ -155,6 +155,8 @@ test('/la-evidence public:true hides the reporter even for an officer', async (t
   const { default: mongoose } = await import('mongoose');
   const { default: GuildConfig } = await import('../bot/models/GuildConfig.js');
   const { default: Blacklist } = await import('../bot/models/Blacklist.js');
+  const { default: Whitelist } = await import('../bot/models/Whitelist.js');
+  const { default: Watchlist } = await import('../bot/models/Watchlist.js');
   const { default: config } = await import('../bot/config.js');
   const { disconnectDB } = await import('../bot/db.js');
   const { clearUserLanguageCache } = await import('../bot/services/i18n/index.js');
@@ -183,6 +185,8 @@ test('/la-evidence public:true hides the reporter even for an officer', async (t
       }],
     }),
   }));
+  t.mock.method(Whitelist, 'findOne', () => ({ collation: () => ({ lean: async () => null }) }));
+  t.mock.method(Watchlist, 'findOne', () => ({ collation: () => ({ lean: async () => null }) }));
 
   const sent = [];
   const { handleListEvidenceCommand } = createEvidenceHandlers({ client: {} });
@@ -200,4 +204,55 @@ test('/la-evidence public:true hides the reporter even for an officer', async (t
   const json = JSON.stringify(sent.at(-1)?.embeds?.map((e) => (e.toJSON ? e.toJSON() : e)));
   assert.ok(json.includes('Tenshi'), `expected the evidence card, got: ${json}`);
   assert.ok(!json.includes('SecretReporter'), 'a public reply must not name the reporter');
+});
+
+test('/la-evidence queries all three lists in parallel while preserving black > white > watch priority', async (t) => {
+  const { default: mongoose } = await import('mongoose');
+  const { default: UserPreference } = await import('../bot/models/UserPreference.js');
+  const { default: Blacklist } = await import('../bot/models/Blacklist.js');
+  const { default: Whitelist } = await import('../bot/models/Whitelist.js');
+  const { default: Watchlist } = await import('../bot/models/Watchlist.js');
+  const { disconnectDB } = await import('../bot/db.js');
+  const { clearUserLanguageCache } = await import('../bot/services/i18n/index.js');
+  const { createEvidenceHandlers } = await import('../bot/handlers/list/evidence/command.js');
+
+  clearUserLanguageCache();
+  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
+
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const started = [];
+  const hold = (label, value) => ({
+    collation: () => ({
+      lean: async () => {
+        started.push(label);
+        await gate;
+        return value;
+      },
+    }),
+  });
+
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(Blacklist, 'find', () => hold('black', []));
+  t.mock.method(Whitelist, 'findOne', () => hold('white', { _id: 'w1', name: 'Tenshi', reason: 'White note' }));
+  t.mock.method(Watchlist, 'findOne', () => hold('watch', { _id: 'wa1', name: 'Tenshi', reason: 'Watch note' }));
+
+  const sent = [];
+  const { handleListEvidenceCommand } = createEvidenceHandlers({ client: {} });
+  const pending = handleListEvidenceCommand({
+    guild: { id: 'guild-1' },
+    user: { id: 'evidence-parallel-1' },
+    options: { getString: () => 'Tenshi', getBoolean: () => false },
+    deferReply: async () => {},
+    editReply: async (payload) => { sent.push(payload); },
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(new Set(started), new Set(['black', 'white', 'watch']));
+  release();
+  await pending;
+
+  const json = JSON.stringify(sent.at(-1)?.embeds?.map((e) => (e.toJSON ? e.toJSON() : e)));
+  assert.ok(json.includes('White note'), `expected whitelist hit over watchlist, got: ${json}`);
 });

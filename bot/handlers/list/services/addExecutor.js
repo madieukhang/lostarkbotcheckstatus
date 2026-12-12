@@ -523,6 +523,10 @@ async function buildSuccessfulAddResult({
   client,
   broadcastListChange,
 }) {
+  const content = `✅ ${t('dialogue.listAdd.success.content', lang, { name: entry.name, list: labelCap })}`;
+  if (payload.skipEmbedRender && payload.skipBroadcast) {
+    return { ok: true, entry, content, embeds: [], components: [] };
+  }
   const embed = buildListAddSuccessEmbed({
     payload,
     entry,
@@ -534,7 +538,9 @@ async function buildSuccessfulAddResult({
     labelCap,
     lang,
   });
-  const freshDisplayUrl = await resolveDisplayImageUrl(entry, client);
+  const freshDisplayUrl = (entry.imageMessageId && payload.freshImageUrl)
+    ? payload.freshImageUrl
+    : await resolveDisplayImageUrl(entry, client);
   attachListEntryEvidenceImage(embed, freshDisplayUrl, lang);
   dispatchListAddBroadcast({
     payload,
@@ -554,7 +560,7 @@ async function buildSuccessfulAddResult({
   return {
     ok: true,
     entry,
-    content: `✅ ${t('dialogue.listAdd.success.content', lang, { name: entry.name, list: labelCap })}`,
+    content,
     embeds: [embed],
     components,
   };
@@ -585,14 +591,11 @@ export function createListAddExecutor({ client, broadcastListChange }) {
     }
 
     const roster = await buildRosterCharacters(name, { hiddenRosterFallback: true });
-    const hiddenRosterMeta = roster.rosterVisibility === 'hidden'
-      ? await fetchCharacterMeta(name)
-      : null;
     const unusableRoster = await buildUnusableRosterResult(name, roster, lang);
     if (unusableRoster) return unusableRoster;
 
-    await saveRosterSnapshotsBestEffort(roster.rosterCharacters, name, { label: '[list]' });
-    const record = statMapFromRosterCharacters(roster.rosterCharacters).get(normalizeNameKey(name)) || null;
+    const rosterStatMap = statMapFromRosterCharacters(roster.rosterCharacters);
+    const record = rosterStatMap.get(normalizeNameKey(name)) || null;
     const itemLevelRejection = buildItemLevelRejection({
       name,
       targetItemLevel: roster.targetItemLevel,
@@ -600,13 +603,9 @@ export function createListAddExecutor({ client, broadcastListChange }) {
       lang,
       record,
     });
-    if (itemLevelRejection) return itemLevelRejection;
-
-    const trustedAlt = roster.allCharacters.length > 0
-      ? await findTrustedEntry(roster.allCharacters)
-      : null;
-    if (trustedAlt) {
-      return buildTrustedRejection(name, trustedAlt, lang, { viaRoster: true, record });
+    if (itemLevelRejection) {
+      await saveRosterSnapshotsBestEffort(roster.rosterCharacters, name, { label: '[list]' });
+      return itemLevelRejection;
     }
 
     const entryScope = resolveEntryScope(payload);
@@ -616,32 +615,55 @@ export function createListAddExecutor({ client, broadcastListChange }) {
       entryScope.guildId,
       { ownerSeesAll: false }
     );
-    const existed = await model.findOne(duplicateQuery)
-      .collation(CASE_INSENSITIVE_COLLATION)
-      .lean();
+    const buildDuplicateResult = (existed) => buildDuplicateListAddResult({
+      existed,
+      name,
+      labelCap,
+      type: payload.type,
+      lang,
+      statMap: rosterStatMap,
+      typedReason: payload.reason,
+      typedRaid: payload.raid,
+      rosterNames: roster.allCharacters,
+      rosterCharacters: roster.rosterCharacters,
+      showAddedBy: isOfficerOrSenior(payload.requestedByUserId),
+    });
+
+    const [, trustedAlt, existed] = await Promise.all([
+      saveRosterSnapshotsBestEffort(roster.rosterCharacters, name, { label: '[list]' }),
+      roster.allCharacters.length > 0 ? findTrustedEntry(roster.allCharacters) : null,
+      model.findOne(duplicateQuery).collation(CASE_INSENSITIVE_COLLATION).lean(),
+    ]);
+    if (trustedAlt) {
+      return buildTrustedRejection(name, trustedAlt, lang, { viaRoster: true, record });
+    }
     if (existed) {
-      return buildDuplicateListAddResult({
-        existed,
-        name,
-        labelCap,
-        type: payload.type,
-        lang,
-        statMap: statMapFromRosterCharacters(roster.rosterCharacters),
-        typedReason: payload.reason,
-        typedRaid: payload.raid,
-        rosterNames: roster.allCharacters,
-        rosterCharacters: roster.rosterCharacters,
-        showAddedBy: isOfficerOrSenior(payload.requestedByUserId),
-      });
+      return buildDuplicateResult(existed);
     }
 
     await beforeWrite();
-    const entry = await model.create(buildListEntryCreateData({
-      payload,
-      name,
-      allCharacters: roster.allCharacters,
-      entryScope,
-    }));
+    let entry;
+    try {
+      entry = await model.create(buildListEntryCreateData({
+        payload,
+        name,
+        allCharacters: roster.allCharacters,
+        entryScope,
+      }));
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+      const raced = await model.findOne(duplicateQuery)
+        .collation(CASE_INSENSITIVE_COLLATION)
+        .lean();
+      if (!raced) throw err;
+      return buildDuplicateResult(raced);
+    }
+
+    const skipRender = Boolean(payload.skipEmbedRender && payload.skipBroadcast);
+    const hiddenRosterMeta = !skipRender && roster.rosterVisibility === 'hidden'
+      ? (roster.targetMeta ?? await fetchCharacterMeta(name))
+      : null;
+
     return buildSuccessfulAddResult({
       payload,
       entry,

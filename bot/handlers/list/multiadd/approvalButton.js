@@ -7,7 +7,6 @@ import { NoticeKind, buildAlertEmbed } from '../../../utils/alertEmbed.js';
 import {
   editAlert,
   editPayload,
-  editEmbed,
 } from '../../../utils/interactionReplies.js';
 import { getGuildLanguage, t } from '../../../services/i18n/index.js';
 import { buildApprovalRetryRow, formatRequesterValue, listTypeIcon } from '../helpers.js';
@@ -100,6 +99,32 @@ function toStoredBulkRow(row) {
   };
 }
 
+// Long bulk runs can outlive Discord's 15-minute interaction webhook token;
+// fall back to editing the DM message directly so the card never stays stuck
+// on "Processing...". Returns whether the clicked card was updated.
+async function updateClickedDmCard(interaction, messagePayload, failureLabel) {
+  try {
+    await editPayload(interaction, messagePayload);
+    return true;
+  } catch (err) {
+    if (typeof interaction.message?.edit === 'function') {
+      try {
+        await interaction.message.edit({
+          content: messagePayload.content ?? '',
+          embeds: messagePayload.embeds,
+          components: messagePayload.components,
+        });
+        return true;
+      } catch (fallbackErr) {
+        console.warn(failureLabel, fallbackErr.message);
+        return false;
+      }
+    }
+    console.warn(failureLabel, err.message);
+    return false;
+  }
+}
+
 export function createMultiaddApprovalButtonHandler(deps) {
   const {
     client,
@@ -141,24 +166,27 @@ export function createMultiaddApprovalButtonHandler(deps) {
           .setTimestamp();
         const rejectEmbed = buildRejectEmbed(lang);
 
-        await editEmbed(interaction, rejectEmbed, {
-          components: [],
-        }).catch(() => {});
+        const updatedClicked = await updateClickedDmCard(
+          interaction,
+          { content: null, embeds: [rejectEmbed], components: [] },
+          '[multiadd] Reject DM card update failed:',
+        );
 
-        await syncApproverDmMessages(
-          payload,
-          (targetLang) => ({ embeds: [buildRejectEmbed(targetLang)], components: [] }),
-          { excludeMessageId: interaction.message?.id || '' }
-        ).catch((err) => console.warn('[multiadd] DM sync failed:', err.message));
-
-        await notifyMultiaddRequester({
-          client,
-          payload,
-          copyKey: 'dialogue.multiadd.approval.publicRejected',
-          copyValues: { count: payload.bulkRows.length },
-          kind: NoticeKind.GUARD,
-          failureLabel: '[multiadd] Failed to notify requester of rejection:',
-        });
+        await Promise.all([
+          syncApproverDmMessages(
+            payload,
+            (targetLang) => ({ embeds: [buildRejectEmbed(targetLang)], components: [] }),
+            { excludeMessageId: updatedClicked ? (interaction.message?.id || '') : '' }
+          ).catch((err) => console.warn('[multiadd] DM sync failed:', err.message)),
+          notifyMultiaddRequester({
+            client,
+            payload,
+            copyKey: 'dialogue.multiadd.approval.publicRejected',
+            copyValues: { count: payload.bulkRows.length },
+            kind: NoticeKind.GUARD,
+            failureLabel: '[multiadd] Failed to notify requester of rejection:',
+          }),
+        ]);
         return;
       }
 
@@ -208,11 +236,15 @@ export function createMultiaddApprovalButtonHandler(deps) {
           }).catch((err) => console.warn('[multiadd] Bulk broadcast failed:', err.message));
         }
 
-        await editPayload(interaction, {
-          content: null,
-          embeds: [buildApprovedSummary(lang)],
-          components: [buildPartialRetryRow(requestId, retryableRows.length, lang)],
-        }).catch((err) => console.warn('[multiadd] Partial retry DM card update failed:', err.message));
+        const updatedClicked = await updateClickedDmCard(
+          interaction,
+          {
+            content: null,
+            embeds: [buildApprovedSummary(lang)],
+            components: [buildPartialRetryRow(requestId, retryableRows.length, lang)],
+          },
+          '[multiadd] Partial retry DM card update failed:',
+        );
 
         await syncApproverDmMessages(
           payload,
@@ -220,7 +252,7 @@ export function createMultiaddApprovalButtonHandler(deps) {
             embeds: [buildApprovedSummary(targetLang)],
             components: [buildPartialRetryRow(requestId, retryableRows.length, targetLang)],
           }),
-          { excludeMessageId: interaction.message?.id || '' }
+          { excludeMessageId: updatedClicked ? (interaction.message?.id || '') : '' }
         ).catch((err) => console.warn('[multiadd] DM sync failed:', err.message));
         return;
       }
@@ -234,26 +266,31 @@ export function createMultiaddApprovalButtonHandler(deps) {
 
       const summaryEmbed = buildApprovedSummary(lang);
 
-      await editPayload(interaction, {
-        content: null,
-        embeds: [summaryEmbed],
-        components: [],
-      }).catch(() => {});
+      const updatedClicked = await updateClickedDmCard(
+        interaction,
+        {
+          content: null,
+          embeds: [summaryEmbed],
+          components: [],
+        },
+        '[multiadd] Final DM card update failed:',
+      );
 
-      await syncApproverDmMessages(
-        payload,
-        (targetLang) => ({ embeds: [buildApprovedSummary(targetLang)], components: [] }),
-        { excludeMessageId: interaction.message?.id || '' }
-      ).catch((err) => console.warn('[multiadd] DM sync failed:', err.message));
-
-      await notifyMultiaddRequester({
-        client,
-        payload,
-        copyKey: 'dialogue.multiadd.approval.publicApproved',
-        kind: NoticeKind.DONE,
-        buildExtraEmbeds: (guildLang) => [buildApprovedSummary(guildLang)],
-        failureLabel: '[multiadd] Failed to notify requester of approval:',
-      });
+      await Promise.all([
+        syncApproverDmMessages(
+          payload,
+          (targetLang) => ({ embeds: [buildApprovedSummary(targetLang)], components: [] }),
+          { excludeMessageId: updatedClicked ? (interaction.message?.id || '') : '' }
+        ).catch((err) => console.warn('[multiadd] DM sync failed:', err.message)),
+        notifyMultiaddRequester({
+          client,
+          payload,
+          copyKey: 'dialogue.multiadd.approval.publicApproved',
+          kind: NoticeKind.DONE,
+          buildExtraEmbeds: (guildLang) => [buildApprovedSummary(guildLang)],
+          failureLabel: '[multiadd] Failed to notify requester of approval:',
+        }),
+      ]);
     } catch (err) {
       if (await handleApprovalClaimError({ claim, interaction, error: err, lang, label: 'Bulk decision' })) return;
       await editAlert(interaction, {

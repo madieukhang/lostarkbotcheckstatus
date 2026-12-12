@@ -399,3 +399,66 @@ test('D6: member bulk confirm does not delete PendingApproval if saving DM metad
   assert.equal(deleted, false, 'PendingApproval must stay alive once Senior DMs are delivered');
   assert.ok(edits.at(-1)?.embeds?.[0]?.toJSON().title.includes('Waiting for Senior approval'));
 });
+
+test('bulk approval DM falls back to interaction.message.edit when the 15m webhook token expires', async (t) => {
+  clearUserLanguageCache();
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(console, 'warn', () => {});
+  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
+
+  mockPendingApprovalModel(t, PendingApproval, {
+    requestId: 'bulk-expired-token',
+    action: 'bulk',
+    guildId: 'guild-1',
+    channelId: 'channel-1',
+    requestedByUserId: 'member-1',
+    requestedByDisplayName: 'Member',
+    approverIds: ['senior-1'],
+    bulkRows: [{ name: 'RowOne', type: 'black', reason: 'Report', raid: 'Serca Hard', scope: 'global' }],
+  });
+
+  const directMessageEdits = [];
+  const syncOptions = [];
+  const handler = createMultiaddApprovalButtonHandler({
+    client: {
+      guilds: {
+        fetch: async () => ({
+          id: 'guild-1',
+          channels: { fetch: async () => ({ isTextBased: () => true, send: async () => {} }) },
+        }),
+      },
+    },
+    executeBulkMultiadd: async (rows) => ({
+      added: rows.map((row) => ({ name: row.name, type: row.type })),
+      skipped: [],
+      retryable: [],
+      failed: [],
+    }),
+    broadcastBulkAdd: async () => {},
+    buildBulkSummaryEmbed: () => new EmbedBuilder().setTitle('Final Summary'),
+    syncApproverDmMessages: async (_payload, _build, options) => { syncOptions.push(options); },
+  });
+
+  let editReplyCalls = 0;
+  await handler({
+    customId: 'multiaddapprove_approve:bulk-expired-token',
+    user: { id: 'senior-1', tag: 'Senior#0001' },
+    message: {
+      id: 'dm-expired-1',
+      edit: async (payload) => directMessageEdits.push(payload),
+    },
+    deferUpdate: async () => {},
+    editReply: async () => {
+      editReplyCalls += 1;
+      if (editReplyCalls >= 2) throw new Error('Invalid Webhook Token');
+    },
+    followUp: async () => {},
+  });
+
+  assert.equal(directMessageEdits.length, 1);
+  assert.equal(directMessageEdits[0].embeds[0].toJSON().title, 'Final Summary');
+  assert.deepEqual(directMessageEdits[0].components, []);
+  assert.equal(syncOptions[0]?.excludeMessageId, 'dm-expired-1');
+});

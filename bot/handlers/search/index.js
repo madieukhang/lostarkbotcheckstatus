@@ -192,8 +192,8 @@ export async function handleSearchCommand(interaction) {
     const detailResults = getSearchDetailResults(results);
     const components = buildSearchDetailComponents(detailResults, lang);
 
-    await editEmbed(interaction, embed, { components });
-    await attachSearchDetailCollector({ interaction, detailResults, lang });
+    const reply = await editEmbed(interaction, embed, { components });
+    await attachSearchDetailCollector({ interaction, detailResults, lang, reply });
     status = 'ok';
   } catch (err) {
     lang = await languagePromise;

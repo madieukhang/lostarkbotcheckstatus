@@ -146,13 +146,14 @@ async function sendEditSuccess({
   previousEntry,
   previousType,
   evidenceChanged,
+  freshImageUrl = '',
   addedAlts,
   type,
   isMove,
   lang,
 }) {
   const [freshDisplayUrl, previousDisplayUrl, statMap] = await Promise.all([
-    resolveDisplayImageUrl(entry, client),
+    freshImageUrl || resolveDisplayImageUrl(entry, client),
     // The replaced image is shown once and kept by no entry, so it is never
     // re-posted to the archive.
     evidenceChanged ? resolveDisplayImageUrl(previousEntry, client, { heal: false }) : '',
@@ -220,6 +221,7 @@ async function applyTypeChange(args) {
     previousEntry,
     previousType: args.currentType,
     evidenceChanged: Boolean(args.newImageUrl),
+    freshImageUrl: args.newImageRehost?.messageId === movedEntry.imageMessageId ? (args.newImageRehost?.freshUrl || '') : '',
     addedAlts: args.additionalNamesParsed.added,
     type: args.targetType,
     isMove: true,
@@ -275,6 +277,7 @@ async function applyInPlaceEdit(args) {
     previousEntry: args.existing,
     previousType: args.currentType,
     evidenceChanged: Boolean(args.newImageUrl),
+    freshImageUrl: args.newImageRehost?.messageId === editedEntry.imageMessageId ? (args.newImageRehost?.freshUrl || '') : '',
     addedAlts: args.additionalNamesParsed.added,
     type: args.currentType,
     isMove: false,
