@@ -22,14 +22,10 @@
  * If unset, the bot falls back to legacy direct-URL storage with a warning.
  */
 
-import config from '../config.js';
 import { readBodyWithin } from './responseBody.js';
 import { escapeEmbedText } from './discordText.js';
 import {
   EVIDENCE_COPY_MAX_BYTES,
-  findEvidenceImage,
-  recordArchiveCopy,
-  repointEntries,
   storeEvidenceImage,
 } from './evidenceStore.js';
 import {
@@ -49,12 +45,15 @@ export {
   isEvidenceArchiveMessage,
   probeArchiveImage,
 } from './imageRehost/archiveChannel.js';
+export {
+  refreshLegacyImageUrl,
+  isLegacyEvidence,
+  hasEvidence,
+  resolveDisplayImageUrl,
+} from './imageRehost/displayHeal.js';
 
 // Bot uploads are capped at 25 MB; the margin leaves room for the message.
 const REHOST_MAX_BYTES = 24 * 1024 * 1024;
-// A viewer waits on each of the two small requests that re-sign a stored
-// link, so each gets a shorter budget than a download.
-const LEGACY_REFRESH_TIMEOUT_MS = REHOST_DOWNLOAD_TIMEOUT_MS / 2;
 
 const EVIDENCE_LIST_ICON = Object.freeze({
   black: '⛔',
@@ -259,217 +258,4 @@ export async function copyArchiveToDatabase(messageId, channelId, client) {
     archive: { messageId, channelId },
   });
   return sha256 ? { status: 'stored', error: '' } : { status: 'failed', error: 'database copy failed' };
-}
-
-function isDiscordCdnUrl(url) {
-  try {
-    const { hostname } = new URL(url);
-    return ['discordapp.com', 'discordapp.net'].some((host) => hostname === host || hostname.endsWith(`.${host}`));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Make a stored direct evidence link viewable. A Discord attachment link
- * carries a signature that expires, so it is re-signed through Discord's
- * refresh endpoint and then checked, since a re-signed link can still
- * point at a deleted file. Links on other hosts are returned as stored.
- * @param {string} url - the entry's stored imageUrl
- * @param {Client} client - the bot client; its token signs the request
- * @returns {Promise<{url: string, error: string}>} url is '' when Discord
- *   no longer serves the file, and error then says what Discord answered
- * @throws {Error} when a request fails or Discord does not answer within
- *   LEGACY_REFRESH_TIMEOUT_MS
- */
-export async function refreshLegacyImageUrl(url, client) {
-  if (!isDiscordCdnUrl(url)) return { url, error: '' };
-
-  const response = await fetch('https://discord.com/api/v10/attachments/refresh-urls', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bot ${client.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ attachment_urls: [url] }),
-    signal: AbortSignal.timeout(LEGACY_REFRESH_TIMEOUT_MS),
-  });
-  if (!response.ok) return { url: '', error: `refresh API returned ${response.status}` };
-
-  const refreshed = (await response.json())?.refreshed_urls?.[0]?.refreshed;
-  if (!refreshed) return { url: '', error: 'refresh returned no URL (file likely deleted)' };
-
-  // Discord re-signs links to ephemeral attachments it has already deleted,
-  // so only a request for the file itself shows whether it is still there.
-  const file = await fetch(refreshed, {
-    method: 'HEAD',
-    signal: AbortSignal.timeout(LEGACY_REFRESH_TIMEOUT_MS),
-  });
-  return file.ok ? { url: refreshed, error: '' } : { url: '', error: `file returned ${file.status}` };
-}
-
-/**
- * Whether an entry's evidence is only a stored link that was never copied
- * into the evidence archive.
- * @param {object} entry - a list entry
- * @returns {boolean}
- */
-export function isLegacyEvidence(entry) {
-  return !entry.imageMessageId && Boolean(entry.imageUrl);
-}
-
-/**
- * Whether an entry has any evidence image: an archive message, a stored
- * direct link, or a database copy not archived yet.
- * @param {object|null} entry - a list entry
- * @returns {boolean}
- */
-export function hasEvidence(entry) {
-  return Boolean(entry?.imageMessageId || entry?.imageUrl || entry?.imageSha256);
-}
-
-// An entry stored straight in the database with no archive message or link.
-// An edit to a new image leaves an older imageSha256 in place, so the hash
-// counts only when nothing newer is set.
-function isDatabaseOnlyEvidence(entry) {
-  return !entry.imageMessageId && !entry.imageUrl && Boolean(entry.imageSha256);
-}
-
-/**
- * Resolve the best display URL for an entry's evidence image: its archive
- * message, then the database copy when that message is gone (or the entry
- * has only a database copy), then the legacy direct URL. Returns empty
- * string if no image exists or all paths failed.
- *
- * @param {Object} entry - A list entry (imageUrl, imageMessageId,
- *   imageChannelId, imageSha256), or the same fields of a broadcast button
- * @param {Client} client
- * @param {object} [options]
- * @param {boolean} [options.heal=true] - allow a re-post of the database copy
- *   to the evidence channel; off for an image shown once and not kept
- * @returns {Promise<string>} URL ready for embed.setImage() or empty string
- */
-export async function resolveDisplayImageUrl(entry, client, { heal = true } = {}) {
-  if (!entry) return '';
-
-  // Path 1: the entry's own archive message.
-  const goneIds = [];
-  if (entry.imageMessageId && entry.imageChannelId) {
-    const own = await probeArchiveImage(entry.imageMessageId, entry.imageChannelId, client);
-    if (own.url) return own.url;
-    if (own.gone) goneIds.push(entry.imageMessageId);
-  }
-
-  // Path 2: the database copy, only when Discord said the archive copy is
-  // gone or the entry has nothing but the database copy; a failed fetch for
-  // now does not heal.
-  if (goneIds.length > 0 || isDatabaseOnlyEvidence(entry)) {
-    const restored = await restoreFromDatabase(entry, goneIds, client, { heal });
-    if (restored) return restored;
-  }
-
-  // Path 3: legacy direct URL · re-signed when it is a Discord link. When
-  // Discord cannot be reached, the stored link is still worth a try.
-  if (!entry.imageUrl) return '';
-  try {
-    return (await refreshLegacyImageUrl(entry.imageUrl, client)).url;
-  } catch (err) {
-    console.warn('[imageRehost] Legacy link refresh failed:', err.message);
-    return entry.imageUrl;
-  }
-}
-
-// One re-post per lost image at a time; concurrent viewers share it. The bot
-// runs as one process, so an in-process map is enough.
-const inFlightRestores = new Map();
-
-async function repointBestEffort(target) {
-  try {
-    await repointEntries(target);
-  } catch (err) {
-    console.warn('[imageRehost] Re-pointing entries to the restored copy failed:', err.message);
-  }
-}
-
-// The newest archive copy of the stored image when it still exists; else,
-// with `heal`, a re-post of the stored bytes. Entries on a gone copy (or
-// with only the hash) are re-pointed to the copy served.
-async function restoreFromDatabase(entry, goneIds, client, { heal }) {
-  // A gone message names its own image; the hash is used only by an entry
-  // with no message, since an edit can leave an older hash behind.
-  const key = goneIds.length > 0 ? { messageId: goneIds[0] } : { sha256: entry.imageSha256 };
-  let image;
-  try {
-    image = await findEvidenceImage(key);
-  } catch (err) {
-    console.warn('[imageRehost] Database copy lookup failed:', err.message);
-    return '';
-  }
-  if (!image) return '';
-
-  const gone = [...goneIds];
-  if (image.archiveMessageId && !gone.includes(image.archiveMessageId)) {
-    const newest = await probeArchiveImage(image.archiveMessageId, image.archiveChannelId, client);
-    if (newest.url) {
-      await repointBestEffort({
-        sha256: image._id,
-        goneMessageIds: gone,
-        messageId: image.archiveMessageId,
-        channelId: image.archiveChannelId,
-      });
-      return newest.url;
-    }
-    if (!newest.gone) return '';
-    gone.push(image.archiveMessageId);
-  }
-  if (!heal) return '';
-
-  let pending = inFlightRestores.get(image._id);
-  if (!pending) {
-    pending = repostFromDatabase(image._id, gone, entry, client)
-      .finally(() => inFlightRestores.delete(image._id));
-    inFlightRestores.set(image._id, pending);
-  }
-  return pending;
-}
-
-// A lean read returns a BSON Binary; value() is exactly the stored bytes.
-function storedBytes(data) {
-  if (Buffer.isBuffer(data)) return data;
-  return typeof data?.value === 'function' ? Buffer.from(data.value()) : null;
-}
-
-// A skipped re-post leaves the evidence hidden, so the log names the cause.
-function skipRepost(sha256, reason) {
-  console.warn(`[imageRehost] Re-post of database copy ${sha256} skipped: ${reason}`);
-  return '';
-}
-
-async function repostFromDatabase(sha256, goneIds, entry, client) {
-  try {
-    const channelId = await getEvidenceChannelId();
-    if (!channelId) {
-      return skipRepost(sha256, config.ownerGuildId ? 'the owner guild has no evidence channel' : 'OWNER_GUILD_ID is not set');
-    }
-    const image = await findEvidenceImage({ sha256 }, { withData: true });
-    const buffer = storedBytes(image?.data);
-    if (!buffer) return skipRepost(sha256, 'no stored bytes');
-    const archived = await postToEvidenceChannel(channelId, {
-      buffer,
-      filename: image.filename || 'evidence.png',
-      title: 'Restored from database',
-      details: entry?.name ? [entry.name] : [],
-    }, client);
-    // The post already exists, so a failed record still shows it.
-    try {
-      await recordArchiveCopy(sha256, archived);
-    } catch (err) {
-      console.warn(`[imageRehost] Recording the restored copy of ${sha256} failed:`, err.message);
-    }
-    await repointBestEffort({ sha256, goneMessageIds: goneIds, messageId: archived.messageId, channelId: archived.channelId });
-    return archived.freshUrl;
-  } catch (err) {
-    console.warn(`[imageRehost] Re-post of database copy ${sha256} failed:`, err.message);
-    return '';
-  }
 }
