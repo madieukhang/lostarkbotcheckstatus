@@ -6,7 +6,11 @@ process.env.DISCORD_TOKEN = 'test';
 process.env.CHANNEL_ID = 'test';
 process.env.MONGODB_URI = 'mongodb://localhost:27017/test';
 
-const { getUserOcrMode, setUserOcrMode } = await import('../bot/services/list-check/preferences.js');
+const {
+  clearUserOcrModeCache,
+  getUserOcrMode,
+  setUserOcrMode,
+} = await import('../bot/services/list-check/preferences.js');
 const { createOcrModeCommandHandler } = await import('../bot/handlers/list/check/mode.js');
 const { default: UserPreference } = await import('../bot/models/UserPreference.js');
 const { default: config } = await import('../bot/config.js');
@@ -104,4 +108,43 @@ test('/la-check-mode is registered and routed with an optional explicit mode', (
   assert.equal(command.options[0].required, false);
   assert.deepEqual(command.options[0].choices.map(choice => choice.value), ['daily', 'analysis']);
   assert.equal(typeof createCommandRoutes({ systemHandlers: {}, listHandlers: {} })['la-check-mode'], 'function');
+});
+
+test('OCR preference cache avoids repeat DB reads, writes through on set, and retries after read errors', async () => {
+  clearUserOcrModeCache();
+  let reads = 0;
+  let shouldFail = true;
+  let stored = 'daily';
+  const UserPreferenceModel = {
+    findOne: () => ({
+      lean: async () => {
+        reads += 1;
+        if (shouldFail) throw new Error('temporary read failure');
+        return { ocrMode: stored };
+      },
+    }),
+    updateOne: async (_filter, update) => {
+      stored = update.$set.ocrMode;
+    },
+  };
+  const deps = { UserPreferenceModel };
+
+  // Failed read falls back to daily without poisoning the cache.
+  assert.equal(await getUserOcrMode('cached-user', deps), 'daily');
+  assert.equal(reads, 1);
+
+  shouldFail = false;
+  stored = 'analysis';
+  assert.equal(await getUserOcrMode('cached-user', deps), 'analysis');
+  assert.equal(await getUserOcrMode('cached-user', deps), 'analysis');
+  assert.equal(reads, 2, 'second read must hit the in-memory cache');
+
+  // Write-through updates cache immediately without an extra read.
+  await setUserOcrMode('cached-user', 'daily', deps);
+  assert.equal(await getUserOcrMode('cached-user', deps), 'daily');
+  assert.equal(reads, 2);
+
+  clearUserOcrModeCache();
+  assert.equal(await getUserOcrMode('cached-user', deps), 'daily');
+  assert.equal(reads, 3);
 });

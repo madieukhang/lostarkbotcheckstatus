@@ -406,10 +406,14 @@ export async function enrichListCheckResults(
     },
   );
 
-  await refreshStaleSnapshots(staleItems, staleRoute);
-  // The current response uses the in-memory metadata either way; a later
-  // request retries a failed write.
-  await saveRosterSnapshotsBestEffort([...pendingSnapshots.values()], '', { label: '[listcheck]' });
+  // Stale items are disjoint from newly enriched items, so persisting the fresh
+  // snapshots overlaps safely with stale-snapshot refreshes.
+  await Promise.all([
+    refreshStaleSnapshots(staleItems, staleRoute),
+    // The current response uses the in-memory metadata either way; a later
+    // request retries a failed write.
+    saveRosterSnapshotsBestEffort([...pendingSnapshots.values()], '', { label: '[listcheck]' }),
+  ]);
 
   const primaryResolved = primaryStatuses.filter(
     (status) => status === LOOKUP_RESOLVED

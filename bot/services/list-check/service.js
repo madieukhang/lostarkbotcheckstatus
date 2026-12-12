@@ -295,31 +295,26 @@ export async function checkNamesAgainstLists(names, options = {}) {
   // phase.
   const trustedDbMs = await resolveTrustedRosterMatches(results);
 
-  // A name caught only through a roster alt is usually a renamed character.
-  // Its snapshot is saved by now, so the next check skips the roster fetch;
-  // writing the name onto the entry keeps that check a direct hit. Runs after
-  // trusted resolution so a trusted character is never written onto an entry.
-  const renameStartedAt = Date.now();
-  await rememberRosterMatchedNames(results);
-  const renameDbMs = Date.now() - renameStartedAt;
-
   // Canonicalization can reveal a list hit that the original OCR spelling did
   // not query. Treat that real Mongo record as identity proof even when Bible
   // was unavailable, while leaving external-only unresolved names unverified.
   markDatabaseVerifiedIdentities(results);
 
-  // Class icons for the OTHER names a row prints: the entry it matched
-  // through and the alts under it. Those were the only bare names left on
-  // a row whose own name carries a class icon. Runs last so it sees the
-  // final identity set (canonicalization and discovered alts included),
-  // and is best-effort · if both snapshot and direct search are unavailable,
-  // the name remains a valid bare roster link.
+  // Rename tracking writes to list collections while related-class lookup reads
+  // snapshots/search for secondary names; both see the final identity set and
+  // are mutually independent, so run them concurrently.
+  const renameStartedAt = Date.now();
+  let renameDbMs = 0;
   const relatedClassStartedAt = Date.now();
-  await attachRelatedClassNames(results, {
-    suggestionCache,
-    suggestionContext: requestSuggestionContext,
-  });
-  const relatedClassMs = Date.now() - relatedClassStartedAt;
+  let relatedClassMs = 0;
+  await Promise.all([
+    rememberRosterMatchedNames(results)
+      .finally(() => { renameDbMs = Date.now() - renameStartedAt; }),
+    attachRelatedClassNames(results, {
+      suggestionCache,
+      suggestionContext: requestSuggestionContext,
+    }).finally(() => { relatedClassMs = Date.now() - relatedClassStartedAt; }),
+  ]);
 
   logListCheckTiming(startedAt, checkedNames, {
     connect: connectMs,

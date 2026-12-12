@@ -243,3 +243,58 @@ test('auto-check: a full OCR queue is busy and a broken check is a failure with 
   assert.equal(failure.color, COLORS.danger);
   assert.deepEqual(fieldPairs(failure), [['🧾 Chi tiết', '`lists down`']]);
 });
+
+test('/la-check: saved Analysis preference shows modeUnavailable when Analysis models are disabled', async (context) => {
+  mockVietnamese(context);
+  const originalModels = config.geminiAnalysisModels;
+  config.geminiAnalysisModels = [];
+  context.after(() => { config.geminiAnalysisModels = originalModels; });
+
+  let ocrCalls = 0;
+  const interaction = slashInteraction();
+  const { handleListCheckCommand } = createCheckHandlers({
+    client: {},
+    extractNamesFromImageFn: async () => { ocrCalls += 1; return []; },
+    getUserOcrModeFn: async () => 'analysis',
+  });
+
+  await handleListCheckCommand(interaction);
+
+  assert.equal(ocrCalls, 0);
+  const card = cardOf(interaction.edits[0]);
+  assert.ok(card.title.startsWith('🚦  '), card.title);
+  assert.equal(card.color, COLORS.warning);
+});
+
+test('auto-check: saved Analysis preference falls back to daily when Analysis models are disabled', async (context) => {
+  const originalModels = config.geminiAnalysisModels;
+  config.geminiAnalysisModels = [];
+  context.after(() => { config.geminiAnalysisModels = originalModels; });
+
+  const seenModes = [];
+  const message = autoMessage({ images: [png('a')] });
+  await autoHandler({
+    getUserOcrModeFn: async () => 'analysis',
+    extractNamesFromImageFn: async (_image, options) => {
+      seenModes.push(options.mode);
+      return ['Alicea'];
+    },
+    checkNamesAgainstListsFn: async names => names.map(name => ({ name, identityVerified: true })),
+    formatCheckResultsFn: () => ['line'],
+    buildListCheckEmbedFn: () => ({ embed: { title: 'result' } }),
+  })(message);
+
+  assert.deepEqual(seenModes, ['daily']);
+});
+
+test('auto-check: invalid text request does not add a search reaction before rejecting', async () => {
+  const reactions = [];
+  const message = autoMessage({ content: 'check !@#badtoken' });
+  message.react = async (emoji) => { reactions.push(emoji); };
+
+  await autoHandler({ imageChecksEnabled: false })(message);
+
+  assert.deepEqual(reactions, []);
+  assert.equal(message.replies.length, 1);
+  assert.equal(cardOf(message.replies[0]).color, COLORS.warning);
+});

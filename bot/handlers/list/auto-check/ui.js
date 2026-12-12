@@ -54,7 +54,6 @@ export function createAutoCheckUi({ client, buildAutoCheckEvidenceRowFn }) {
         fields: [{ name: t('dialogue.common.fields.unreadable', lang), value: tokens, inline: false }],
       })],
     });
-    await removeSearchReaction(message);
     return true;
   }
 
@@ -142,8 +141,10 @@ export function createAutoCheckUi({ client, buildAutoCheckEvidenceRowFn }) {
       }), partialWarning].filter(Boolean),
       components: [],
     });
-    await removeSearchReaction(message);
-    await message.react('⚠️').catch(() => {});
+    await Promise.all([
+      removeSearchReaction(message),
+      message.react('⚠️').catch(() => {}),
+    ]);
   }
 
   return {

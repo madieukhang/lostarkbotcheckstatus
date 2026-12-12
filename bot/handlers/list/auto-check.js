@@ -24,6 +24,7 @@ import { buildAlertEmbed, NoticeKind } from '../../utils/alertEmbed.js';
 import { buildListCheckEmbed } from '../../utils/listCheckEmbed.js';
 import { getGuildLanguage, t, tPick } from '../../services/i18n/index.js';
 import { buildAutoCheckEvidenceRow, buildQueueFullAlert } from './check/index.js';
+import { isAnalysisModeUnavailable } from './check/mode.js';
 import { runRosterLookup } from '../roster/command.js';
 import {
   claimAutoCheckMessage,
@@ -166,8 +167,8 @@ export function createAutoCheckMessageHandler({
       `[auto-check] ${inputKind} request${attachmentDetail}`
       + ` from ${message.author.tag} in #${message.channel.name}, processing...`,
     );
-    await message.react('🔍').catch(() => {});
     if (await rejectInvalidTextRequest(message, request.textRequest, lang)) return;
+    await message.react('🔍').catch(() => {});
 
     const suggestionContext = createNameSuggestionContext({
       maxNetworkLookups: config.listcheckSuggestionLookupBudget,
@@ -244,8 +245,10 @@ export function createAutoCheckMessageHandler({
       embeds: [embed, partialWarning].filter(Boolean),
       components: buildAutoCheckComponents(results, lang),
     });
-    await removeSearchReaction(message);
-    await message.react(failedImages.length > 0 ? '⚠️' : '✅').catch(() => {});
+    await Promise.all([
+      removeSearchReaction(message),
+      message.react(failedImages.length > 0 ? '⚠️' : '✅').catch(() => {}),
+    ]);
   }
 
   return async function handleAutoCheckMessage(message) {
@@ -272,7 +275,8 @@ export function createAutoCheckMessageHandler({
       if (request.images.length > 0) {
         // Snapshot the sender's choice before queueing; one batch never changes
         // models halfway through because the user toggled their preference.
-        request.mode = ocrMode;
+        // Fall back to Daily when Analysis is disabled so auto-check keeps working.
+        request.mode = isAnalysisModeUnavailable(ocrMode) ? 'daily' : ocrMode;
       } else {
         // Text-only checks remain rate-limited. Screenshot work is queued
         // instead, so rapid image messages are never silently discarded.
@@ -285,8 +289,10 @@ export function createAutoCheckMessageHandler({
       if (busyNoticeKey) {
         shouldRememberMessage = false;
         console.warn(`[auto-check] ${err.message} Rejecting ${message.id}.`);
-        await removeSearchReaction(message);
-        await message.react('⚠️').catch(() => {});
+        await Promise.all([
+          removeSearchReaction(message),
+          message.react('⚠️').catch(() => {}),
+        ]);
         await sendRequestOutcome(message, requestUi, {
           content: null,
           embeds: [buildAlertEmbed(buildQueueFullAlert(busyNoticeKey, err.limit, lang))],
@@ -296,8 +302,10 @@ export function createAutoCheckMessageHandler({
       }
       const errorText = err?.message || String(err);
       console.error('[auto-check] Error processing request:', errorText);
-      await removeSearchReaction(message);
-      await message.react('❌').catch(() => {});
+      await Promise.all([
+        removeSearchReaction(message),
+        message.react('❌').catch(() => {}),
+      ]);
       await sendRequestOutcome(message, requestUi, {
         content: null,
         embeds: [buildAlertEmbed({
