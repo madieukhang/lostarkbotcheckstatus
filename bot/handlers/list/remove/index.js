@@ -40,13 +40,13 @@ import { NoticeKind } from '../../../utils/alertEmbed.js';
 import { escapeLinkBrackets, truncateInlineText } from '../../../utils/discordText.js';
 import {
   deferReply,
+  deferUpdate,
   editAlert,
   editAlertAfterSavedWrite,
   editEmbed,
-  updateAlert,
-  updateEmbed,
+  replyAlert,
 } from '../../../utils/interactionReplies.js';
-import { getUserLanguage, t, tPick } from '../../../services/i18n/index.js';
+import { getCachedUserLanguage, getUserLanguage, t, tPick } from '../../../services/i18n/index.js';
 import { isSeniorApprover } from '../../../utils/approverRoles.js';
 import { getListContext, isOfficerOrSenior } from '../helpers.js';
 
@@ -312,7 +312,12 @@ export function createRemoveHandlers({ services }) {
       } catch (err) {
         console.warn('[list] Snapshot lookup for remove card failed (non-fatal):', err.message);
       }
-      const removedWorld = resolveRosterWorld(found[0].entry, removeStatMap);
+      // The Server badge follows the entry that was actually removed, which
+      // in the picker need not be the first match.
+      const removedWorldOf = (outcomes) => resolveRosterWorld(
+        (outcomes.find((outcome) => outcome.ok) || outcomes[0])?.entry || found[0].entry,
+        removeStatMap,
+      );
 
       // removeOne returns a structured outcome envelope so the caller
       // can render it as an embed.
@@ -351,7 +356,7 @@ export function createRemoveHandlers({ services }) {
         name,
         lang,
         statMap: removeStatMap,
-        world: removedWorld,
+        world: removedWorldOf(outcomes),
         removedBy: getInteractionDisplayName(interaction),
       });
 
@@ -417,14 +422,27 @@ export function createRemoveHandlers({ services }) {
         .setFooter({ text: t('dialogue.remove.pickerFooter', lang) })
         .setTimestamp();
 
-      await editEmbed(interaction, pickerEmbed, { content: '', components: rows });
+      const pickerMessage = await editEmbed(interaction, pickerEmbed, { content: '', components: rows });
 
-      const reply = await interaction.fetchReply();
-      const button = await reply.awaitMessageComponent({
+      // A click by anyone else is answered privately rather than dropped,
+      // which Discord would show as "This interaction failed". The cached
+      // language keeps the refusal inside the 3 s window.
+      const refuseOtherClicker = (click) => replyAlert(click, {
+        kind: NoticeKind.GUARD,
+        ...t('dialogue.common.notYourSession', getCachedUserLanguage(click.user.id)),
+      }).catch((err) => console.warn('[list] Remove picker refusal failed:', err.message));
+      const button = await pickerMessage.awaitMessageComponent({
         componentType: ComponentType.Button,
-        filter: (i) => i.user.id === interaction.user.id,
+        filter: (click) => {
+          if (click.user.id === interaction.user.id) return true;
+          refuseOtherClicker(click);
+          return false;
+        },
         time: 30000,
       });
+      // Acknowledged before the delete, so a slow write cannot let the click
+      // expire after the entry is already gone.
+      await deferUpdate(button);
 
       let outcomes;
       if (button.customId === 'remove_all') {
@@ -438,11 +456,11 @@ export function createRemoveHandlers({ services }) {
       }
 
       await renderRemoveOutcomes(outcomes, {
-        renderCard: (reported) => updateEmbed(button, buildRemoveResultEmbed(reported), {
+        renderCard: (reported) => editEmbed(button, buildRemoveResultEmbed(reported), {
           content: '',
           components: [],
         }),
-        renderNotFound: () => updateAlert(button, notFoundAlert, { components: [] }),
+        renderNotFound: () => editAlert(button, notFoundAlert, { components: [] }),
         renderSavedNotice,
       });
     } catch (err) {

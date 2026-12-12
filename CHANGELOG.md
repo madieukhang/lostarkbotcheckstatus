@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-list remove` picker: another member clicking it now gets a private "not your session" notice instead of "This interaction failed", the pick is acknowledged before the delete runs, and the result card shows the server of the entry that was actually removed.
+
 - `/la-check` with a non-image attachment now says the file is not an image, like `/la-list add`, instead of an image-reader failure that suggested retrying in a minute.
 
 - `/la-roster` (and the `roster <name>` text check) with a name lostark.bible does not know now shows the "no roster found" card with its suggestions instead of a red "Roster fetch failed: HTTP 404" card.

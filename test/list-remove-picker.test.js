@@ -14,6 +14,7 @@ const { default: Watchlist } = await import('../bot/models/Watchlist.js');
 const { default: UserPreference } = await import('../bot/models/UserPreference.js');
 const { default: RosterSnapshot } = await import('../bot/models/RosterSnapshot.js');
 const { createRemoveHandlers } = await import('../bot/handlers/list/remove/index.js');
+const { MessageFlags } = await import('discord.js');
 
 function createRemoveInteraction({
   userId = 'user-1',
@@ -27,7 +28,8 @@ function createRemoveInteraction({
     awaitMessageComponent: awaitMessageComponent ?? (async () => ({
       customId: pickCustomId,
       user: { id: userId },
-      update: async (payload) => { updates.push(payload); },
+      deferUpdate: async () => {},
+      editReply: async (payload) => { updates.push(payload); },
     })),
   };
   return {
@@ -39,16 +41,16 @@ function createRemoveInteraction({
       channelId: 'channel-1',
       options: { getString: (key) => (key === 'name' ? name : null) },
       deferReply: async () => {},
+      // editReply resolves to the reply message, which the picker listens on.
       editReply: async (payload) => {
         replies.push(payload);
-        return {};
+        return reply;
       },
-      fetchReply: async () => reply,
     },
   };
 }
 
-function mockListModels(t, { blackEntries = [], whiteEntry = null, watchEntry = null } = {}) {
+function mockListModels(t, { blackEntries = [], whiteEntry = null, watchEntry = null, snapshots = [] } = {}) {
   // The handler connects for real; without a listener on 127.0.0.1 every
   // test would burn the 30s server-selection timeout before failing.
   t.mock.method(mongoose, 'connect', async () => mongoose);
@@ -65,7 +67,7 @@ function mockListModels(t, { blackEntries = [], whiteEntry = null, watchEntry = 
   }) : nullQuery);
   t.mock.method(RosterSnapshot, 'find', () => ({
     collation() { return this; },
-    lean: async () => [],
+    lean: async () => snapshots,
   }));
 }
 
@@ -267,4 +269,86 @@ test('non-senior officers and regular members still cannot remove another member
     assert.match(card.fields[0].value, /Senior approver/i, `${callerId}: blocked copy should name Senior approver`);
     assert.doesNotMatch(JSON.stringify(card), /OwnerA|owner-a/, `${callerId}: must not leak reporter`);
   }
+});
+
+const ownedPair = () => [
+  {
+    _id: 'b'.repeat(24), name: 'Mainchar', reason: 'Server report',
+    scope: 'server', guildId: 'guild-1', addedByUserId: 'owner-a', addedByTag: 'OwnerA',
+  },
+  {
+    _id: 'c'.repeat(24), name: 'Altmain', allCharacters: ['Mainchar'], reason: 'Global report',
+    scope: 'global', addedByUserId: 'owner-a', addedByTag: 'OwnerA',
+  },
+];
+
+function ownerClick(customId, log = []) {
+  const edits = [];
+  return {
+    edits,
+    click: {
+      customId,
+      user: { id: 'owner-a' },
+      deferUpdate: async () => { log.push('ack'); },
+      editReply: async (payload) => { edits.push(payload); },
+    },
+  };
+}
+
+test('another member clicking the picker gets a private refusal while the owner keeps the pick', async (t) => {
+  const [serverEntry] = ownedPair();
+  mockListModels(t, { blackEntries: ownedPair() });
+  const { deletes, handlers } = trackRemovals(t);
+  const refusals = [];
+  const stranger = { user: { id: 'stranger-9' }, reply: async (payload) => { refusals.push(payload); } };
+  const owner = ownerClick('remove_0');
+  let verdicts = [];
+  const { interaction } = createRemoveInteraction({
+    userId: 'owner-a',
+    awaitMessageComponent: async ({ filter }) => {
+      verdicts = [await filter(stranger), await filter(owner.click)];
+      return owner.click;
+    },
+  });
+  await handlers.handleListRemoveCommand(interaction);
+
+  assert.deepEqual(verdicts, [false, true]);
+  assert.equal(refusals.length, 1);
+  assert.equal(refusals[0].flags, MessageFlags.Ephemeral);
+  assert.equal(refusals[0].embeds[0].toJSON().title, '🔒  This is not your session');
+  assert.deepEqual(deletes, [{ _id: serverEntry._id }]);
+  assert.equal(owner.edits.length, 1);
+});
+
+test('the picked button is acknowledged before the entry is deleted', async (t) => {
+  mockListModels(t, { blackEntries: ownedPair() });
+  const log = [];
+  t.mock.method(Blacklist, 'deleteOne', async () => { log.push('delete'); return { deletedCount: 1 }; });
+  const handlers = createRemoveHandlers({ services: { broadcastListChange: () => Promise.resolve() } });
+  const owner = ownerClick('remove_1', log);
+  const { interaction } = createRemoveInteraction({
+    userId: 'owner-a',
+    awaitMessageComponent: async () => owner.click,
+  });
+  await handlers.handleListRemoveCommand(interaction);
+
+  assert.deepEqual(log, ['ack', 'delete']);
+});
+
+test('the result card shows the server of the entry that was picked, not the first one', async (t) => {
+  mockListModels(t, {
+    blackEntries: ownedPair(),
+    snapshots: [{ name: 'Mainchar', world: 'Brelshaza' }, { name: 'Altmain', world: 'Thaemine' }],
+  });
+  const { handlers } = trackRemovals(t);
+  const owner = ownerClick('remove_1');
+  const { interaction } = createRemoveInteraction({
+    userId: 'owner-a',
+    awaitMessageComponent: async () => owner.click,
+  });
+  await handlers.handleListRemoveCommand(interaction);
+
+  const values = owner.edits[0].embeds[0].toJSON().fields.map((field) => field.value);
+  assert.ok(values.includes('`Thaemine`'), values.join(' | '));
+  assert.ok(!values.includes('`Brelshaza`'), values.join(' | '));
 });

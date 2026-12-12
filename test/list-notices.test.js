@@ -85,9 +85,12 @@ test('/la-list remove: a picker left to time out is an expired notice', async (c
   const timedOut = Object.assign(new Error('Collector received no interactions'), {
     code: DiscordjsErrorCodes.InteractionCollectorError,
   });
-  const interaction = interactionWith({ name: 'Mokoko' }, {
-    fetchReply: async () => ({ awaitMessageComponent: async () => { throw timedOut; } }),
-  });
+  const interaction = interactionWith({ name: 'Mokoko' });
+  const recordPayload = interaction.editReply;
+  interaction.editReply = async (payload) => {
+    await recordPayload(payload);
+    return { awaitMessageComponent: async () => { throw timedOut; } };
+  };
   const { handleListRemoveCommand } = createRemoveHandlers({ services: { broadcastListChange: async () => {} } });
   await handleListRemoveCommand(interaction);
 

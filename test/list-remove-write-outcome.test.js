@@ -45,7 +45,8 @@ function setup(t, { blackEntries, deletedCounts = [1], pickCustomId = null, fail
   const button = {
     customId: pickCustomId,
     user: { id: OWNER },
-    update: async (payload) => {
+    deferUpdate: async () => {},
+    editReply: async (payload) => {
       updates.push(payload);
       if (failFirstCard) throw new Error('Discord update failed');
     },
@@ -62,9 +63,8 @@ function setup(t, { blackEntries, deletedCounts = [1], pickCustomId = null, fail
     editReply: async (payload) => {
       replies.push(payload);
       if (failFirstCard && !pickCustomId && replies.length === 1) throw new Error('Discord edit failed');
-      return {};
+      return { awaitMessageComponent: async () => button };
     },
-    fetchReply: async () => ({ awaitMessageComponent: async () => button }),
   };
   return { handleListRemoveCommand, interaction, replies, updates, broadcasts };
 }
