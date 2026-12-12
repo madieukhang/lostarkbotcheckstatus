@@ -65,3 +65,39 @@ test('the owner server keeps its own configured channel too', async (t) => {
   // env-owner stays out: the owner server set a notify channel.
   assert.deepEqual(await broadcastFrom(t, 'owner-guild', withOwner), ['db-a', 'db-b', 'db-owner', 'env-d']);
 });
+
+// Posts one server-scope add through broadcastListChange with onlyOwner, as
+// every caller does for scope 'server', and returns the channels it reached.
+async function serverScopeChangeFrom(t, originGuildId, ownerConfig) {
+  t.mock.method(RosterSnapshot, 'find', () => ({ collation() { return this; }, lean: async () => [] }));
+  t.mock.method(GuildConfig, 'find', () => ({ lean: async () => GUILD_CONFIGS }));
+  t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ownerConfig }));
+  const reached = [];
+  const { broadcastListChange } = createBroadcastServices({
+    client: {
+      channels: {
+        fetch: async (id) => ({
+          isTextBased: () => true,
+          guild: { id: CHANNEL_GUILDS[id] },
+          send: async () => { reached.push(id); },
+        }),
+      },
+    },
+  });
+  await broadcastListChange(
+    'added',
+    { name: 'Someone', type: 'black', reason: 'reason', scope: 'server' },
+    { type: 'black', guildId: originGuildId },
+    { onlyOwner: true },
+  );
+  return reached.sort();
+}
+
+test('a server-scope change reaches only the owner server', async (t) => {
+  // The owner server set no notify channel, so its environment channel is used.
+  assert.deepEqual(await serverScopeChangeFrom(t, 'guild-a', { language: 'en' }), ['env-owner']);
+});
+
+test('a server-scope change reaches nobody while the owner server has broadcasts off', async (t) => {
+  assert.deepEqual(await serverScopeChangeFrom(t, 'guild-a', { language: 'en', globalNotifyEnabled: false }), []);
+});
