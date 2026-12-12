@@ -247,7 +247,7 @@ async function resolveGuildName(interaction, guildId) {
 }
 
 async function handleNotifyToggle(interaction, guildId, guildName, auditFields, lang) {
-  const existing = await GuildConfig.findOne({ guildId });
+  const existing = await GuildConfig.findOne({ guildId }).select('globalNotifyEnabled').lean();
   const enabled = !(existing?.globalNotifyEnabled ?? true);
   await GuildConfig.findOneAndUpdate(
     { guildId },

@@ -14,7 +14,7 @@ import { isLegacyEvidence, resolveDisplayImageUrl } from '../../../utils/imageRe
 import { deferEphemeralReply, editAlert, editEmbed } from '../../../utils/interactionReplies.js';
 import { buildScopedListQuery } from '../../../utils/scope.js';
 import { ICONS } from '../../../utils/ui.js';
-import { getListContext } from '../helpers.js';
+import { getListContext, parseListEntryRef } from '../helpers.js';
 
 // The entry may have been moved into the archive since the button was posted.
 const EVIDENCE_COPY = {
@@ -31,7 +31,13 @@ export function createEntryEvidenceButtonHandler({ client }) {
   return async function handleEntryEvidenceButton(interaction) {
     await deferEphemeralReply(interaction);
     const lang = await getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
-    const [, type, entryId] = interaction.customId.split(':');
+    const [, rawType, rawEntryId] = interaction.customId.split(':');
+    const ref = parseListEntryRef(`${rawType}:${rawEntryId}`);
+    if (!ref) {
+      await editAlert(interaction, { kind: NoticeKind.EXPIRED, ...t('dialogue.check.entryRemoved', lang) });
+      return;
+    }
+    const { listType: type, id: entryId } = ref;
     await connectDB();
     // Same visibility as the check details card: a server-scoped entry only
     // opens inside its own server.

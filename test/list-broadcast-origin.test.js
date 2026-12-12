@@ -10,6 +10,7 @@ process.env.LIST_NOTIFY_CHANNEL_IDS = 'env-a,env-b,env-c,env-d,env-owner';
 const { createBroadcastServices } = await import('../bot/handlers/list/services/broadcasts.js');
 const { default: GuildConfig } = await import('../bot/models/GuildConfig.js');
 const { default: RosterSnapshot } = await import('../bot/models/RosterSnapshot.js');
+const { invalidateGuildConfig } = await import('../bot/utils/scope.js');
 
 // Notify channels configured in the database: guild-c has broadcasts off.
 const GUILD_CONFIGS = [
@@ -68,8 +69,13 @@ test('the owner server keeps its own configured channel too', async (t) => {
 
 // Posts one server-scope add through broadcastListChange with onlyOwner, as
 // every caller does for scope 'server', and returns the channels it reached.
-async function serverScopeChangeFrom(t, originGuildId, ownerConfig) {
-  t.mock.method(RosterSnapshot, 'find', () => ({ collation() { return this; }, lean: async () => [] }));
+async function serverScopeChangeFrom(t, originGuildId, ownerConfig, { onSnapshotRead = null } = {}) {
+  invalidateGuildConfig('owner-guild');
+  t.after(() => invalidateGuildConfig('owner-guild'));
+  t.mock.method(RosterSnapshot, 'find', () => {
+    onSnapshotRead?.();
+    return { collation() { return this; }, lean: async () => [] };
+  });
   t.mock.method(GuildConfig, 'find', () => ({ lean: async () => GUILD_CONFIGS }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ownerConfig }));
   const reached = [];
@@ -99,5 +105,12 @@ test('a server-scope change reaches only the owner server', async (t) => {
 });
 
 test('a server-scope change reaches nobody while the owner server has broadcasts off', async (t) => {
-  assert.deepEqual(await serverScopeChangeFrom(t, 'guild-a', { language: 'en', globalNotifyEnabled: false }), []);
+  let snapshotReads = 0;
+  assert.deepEqual(
+    await serverScopeChangeFrom(t, 'guild-a', { language: 'en', globalNotifyEnabled: false }, {
+      onSnapshotRead: () => { snapshotReads += 1; },
+    }),
+    [],
+  );
+  assert.equal(snapshotReads, 0, 'skip RosterSnapshot lookups when no notify channel will receive the broadcast');
 });

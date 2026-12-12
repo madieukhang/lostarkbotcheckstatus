@@ -43,14 +43,21 @@ import { normalizeNameKey } from '../../../utils/names.js';
 /**
  * Update the clicked approval message before syncing the other approver DMs.
  * @param {object} context Interaction, pending payload, language, and DM sync function.
- * @returns {Function} Async updater accepting a locale-specific payload builder.
+ * @returns {Function} Async updater accepting a locale-specific payload builder
+ *   and an optional `{ alongside }` async task that runs concurrently with the
+ *   peer DM fan-out once the clicked message has been edited.
  */
 export function createApprovalMessageUpdater({ interaction, payload, lang, syncApproverDmMessages }) {
-  return async (buildPayload) => {
+  return async (buildPayload, { alongside = null } = {}) => {
     await editPayload(interaction, buildPayload(lang));
-    await syncApproverDmMessages(payload, buildPayload, {
+    const syncPromise = syncApproverDmMessages(payload, buildPayload, {
       excludeMessageId: interaction.message?.id || '',
     });
+    if (alongside) {
+      await Promise.all([syncPromise, alongside()]);
+      return;
+    }
+    await syncPromise;
   };
 }
 
@@ -373,14 +380,18 @@ export function createApprovalServices({
           const dmChannel = await client.channels.fetch(ref.channelId);
           if (!dmChannel || !dmChannel.isTextBased()) return;
 
-          const dmMessage = await dmChannel.messages.fetch(ref.messageId);
           const messageOptions = typeof messageOptionsOrBuilder === 'function'
             ? await messageOptionsOrBuilder(
                 await getUserLanguageFn(ref.approverId, { UserPreferenceModel }),
                 ref,
               )
             : messageOptionsOrBuilder;
-          await dmMessage.edit(messageOptions);
+          if (typeof dmChannel.messages?.edit === 'function') {
+            await dmChannel.messages.edit(ref.messageId, messageOptions);
+          } else {
+            const dmMessage = await dmChannel.messages.fetch(ref.messageId);
+            await dmMessage.edit(messageOptions);
+          }
         } catch (err) {
           console.warn(`[list] Failed to sync approver DM ${ref.messageId}:`, err.message);
         }
@@ -394,8 +405,9 @@ export function createApprovalServices({
    * @param {object} payload Pending request and origin-message references.
    * @param {{ok?: boolean, isDuplicate?: boolean, isNoted?: boolean}|null} result Execution outcome.
    * @param {boolean} rejected Whether the officer declined to apply the request.
+   * @param {object} [options] Optional preloaded `{ snapshot }` to skip a repeat snapshot read.
    */
-  async function notifyRequesterAboutDecision(payload, result, rejected = false) {
+  async function notifyRequesterAboutDecision(payload, result, rejected = false, options = {}) {
     // Auto-whitelist proposals originate outside a Discord channel, so there is
     // no origin message to reply to; approver DMs and list broadcasts still run.
     if (!payload?.guildId || !payload?.channelId) return;
@@ -405,9 +417,10 @@ export function createApprovalServices({
 
       if (!channel || !channel.isTextBased()) return;
 
+      const hasPreloadedSnapshot = Object.hasOwn(options, 'snapshot');
       const [lang, snapshot] = await Promise.all([
         getGuildLanguageFn(guild.id, { GuildConfigModel }),
-        findRosterSnapshot(payload.name),
+        hasPreloadedSnapshot ? options.snapshot : findRosterSnapshot(payload.name),
       ]);
       const decision = resolveDecisionOutcome(rejected, result);
 

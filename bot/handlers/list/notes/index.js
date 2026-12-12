@@ -11,7 +11,7 @@ import { NoticeKind } from '../../../utils/alertEmbed.js';
 import { deferEphemeralReply, deferUpdate, editAlert, editEmbed, editPayload, replyAlert } from '../../../utils/interactionReplies.js';
 import { normalizeNameKey } from '../../../utils/names.js';
 import { buildScopedListQuery } from '../../../utils/scope.js';
-import { buildTrustedBlockEmbed, canChangeEntryWithoutApproval, getListContext, isOfficerOrSenior, isRequesterAutoApprover } from '../helpers.js';
+import { buildTrustedBlockEmbed, canChangeEntryWithoutApproval, getListContext, isOfficerOrSenior, isRequesterAutoApprover, parseListEntryRef } from '../helpers.js';
 import { findTrustedEditConflict } from '../edit/trustedGuard.js';
 import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
 import { buildNoteAddedPayload } from './addedCard.js';
@@ -28,7 +28,10 @@ const NOTE_REFUSAL_KINDS = Object.freeze({
 // Guild clicks stay scoped like the check details card. Approver DMs carry no
 // guild context, so officers and seniors may open server-scoped duplicates there.
 async function loadHistoryEntry(interaction, allowUnscopedDm = false) {
-  const [, type, entryId, page] = interaction.customId.split(':');
+  const [, rawType, rawEntryId, page] = interaction.customId.split(':');
+  const ref = parseListEntryRef(`${rawType}:${rawEntryId}`);
+  if (!ref) return { type: '', entry: null, page: 0 };
+  const { listType: type, id: entryId } = ref;
   await connectDB();
   const guildId = interaction.guild?.id || interaction.guildId || '';
   const query = !guildId && allowUnscopedDm

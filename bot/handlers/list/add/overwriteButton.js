@@ -84,9 +84,9 @@ export function createListAddOverwriteButtonHandler({
       const buildKeptPayload = (targetLang) => buildDecidedApprovalPayload({
         client: interaction.client, payload, outcome: 'kept', approver: interaction.user.tag, snapshot, lang: targetLang,
       });
-      await updateApprovers(buildKeptPayload);
-
-      await notifyRequesterAboutDecision(payload, { ok: false, isDuplicate: true }, true);
+      await updateApprovers(buildKeptPayload, {
+        alongside: () => notifyRequesterAboutDecision(payload, { ok: false, isDuplicate: true }, true, { snapshot }),
+      });
       return;
     }
 
@@ -127,8 +127,9 @@ export function createListAddOverwriteButtonHandler({
             record: statMapFromRosterCharacters(rosterResult?.rosterCharacters).get(normalizeNameKey(typedName)),
           })],
           components: [buildApprovalResultRow('Blocked', targetLang)],
-        }));
-        await notifyRequesterAboutDecision(payload, { ok: false }, false);
+        }), {
+          alongside: () => notifyRequesterAboutDecision(payload, { ok: false }, false),
+        });
         return;
       }
 
@@ -150,9 +151,6 @@ export function createListAddOverwriteButtonHandler({
       console.log(`[list] Note added: ${payload.type} entry ${saved.name}`);
 
       const snapshot = await findRosterSnapshot(payload.name);
-      await updateApprovers(targetLang => buildDecidedApprovalPayload({
-        client: interaction.client, payload, outcome: 'noted', approver: interaction.user.tag, snapshot, lang: targetLang,
-      }));
 
       // Server-scoped entries announce to the owner server only.
       broadcastListChange('noted', saved, {
@@ -166,7 +164,11 @@ export function createListAddOverwriteButtonHandler({
         newAltNames: listAddedAlts(dupeEntry, saved),
       }).catch((err) => console.warn('[list] Broadcast failed:', err.message));
 
-      await notifyRequesterAboutDecision(payload, { ok: true, isNoted: true }, false);
+      await updateApprovers(targetLang => buildDecidedApprovalPayload({
+        client: interaction.client, payload, outcome: 'noted', approver: interaction.user.tag, snapshot, lang: targetLang,
+      }), {
+        alongside: () => notifyRequesterAboutDecision(payload, { ok: true, isNoted: true }, false, { snapshot }),
+      });
     } catch (err) {
       if (await handleApprovalClaimError({ claim, interaction, error: err, lang, label: 'Add to history' })) return;
       console.error('[list] Add to history failed:', err.message);

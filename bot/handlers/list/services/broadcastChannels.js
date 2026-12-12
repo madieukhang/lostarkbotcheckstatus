@@ -7,6 +7,7 @@
 
 import config from '../../../config.js';
 import GuildConfig from '../../../models/GuildConfig.js';
+import { getGuildConfig } from '../../../utils/scope.js';
 
 /**
  * Build the broadcast channel resolver for one Discord client.
@@ -30,10 +31,7 @@ export function createBroadcastChannelResolver({ client }) {
     const channelIds = new Set();
     if (!config.ownerGuildId) return channelIds;
     try {
-      const ownerConfig = await GuildConfig.findOne(
-        { guildId: config.ownerGuildId },
-        { _id: 0, globalNotifyEnabled: 1, listNotifyChannelId: 1 }
-      ).lean();
+      const ownerConfig = await getGuildConfig(config.ownerGuildId);
       if (ownerConfig?.globalNotifyEnabled === false) return channelIds;
       if (ownerConfig?.listNotifyChannelId) channelIds.add(ownerConfig.listNotifyChannelId);
       else await findOwnerEnvNotifyChannel(channelIds);

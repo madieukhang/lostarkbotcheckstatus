@@ -75,3 +75,57 @@ test('an approval the executor turned down says why on the kept card', async (t)
   assert.match(embed.title, /· Not added$/);
   assert.match(embed.fields.at(-1).value, /but I could not add it: Burgerxucxich is on the Trusted list\./);
 });
+
+test('rejecting an approval skips the intermediate Processing DM edit and passes snapshot to requester notification', async (t) => {
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  clearUserLanguageCache();
+  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
+  mockPendingApprovalModel(t, PendingApproval, PAYLOAD);
+
+  const edits = [];
+  const notifyArgs = [];
+  const fakeSnapshot = { name: PAYLOAD.name, classId: 'bard', itemLevel: 1700 };
+  const handler = createListAddApprovalButtonHandler({
+    executeListAddToDatabase: () => assert.fail('reject must not execute add'),
+    syncApproverDmMessages: async () => {},
+    findRosterSnapshot: async () => fakeSnapshot,
+    notifyRequesterAboutDecision: async (...args) => { notifyArgs.push(args); },
+  });
+  await handler({
+    customId: 'listadd_reject:decided', user: { id: 'approver', tag: 'aurel' }, message: { id: 'dm' },
+    client: { guilds: { cache: new Map([['origin-guild', { name: 'Thaemine Nightwatch' }]]) } },
+    deferUpdate: async () => {}, editReply: async (payload) => { edits.push(payload); },
+    reply: async () => {}, followUp: async () => {},
+  });
+
+  assert.equal(edits.length, 1, 'reject should send only the final decided card without a Processing round');
+  assert.equal(notifyArgs.length, 1);
+  assert.deepEqual(notifyArgs[0][3], { snapshot: fakeSnapshot });
+});
+
+test('syncApproverDmMessages edits directly via channel.messages.edit when supported without fetching first', async () => {
+  const { createApprovalServices } = await import('../bot/handlers/list/services/approvals.js');
+  const directEdits = [];
+  const services = createApprovalServices({
+    client: {
+      channels: {
+        fetch: async () => ({
+          isTextBased: () => true,
+          messages: {
+            fetch: async () => assert.fail('must not fetch DM message when messages.edit is supported'),
+            edit: async (messageId, payload) => { directEdits.push({ messageId, payload }); },
+          },
+        }),
+      },
+    },
+    getUserLanguageFn: async () => 'en',
+  });
+
+  await services.syncApproverDmMessages(
+    { approverDmMessages: [{ approverId: 'a2', channelId: 'dm-ch', messageId: 'dm-msg-2' }] },
+    (lang) => ({ content: `synced:${lang}` }),
+  );
+
+  assert.deepEqual(directEdits, [{ messageId: 'dm-msg-2', payload: { content: 'synced:en' } }]);
+});

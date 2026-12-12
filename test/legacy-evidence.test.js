@@ -136,3 +136,18 @@ test('View evidence on a removed entry says the entry is gone', async t => {
   const embed = await clickView(t, null);
   assert.match(embed.title, new RegExp(translate('dialogue.check.entryRemoved.title', 'en')));
 });
+
+test('View evidence rejects a malformed customId without querying MongoDB', async t => {
+  t.mock.method(mongoose, 'connect', async () => assert.fail('malformed customId must not connect to Mongo'));
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  t.mock.method(Blacklist, 'findOne', () => assert.fail('malformed customId must not query Blacklist'));
+  clearUserLanguageCache();
+  t.after(() => clearUserLanguageCache());
+  const replies = [];
+  await createEntryEvidenceButtonHandler({ client })({
+    customId: `${ENTRY_EVIDENCE_PREFIX}:black:not-an-objectid`,
+    user: { id: 'viewer' }, guildId: 'guild',
+    deferReply: async () => {}, editReply: async payload => replies.push(payload),
+  });
+  assert.match(replies[0].embeds[0].toJSON().title, new RegExp(translate('dialogue.check.entryRemoved.title', 'en')));
+});

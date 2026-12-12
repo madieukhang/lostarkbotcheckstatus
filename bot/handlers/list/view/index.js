@@ -156,23 +156,38 @@ export async function loadListPage(
     ctx: resolveListContext(listType),
     query: resolveTypeQuery(listType, { isOwnerGuild, scopeFilter, viewGuildId }),
   }));
-  const counts = await Promise.all(
-    contexts.map(({ ctx, query }) => ctx.model.countDocuments(query)),
-  );
+  const fetchTop = ({ listType, ctx, query }, limit) => ctx.model
+    .find(query, { notes: 0 })
+    .sort({ addedAt: -1 })
+    .limit(limit)
+    .lean()
+    .then((rows) => decorateRawEntries(rows, { ...ctx, listType }));
+
+  let counts;
+  let groups;
+  if (safePage === 0) {
+    // Page 0 never clamps downward, so overlap counts and the top slice in one round-trip.
+    const pairs = await Promise.all(contexts.map((item) => Promise.all([
+      item.ctx.model.countDocuments(item.query),
+      fetchTop(item, safeLimit),
+    ])));
+    counts = pairs.map(([count]) => count);
+    groups = pairs.map(([, rows]) => rows);
+  } else {
+    counts = await Promise.all(
+      contexts.map(({ ctx, query }) => ctx.model.countDocuments(query)),
+    );
+  }
   const totalCount = counts.reduce((sum, count) => sum + count, 0);
   if (totalCount === 0) return { entries: [], totalCount: 0, page: 0 };
 
   const clampedPage = Math.min(safePage, Math.max(0, Math.ceil(totalCount / safeLimit) - 1));
-  const needed = (clampedPage + 1) * safeLimit;
-  const groups = await Promise.all(contexts.map(async ({ listType, ctx, query }, idx) => {
-    if (counts[idx] === 0) return [];
-    const rows = await ctx.model
-      .find(query, { notes: 0 })
-      .sort({ addedAt: -1 })
-      .limit(needed)
-      .lean();
-    return decorateRawEntries(rows, { ...ctx, listType });
-  }));
+  if (!groups) {
+    const needed = (clampedPage + 1) * safeLimit;
+    groups = await Promise.all(contexts.map((item, idx) => (
+      counts[idx] === 0 ? [] : fetchTop(item, needed)
+    )));
+  }
   const merged = groups.flat();
   merged.sort((a, b) => new Date(b.addedAt || 0) - new Date(a.addedAt || 0));
   const start = clampedPage * safeLimit;

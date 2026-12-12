@@ -448,6 +448,9 @@ export function createBroadcastServices({ client }) {
       previousType,
     } = options;
 
+    const channelIds = await resolveBroadcastChannels(payload.guildId || '', { onlyOwner });
+    if (channelIds.size === 0) return;
+
     // RosterSnapshot enrichment for class icon + ilvl + CP. Best-effort:
     // if /la-roster has queried this name before, the broadcast carries
     // the class icon, ilvl and CP that the check and scan cards show.
@@ -466,9 +469,6 @@ export function createBroadcastServices({ client }) {
       entry,
       initialRecords: [...snapshots, ...rosterCharacters],
     });
-
-    const channelIds = await resolveBroadcastChannels(payload.guildId || '', { onlyOwner });
-    if (channelIds.size === 0) return;
 
     await sendEmbedToChannels({
       client,

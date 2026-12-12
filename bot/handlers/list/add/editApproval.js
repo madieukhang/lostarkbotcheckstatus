@@ -279,12 +279,14 @@ async function finishApprovedEdit({
   await completeApproval();
   const snapshot = await findRosterSnapshot(payload.name);
   await editPayload(interaction, buildApprovedPayload(interaction, payload, snapshot, lang));
-  await syncApproverDmMessages(
-    payload,
-    (targetLang) => buildApprovedPayload(interaction, payload, snapshot, targetLang),
-    { excludeMessageId: interaction.message.id }
-  );
-  await notifyRequesterAboutDecision(payload, { ok: true }, false);
+  await Promise.all([
+    syncApproverDmMessages(
+      payload,
+      (targetLang) => buildApprovedPayload(interaction, payload, snapshot, targetLang),
+      { excludeMessageId: interaction.message.id }
+    ),
+    notifyRequesterAboutDecision(payload, { ok: true }, false, { snapshot }),
+  ]);
 }
 
 /**

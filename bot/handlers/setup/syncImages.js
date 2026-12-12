@@ -194,8 +194,9 @@ async function findArchiveCopyTargets() {
   return [...targets.values()];
 }
 
-async function runLegacyPass(legacyEntries, interaction, stats, lang) {
+async function runLegacyPass(legacyEntries, interaction, stats, lang, { startedAt, now, copyBudgetMs }) {
   for (let i = 0; i < legacyEntries.length; i++) {
+    if (now() - startedAt >= copyBudgetMs) return;
     const { entry, model, type } = legacyEntries[i];
 
     try {
@@ -276,10 +277,11 @@ export async function handleSyncImagesAction(interaction, lang = 'en', {
     imageUrl: { $nin: ['', null] },
     $or: [{ imageMessageId: '' }, { imageMessageId: { $exists: false } }],
   };
-  const [blackLegacy, whiteLegacy, watchLegacy] = await Promise.all([
-    Blacklist.find(legacyFilter).lean(),
-    Whitelist.find(legacyFilter).lean(),
-    Watchlist.find(legacyFilter).lean(),
+  const [blackLegacy, whiteLegacy, watchLegacy, copyTargets] = await Promise.all([
+    Blacklist.find(legacyFilter).select('name imageUrl').lean(),
+    Whitelist.find(legacyFilter).select('name imageUrl').lean(),
+    Watchlist.find(legacyFilter).select('name imageUrl').lean(),
+    findArchiveCopyTargets(),
   ]);
   const legacyEntries = [
     ...blackLegacy.map((e) => ({ entry: e, model: Blacklist, type: 'black' })),
@@ -287,7 +289,6 @@ export async function handleSyncImagesAction(interaction, lang = 'en', {
     ...watchLegacy.map((e) => ({ entry: e, model: Watchlist, type: 'watch' })),
   ];
 
-  const copyTargets = await findArchiveCopyTargets();
   if (legacyEntries.length === 0 && copyTargets.length === 0) {
     await editPayload(interaction, {
       embeds: [
@@ -323,7 +324,7 @@ export async function handleSyncImagesAction(interaction, lang = 'en', {
           .setTimestamp(),
       ],
     });
-    await runLegacyPass(legacyEntries, interaction, stats, lang);
+    await runLegacyPass(legacyEntries, interaction, stats, lang, { startedAt, now, copyBudgetMs });
   }
 
   await runCopyPass(copyTargets, interaction, stats, lang, { startedAt, now, copyBudgetMs });

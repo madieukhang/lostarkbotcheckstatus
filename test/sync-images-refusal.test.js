@@ -155,3 +155,28 @@ test('a failed summary edit is logged, not thrown', async t => {
 
   assert.ok(console.warn.mock.calls.some(call => /summary/i.test(String(call.arguments[0]))));
 });
+
+test('syncimages stops starting legacy rehosts once the time budget is reached', async t => {
+  setup(t, {
+    legacy: [
+      { _id: 'e1', name: 'LegacyOne', imageUrl: 'http://10.0.0.5/one.png', imageMessageId: '' },
+      { _id: 'e2', name: 'LegacyTwo', imageUrl: 'http://10.0.0.5/two.png', imageMessageId: '' },
+    ],
+  });
+  let clock = 0;
+  let reads = 0;
+  const interaction = interactionFor();
+  await handleSyncImagesAction(interaction, 'en', {
+    now: () => {
+      reads += 1;
+      // startedAt = 0, first legacy check = 0, second legacy check = 1000 (hits budget).
+      if (reads >= 3) clock = 1000;
+      return clock;
+    },
+    copyBudgetMs: 1000,
+  });
+
+  const summary = JSON.stringify(interaction.replies.at(-1));
+  assert.match(summary, /LegacyOne/);
+  assert.doesNotMatch(summary, /LegacyTwo/, 'second legacy entry must wait for the next run after budget expires');
+});

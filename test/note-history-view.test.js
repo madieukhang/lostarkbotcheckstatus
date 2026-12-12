@@ -160,3 +160,13 @@ test('an officer clicking History in an approval DM can open a server-scoped bla
   assert.ok(queries[1].$and, 'non-officer DM click must remain scoped to global entries');
   assert.doesNotMatch(JSON.stringify(memberDm.calls.edits[0]), /Note history/);
 });
+
+test('malformed note history customId returns the removed notice without querying MongoDB', async (t) => {
+  mockLanguage(t);
+  t.mock.method(Blacklist, 'findOne', () => assert.fail('malformed customId must not query MongoDB'));
+  const { handleListNoteHistoryButton } = createNoteHandlers({ services: {} });
+  const { calls, interaction } = buttonInteraction('listnote_history:black:bad-id:1');
+  await handleListNoteHistoryButton(interaction);
+  assert.doesNotMatch(JSON.stringify(calls.edits[0]), /Note history/);
+  assert.equal(calls.edits[0].embeds.length, 1);
+});

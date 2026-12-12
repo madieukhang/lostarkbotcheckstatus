@@ -73,12 +73,14 @@ export function createListAddApprovalButtonHandler({
       })],
       components: [buildApprovalRetryRow(action, requestId, targetLang)],
     });
-    try {
-      await updateApprovers(buildProcessingPayload);
-    } catch (err) {
-      // No decision has run yet. Keep the request retryable if rendering fails.
-      await claim.release();
-      throw err;
+    if (isApproveAction) {
+      try {
+        await updateApprovers(buildProcessingPayload);
+      } catch (err) {
+        // No decision has run yet. Keep the request retryable if rendering fails.
+        await claim.release();
+        throw err;
+      }
     }
 
     if (!isApproveAction) {
@@ -93,9 +95,9 @@ export function createListAddApprovalButtonHandler({
       const buildRejectedPayload = (targetLang) => buildDecidedApprovalPayload({
         client: interaction.client, payload, outcome: 'rejected', approver: interaction.user.tag, snapshot, lang: targetLang,
       });
-      await updateApprovers(buildRejectedPayload);
-
-      await notifyRequesterAboutDecision(payload, null, true);
+      await updateApprovers(buildRejectedPayload, {
+        alongside: () => notifyRequesterAboutDecision(payload, null, true, { snapshot }),
+      });
       return;
     }
 
@@ -168,9 +170,9 @@ export function createListAddApprovalButtonHandler({
         snapshot,
         lang: targetLang,
       });
-      await updateApprovers(buildCompletedPayload);
-
-      await notifyRequesterAboutDecision(payload, result, false);
+      await updateApprovers(buildCompletedPayload, {
+        alongside: () => notifyRequesterAboutDecision(payload, result, false, { snapshot }),
+      });
     } catch (err) {
       if (await handleApprovalClaimError({ claim, interaction, error: err, lang, label: 'Decision' })) return;
 

@@ -96,6 +96,7 @@ async function handleSetupAutoChannel(interaction, lang) {
     return;
   }
 
+  invalidateGuildConfig(interaction.guild.id);
   await editAlert(interaction, buildChannelSetResult({
     purpose: 'autoCheck',
     channelId: channel.id,
@@ -105,7 +106,6 @@ async function handleSetupAutoChannel(interaction, lang) {
     lang,
   }));
 
-  invalidateGuildConfig(interaction.guild.id);
   console.log(`[la-setup] Guild ${interaction.guild.name} (${interaction.guild.id}) set autoCheckChannel → #${channel.name} (${channel.id}) by ${interaction.user.tag}`);
 }
 
@@ -156,6 +156,7 @@ async function handleSetupNotifyChannel(interaction, lang) {
     return;
   }
 
+  invalidateGuildConfig(interaction.guild.id);
   await editAlert(interaction, buildChannelSetResult({
     purpose: 'notification',
     channelId: channel.id,
@@ -165,7 +166,6 @@ async function handleSetupNotifyChannel(interaction, lang) {
     lang,
   }));
 
-  invalidateGuildConfig(interaction.guild.id);
   console.log(`[la-setup] Guild ${interaction.guild.name} (${interaction.guild.id}) set listNotifyChannel → #${channel.name} (${channel.id}) by ${interaction.user.tag}`);
 }
 
@@ -189,12 +189,12 @@ async function handleSetupOff(interaction, lang, targetEnabled) {
     { upsert: true, returnDocument: 'after' }
   );
 
+  invalidateGuildConfig(interaction.guild.id);
   await editAlert(interaction, {
     kind: NoticeKind.DONE,
     ...t(newState ? 'dialogue.setup.notificationsEnabled' : 'dialogue.setup.notificationsDisabled', lang),
   });
 
-  invalidateGuildConfig(interaction.guild.id);
   console.log(`[la-setup] Guild ${interaction.guild.name} (${interaction.guild.id}) globalNotify → ${newState ? 'ON' : 'OFF'} by ${interaction.user.tag}`);
 }
 
@@ -772,8 +772,8 @@ async function handleSetupDefaultScope(interaction, lang) {
     { upsert: true, returnDocument: 'after' }
   );
 
+  invalidateGuildConfig(interaction.guild.id);
   await editAlert(interaction, { kind: NoticeKind.DONE, ...t('dialogue.setup.defaultScopeSet', lang, { scope }) });
 
-  invalidateGuildConfig(interaction.guild.id);
   console.log(`[la-setup] Guild ${interaction.guild.name} (${interaction.guild.id}) defaultBlacklistScope → ${scope} by ${interaction.user.tag}`);
 }
