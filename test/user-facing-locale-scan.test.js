@@ -15,7 +15,7 @@ const ROOTS = [
 
 const EXCLUDED_FILES = new Set([
   // Internal archive/audit metadata, never shown in a command response.
-  'bot/utils/imageRehost.js',
+  'bot/utils/imageRehost/displayHeal.js',
   // The shared builders necessarily receive already-localized strings.
   'bot/utils/alertEmbed.js',
   'bot/utils/artistVoice.js',
