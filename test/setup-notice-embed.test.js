@@ -6,7 +6,8 @@ import GuildConfig from '../bot/models/GuildConfig.js';
 import { disconnectDB } from '../bot/db.js';
 import { getSupportedLanguages, t } from '../bot/services/i18n/index.js';
 import { COLORS } from '../bot/utils/ui.js';
-import { buildAlertEmbed } from '../bot/utils/alertEmbed.js';
+import { NoticeKind, buildAlertEmbed } from '../bot/utils/alertEmbed.js';
+import { buildChannelNotSetAlert, buildPinRefreshResultAlert } from '../bot/handlers/setup/setupAlerts.js';
 import {
   SETUP_ACTION_HANDLERS,
   buildChannelSetResult,
@@ -87,4 +88,23 @@ test('a failed repin of an existing guide says the old pin was kept, not that no
 
   assert.ok(text.includes(t('dialogue.setup.welcomeFailed', 'en')));
   assert.equal(text.includes(t('dialogue.setup.welcomeCreateFailed', 'en')), false);
+});
+
+test('a channel change refused for an unsaved guide is a failure with the guide outcome as a full-width field', () => {
+  const welcome = { pinned: false, persisted: false, hadOwnedWelcomePin: true };
+  const alert = buildChannelNotSetAlert('dialogue.setup.autoChannelNotSet', 'chan-1', welcome, 'en');
+
+  assert.equal(alert.kind, NoticeKind.FAILURE);
+  assert.equal(alert.fields.length, 1);
+  assert.equal(alert.fields[0].value, welcomeOutcomeText(welcome, 'en'));
+  assert.equal(alert.fields[0].inline, false);
+});
+
+test('a pin refresh is done when complete and partial otherwise', () => {
+  const done = buildPinRefreshResultAlert('repin', { complete: true, channelId: 'chan-1', outcome: 'ok' }, 'en');
+  const partial = buildPinRefreshResultAlert('repin', { complete: false, channelId: 'chan-1', outcome: 'half' }, 'en');
+
+  assert.equal(done.kind, NoticeKind.DONE);
+  assert.equal(partial.kind, NoticeKind.PARTIAL);
+  assert.deepEqual(partial.fields.map(({ value, inline }) => [value, inline]), [['half', false]]);
 });
