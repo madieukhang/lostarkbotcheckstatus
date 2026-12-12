@@ -101,10 +101,11 @@ async function findListEditTarget({ name, guildId }) {
     preferServerScope: true,
     preferredGuildId: guildId,
   });
-  return {
-    existing: blackEntry || whiteEntry || watchEntry,
-    currentType: blackEntry ? 'black' : whiteEntry ? 'white' : 'watch',
-  };
+  // One entry per name: the blacklist wins over the whitelist, and the
+  // watchlist answers last, also when nothing matched.
+  const [currentType, existing] = [['black', blackEntry], ['white', whiteEntry]]
+    .find(([, entry]) => entry) || ['watch', watchEntry];
+  return { existing, currentType };
 }
 
 async function findScopeConflict({
