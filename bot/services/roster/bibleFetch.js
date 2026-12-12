@@ -29,6 +29,9 @@ const BLOCK_CACHE_MS = 5 * 60 * 1000;
 // Direct responses that mark Bible as blocking this host: both fall back to
 // ScraperAPI and start the direct-fetch block window.
 const DIRECT_BLOCK_STATUSES = new Set([403, 503]);
+// ScraperAPI answers that mean the key itself is refused or out of quota; the
+// key cools down and the next one is tried.
+const DEAD_KEY_STATUSES = new Set([401, 403, 429]);
 
 /**
  * Exhausted/invalid key tracking - skip dead keys for KEY_COOLDOWN_MS.
@@ -69,7 +72,7 @@ async function tryScraperApi(url, key, keyIndex, signal) {
       signal: signal || AbortSignal.timeout(30000),
     });
     recordScraperApiRequest({ keyIndex, status: res.status, ok: res.ok });
-    if (res.status === 401 || res.status === 403 || res.status === 429) {
+    if (DEAD_KEY_STATUSES.has(res.status)) {
       // Only the start is logged, so a larger error body is not read at all.
       const body = await readBodyWithin(res, SCRAPER_ERROR_BODY_MAX_BYTES)
         .then((bytes) => bytes.toString('utf8'))
