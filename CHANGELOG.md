@@ -1,5 +1,7 @@
 # Changelog
 
+- English `/la-help`: the "Lists" overview group no longer loses the end of its last line (it was 1032 characters against the 1024-character field limit); a test now holds every group in every language under the limit.
+
 - `/la-list remove` picker: another member clicking it now gets a private "not your session" notice instead of "This interaction failed", the pick is acknowledged before the delete runs, and the result card shows the server of the entry that was actually removed.
 
 - `/la-check` with a non-image attachment now says the file is not an image, like `/la-list add`, instead of an image-reader failure that suggested retrying in a minute.

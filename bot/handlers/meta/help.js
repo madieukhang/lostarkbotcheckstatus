@@ -42,8 +42,8 @@ function fieldValue(value) {
 
 // One field per command family (locale `help.overview.groups`) rather than
 // one long description. Discord's 1024-char field cap is the
-// per-group budget guard; groups are sized in the locale files so the
-// longest (Lists, vi) stays well under it.
+// per-group budget; test/help-overview-limits.test.js holds every group
+// in every language under it, since the slice below would cut silently.
 function buildOverviewEmbed(lang, isOwnerGuild) {
   const groups = [...t('help.overview.groups', lang)];
   if (isOwnerGuild) {
