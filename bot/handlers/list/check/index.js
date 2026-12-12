@@ -251,31 +251,27 @@ export function createCheckHandlers({
       return;
     }
 
-    const [resolvedLang, resolvedMode] = await Promise.all([
-      languagePromise,
-      requestedMode ? Promise.resolve(requestedMode) : getUserOcrModeFn(interaction.user.id),
-    ]);
-    lang = resolvedLang;
-
     // An explicit or saved analysis request must get the specialized "mode
     // unavailable" notice, not a generic OCR failure after the OCR boundary
-    // throws on the empty analysis model chain.
-    if (isAnalysisModeUnavailable(resolvedMode)) {
-      await editAlert(interaction, {
-        kind: NoticeKind.BUSY,
-        ...t('dialogue.check.modeUnavailable', lang),
-      });
-      return;
-    }
-
+    // throws on the empty analysis model chain. Keep mode resolution + OCR
+    // overlapped with language loading so slow locale reads never stall OCR.
+    const ANALYSIS_MODE_UNAVAILABLE = Symbol('analysis-mode-unavailable');
     try {
-      names = await extractNamesFromImageFn(image, {
-        mode: resolvedMode,
-        refineAmbiguousDiacritics: true,
-        suggestionCache,
-        suggestionContext,
-      });
+      [lang, names] = await Promise.all([
+        languagePromise,
+        Promise.resolve(requestedMode || getUserOcrModeFn(interaction.user.id))
+          .then((mode) => {
+            if (isAnalysisModeUnavailable(mode)) return ANALYSIS_MODE_UNAVAILABLE;
+            return extractNamesFromImageFn(image, {
+              mode,
+              refineAmbiguousDiacritics: true,
+              suggestionCache,
+              suggestionContext,
+            });
+          }),
+      ]);
     } catch (err) {
+      lang = await languagePromise;
       if (err?.code === OCR_QUEUE_FULL_CODE) {
         console.warn(`[listcheck] ${err.message} Rejecting /la-check without queuing.`);
         await editAlert(interaction, buildQueueFullAlert('dialogue.check.ocrQueueFull', err.limit, lang));
@@ -285,6 +281,14 @@ export function createCheckHandlers({
         kind: NoticeKind.FAILURE,
         ...t('dialogue.check.ocrFailed', lang),
         fields: [{ name: t('dialogue.common.fields.details', lang), value: `\`${err.message}\``, inline: false }],
+      });
+      return;
+    }
+
+    if (names === ANALYSIS_MODE_UNAVAILABLE) {
+      await editAlert(interaction, {
+        kind: NoticeKind.BUSY,
+        ...t('dialogue.check.modeUnavailable', lang),
       });
       return;
     }

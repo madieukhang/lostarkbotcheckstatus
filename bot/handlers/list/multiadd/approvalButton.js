@@ -110,7 +110,7 @@ async function updateClickedDmCard(interaction, messagePayload, failureLabel) {
     if (typeof interaction.message?.edit === 'function') {
       try {
         await interaction.message.edit({
-          content: messagePayload.content ?? '',
+          content: '',
           embeds: messagePayload.embeds,
           components: messagePayload.components,
         });
