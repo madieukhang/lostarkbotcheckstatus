@@ -23,7 +23,7 @@ const RICH_CARD_FILES = new Set([
   'bot/handlers/list/trust/index.js',
   'bot/handlers/roster/hiddenRoster.js',
   'bot/handlers/setup/guildSetup.js',
-  'bot/utils/imageRehost.js',
+  'bot/utils/imageRehost/archiveChannel.js',
   'bot/utils/scanProgressEmbed.js',
 ]);
 
