@@ -260,7 +260,7 @@ export default {
       setViaSetup: 'đặt bằng /la-setup', fromEnv: 'lấy từ cấu hình mặc định', notConfigured: 'Chưa cấu hình',
       scopeHint: '`/la-list add type:black` sẽ dùng {scope} khi bỏ trống scope',
       notificationsOn: '**Đang bật**\nNhận broadcast từ server khác', notificationsOff: '**Đang tắt**\nKhông nhận broadcast từ server khác',
-      pinMissing: 'Chưa theo dõi ghim · chạy /la-setup config action:{action}', cleanupActive: '**00:00 Asia/Ho_Chi_Minh mỗi ngày**\nLần gần nhất: {last}',
+      pinMissing: 'Chưa theo dõi ghim · chạy /la-setup config action:{action}', jumpToMessage: 'Mở tin nhắn', cleanupActive: '**00:00 Asia/Ho_Chi_Minh mỗi ngày**\nLần gần nhất: {last}',
       cleanupDisabled: '**Đang tắt cho server này**\nAuto-check vẫn chạy; tin nhắn thông thường được giữ lại', cleanupNoChannel: 'Chưa có auto-check channel đã lưu để dọn', notYet: 'chưa chạy',
       notifyCleanupActive: '**Mỗi 30 phút**\nLần gần nhất: {last}', notifyCleanupDisabled: '**Đang tắt cho server này**\nCác card notification được giữ lại', notifyCleanupNoChannel: 'Chưa có notification channel đã lưu để dọn',
       lastUpdated: 'Cập nhật gần nhất bởi {user} · {time}', noPersisted: 'Chưa có cài đặt riêng của server · đang hiện giá trị mặc định',

@@ -172,3 +172,21 @@ test('/la-setup stops members without Manage Server before reading the action', 
   assert.equal(checkedFlag, PermissionFlagsBits.ManageGuild);
   assert.equal(replies.length, 1);
 });
+
+test('/la-setup show labels the welcome pin link in the viewer language', async (t) => {
+  mockGuildConfig(t, {
+    guildId: 'guild-1',
+    autoCheckChannelId: 'chan-1',
+    autoCheckWelcomeChannelId: 'chan-1',
+    autoCheckWelcomeMessageId: 'welcome-1',
+  });
+  const { channel } = createTextChannel();
+  const edits = [];
+  const interaction = { ...createSetupInteraction(channel), editReply: async (payload) => { edits.push(payload); } };
+
+  await SETUP_ACTION_HANDLERS.show(interaction, 'vi');
+
+  const values = edits.at(-1).embeds[0].toJSON().fields.map((field) => field.value).join('\n');
+  assert.ok(values.includes('[Mở tin nhắn](https://discord.com/channels/guild-1/chan-1/welcome-1)'), values);
+  assert.equal(values.includes('Jump to message'), false);
+});

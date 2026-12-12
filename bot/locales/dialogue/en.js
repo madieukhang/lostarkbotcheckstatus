@@ -305,6 +305,7 @@ export default {
       notificationsOn: '**Enabled**\nReceives broadcasts from other servers',
       notificationsOff: '**Disabled**\nDoes not receive broadcasts from other servers',
       pinMissing: 'Not tracked yet · run /la-setup config action:{action}',
+      jumpToMessage: 'Jump to message',
       cleanupActive: '**00:00 Asia/Ho_Chi_Minh daily**\nLast completed: {last}',
       cleanupDisabled: '**Off for this server**\nAuto-check stays active; ordinary messages remain',
       cleanupNoChannel: 'No saved auto-check channel to clean',

@@ -428,7 +428,7 @@ async function handleSetupView(interaction, lang) {
   function welcomePinValue(messageId, channelId, repinAction) {
     return messageId && channelId
       ? '<#' + channelId + '> · ' +
-        '[Jump to message](https://discord.com/channels/' +
+        '[' + t('dialogue.setup.view.jumpToMessage', lang) + '](https://discord.com/channels/' +
         interaction.guild.id + '/' + channelId + '/' + messageId + ')'
       : `*${t('dialogue.setup.view.pinMissing', lang, { action: repinAction })}*`;
   }

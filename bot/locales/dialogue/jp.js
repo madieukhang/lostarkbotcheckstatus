@@ -237,7 +237,7 @@ export default {
       autoPinnedWelcome: '自動チェックのピン留め案内', notifyPinnedWelcome: '通知のピン留め案内', dailyCleanup: '毎日の自動チェックお掃除', notifyCleanup: '通知の自動お掃除', publicLanguage: '公開言語',
       setViaSetup: '/la-setup で設定', fromEnv: '既定の設定から', notConfigured: '未設定', scopeHint: '`/la-list add type:black` で範囲を省略すると {scope} を使います',
       notificationsOn: '**有効**\n他サーバーの変更通知を受信', notificationsOff: '**無効**\n他サーバーの変更通知を受信しません',
-      pinMissing: 'まだ追跡していません · /la-setup config action:{action} を実行', cleanupActive: '**毎日 00:00 Asia/Ho_Chi_Minh**\n最終完了: {last}',
+      pinMissing: 'まだ追跡していません · /la-setup config action:{action} を実行', jumpToMessage: 'メッセージを開く', cleanupActive: '**毎日 00:00 Asia/Ho_Chi_Minh**\n最終完了: {last}',
       cleanupDisabled: '**このサーバーでは無効**\n自動チェックは動作し、通常のメッセージは残りますの', cleanupNoChannel: '掃除する保存済み自動チェックチャンネルがありませんの', notifyCleanupActive: '**30分ごと**\n最終完了: {last}', notifyCleanupDisabled: '**このサーバーでは無効**\n通知カードは残りますの', notifyCleanupNoChannel: '掃除する保存済み通知チャンネルがありませんの', notYet: 'まだですの', lastUpdated: '最終更新 {user} · {time}',
       noPersisted: 'サーバー固有の設定はまだありませんの · 既定値を表示中',
     },
