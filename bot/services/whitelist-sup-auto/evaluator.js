@@ -485,18 +485,12 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   );
   if (!buffResult.ok) return buffResult;
 
-  let matchedBranch = buffResult.passed ? 'primary' : null;
-  if (!matchedBranch) {
-    const altResult = evaluateAltBranchBuffs(
-      specCheck.className,
-      candidate?.dpsRows,
-      config.altBranch,
-      options,
-    );
-    if (altResult && !altResult.ok) return altResult;
-    if (altResult?.passed) matchedBranch = 'alt';
-  }
-  if (!matchedBranch) {
+  // The alternate branch is read only when the class thresholds miss.
+  const altResult = buffResult.passed
+    ? null
+    : evaluateAltBranchBuffs(specCheck.className, candidate?.dpsRows, config.altBranch, options);
+  if (altResult && !altResult.ok) return altResult;
+  if (!buffResult.passed && !altResult?.passed) {
     return {
       ok: false,
       reason: 'below_threshold',
@@ -508,7 +502,7 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   return {
     ok: true,
     passed: true,
-    matchedBranch,
+    matchedBranch: buffResult.passed ? 'primary' : 'alt',
     raidLabel: raid.label,
     requiredGates: raid.gates,
     gate,
