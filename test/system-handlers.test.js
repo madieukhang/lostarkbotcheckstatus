@@ -10,6 +10,7 @@ const { createSystemHandlers, resolveSystemHealth } = await import('../bot/handl
 const { STATUS } = await import('../bot/monitor/serverStatus.js');
 const { COLORS } = await import('../bot/utils/ui.js');
 const { default: UserPreference } = await import('../bot/models/UserPreference.js');
+const { MessageFlags } = await import('discord.js');
 
 function createInteractionRecorder(userId) {
   const calls = [];
@@ -86,7 +87,7 @@ test('system status uses a public deferred embed reply', async (t) => {
   );
 });
 
-test('system reset uses the shared alert edit path after public defer', async (t) => {
+test('system reset answers privately through the shared alert edit path', async (t) => {
   mockEnglishPreference(t);
   const { calls, interaction } = createInteractionRecorder('senior-1');
   let resetCalled = false;
@@ -102,7 +103,7 @@ test('system reset uses the shared alert edit path after public defer', async (t
   await handlers.handleResetCommand(interaction);
 
   assert.equal(resetCalled, true);
-  assert.deepEqual(calls[0], { method: 'deferReply', args: [] });
+  assert.deepEqual(calls[0], { method: 'deferReply', args: [{ flags: MessageFlags.Ephemeral }] });
   assert.equal(calls[1].method, 'editReply');
   assert.equal(calls[1].payload.embeds.length, 1);
 });
@@ -123,7 +124,8 @@ test('system reset is senior-only: strangers never reach resetState', async (t) 
   await handlers.handleResetCommand(interaction);
 
   assert.equal(resetCalled, false);
-  assert.deepEqual(calls[0], { method: 'deferReply', args: [] });
+  // The refusal stays private, as in /la-stats, which shares the senior gate.
+  assert.deepEqual(calls[0], { method: 'deferReply', args: [{ flags: MessageFlags.Ephemeral }] });
   assert.equal(calls[1].method, 'editReply');
   assert.equal(calls[1].payload.embeds.length, 1);
 });

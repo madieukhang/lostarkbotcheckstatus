@@ -4,7 +4,7 @@ import { connectDB } from '../../db.js';
 import { STATUS } from '../../monitor/serverStatus.js';
 import { COLORS, ICONS, relativeTime } from '../../utils/ui.js';
 import { NoticeKind } from '../../utils/alertEmbed.js';
-import { deferReply, editAlert, editEmbed } from '../../utils/interactionReplies.js';
+import { deferEphemeralReply, deferReply, editAlert, editEmbed } from '../../utils/interactionReplies.js';
 import { rejectNonSenior } from '../../utils/seniorGate.js';
 import UserPreference from '../../models/UserPreference.js';
 import { getUserLanguage, t } from '../../services/i18n/index.js';
@@ -138,7 +138,9 @@ export function createSystemHandlers({ checkStatus, resetState, client, connectD
   }
 
   async function handleResetCommand(interaction) {
-    await deferReply(interaction);
+    // Private like /la-stats: the senior refusal and the reset confirmation
+    // are for the caller, not the channel.
+    await deferEphemeralReply(interaction);
     await connectDBFn();
     const lang = await getUserLanguage(interaction.user?.id, { UserPreferenceModel: UserPreference });
     // /la-reset wipes the shared monitor state.

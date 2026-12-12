@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-reset` now answers privately, like `/la-stats`: the senior-only refusal and the reset confirmation no longer post to the channel.
+
 - Support auto-whitelist and cards: unedited auto-whitelist approvals now keep their Reason field on Notify broadcasts with an auto-added title, the default reason picks from 7 playful Artist-voice variants without repeating the raid name or gate list, and Notify / decided approval cards show the exact Discord calendar date alongside the relative time.
 
 - Database: `/la-list` and `/la-evidence` autocomplete now queries an indexed lowercase `nameKey` field (backfilled automatically on startup and kept in sync on creates, moves, and renames) using a bounded prefix index scan instead of case-insensitive regex.
