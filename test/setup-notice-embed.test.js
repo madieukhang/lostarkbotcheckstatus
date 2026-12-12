@@ -81,3 +81,10 @@ test('a channel set result names the channel in its description and offers the c
   assert.equal(notify.fields[2].value, '`/la-setup config action:notify-cleanup-off`');
   assert.doesNotMatch(notify.description, /⚠️/);
 });
+
+test('a failed repin of an existing guide says the old pin was kept, not that none was created', () => {
+  const text = welcomeOutcomeText({ pinned: false, persisted: false, hadOwnedWelcomePin: true }, 'en');
+
+  assert.ok(text.includes(t('dialogue.setup.welcomeFailed', 'en')));
+  assert.equal(text.includes(t('dialogue.setup.welcomeCreateFailed', 'en')), false);
+});
