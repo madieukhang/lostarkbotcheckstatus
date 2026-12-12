@@ -165,6 +165,32 @@ test('/la-setup autocomplete reuses guild config until setup invalidates it', as
   assert.ok(!choices.includes('cleanup-on'));
 });
 
+test('/la-setup action autocomplete names actions in the caller cached language', async (t) => {
+  const { default: GuildConfig } = await import('../bot/models/GuildConfig.js');
+  const { default: UserPreference } = await import('../bot/models/UserPreference.js');
+  const { invalidateGuildConfig } = await import('../bot/utils/scope.js');
+  const { createAutocompleteRoutes } = await import('../bot/app/interaction-router.js');
+  const { clearUserLanguageCache, getUserLanguage, t: translate } = await import('../bot/services/i18n/index.js');
+  const guildId = 'setup-autocomplete-language';
+  clearUserLanguageCache();
+  t.after(() => { invalidateGuildConfig(guildId); clearUserLanguageCache(); });
+  t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({}) }));
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'vi' }) }));
+  // An earlier command by the same admin has already put vi in the cache.
+  await getUserLanguage('admin-vi', { UserPreferenceModel: UserPreference });
+
+  let choices;
+  await createAutocompleteRoutes()['la-setup']({
+    guild: { id: guildId },
+    user: { id: 'admin-vi' },
+    options: { getFocused: () => ({ name: 'action', value: '' }) },
+    respond: async (value) => { choices = value; },
+  });
+
+  const show = choices.find((choice) => choice.value === 'show');
+  assert.equal(show.name, translate('dialogue.setup.actions.show', 'vi'));
+});
+
 test('interaction router refuses a repeated costly command and form submit before their handlers run', async (t) => {
   const { resetCommandCooldowns } = await import('../bot/app/commandCooldowns.js');
   const { LIST_FORM_IDS } = await import('../bot/handlers/list/form/fields.js');

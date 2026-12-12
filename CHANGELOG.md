@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-setup` action suggestions now show in the admin's language (vi, jp) instead of always English; typing an action value in English still matches.
+
 - `/la-setup config action:show`: the link to the pinned welcome message is now labelled in the viewer language instead of always "Jump to message".
 
 - English `/la-help`: the "Lists" overview group no longer loses the end of its last line (it was 1032 characters against the 1024-character field limit); a test now holds every group in every language under the limit.

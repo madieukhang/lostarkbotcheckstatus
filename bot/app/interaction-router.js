@@ -144,9 +144,14 @@ export function createAutocompleteRoutes() {
         autoChannelSet: Boolean(cfg?.autoCheckChannelId),
         notifyChannelSet: Boolean(cfg?.listNotifyChannelId),
       };
-      await interaction.respond(
-        buildSetupActionChoices({ needle: focused.value, state, t, lang: 'en' })
-      );
+      // The cached language is a synchronous read, so typing pays no extra
+      // database round trip; a cold cache falls back to the default.
+      await interaction.respond(buildSetupActionChoices({
+        needle: focused.value,
+        state,
+        t,
+        lang: getCachedUserLanguage(interaction.user?.id),
+      }));
     },
   };
 }
