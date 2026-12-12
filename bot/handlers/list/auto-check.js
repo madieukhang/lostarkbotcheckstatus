@@ -16,36 +16,41 @@ import {
   extractNamesFromImage,
   checkNamesAgainstLists,
   formatCheckResults,
-  isCharacterIdentityVerified,
   partitionListCheckResultsByVerification,
   OCR_QUEUE_FULL_CODE,
 } from '../../services/list-check/service.js';
 import { createNameSuggestionContext } from '../../services/roster/search.js';
 import { getGuildConfig } from '../../utils/scope.js';
-import { createCooldownStore } from '../../utils/cooldownStore.js';
 import { buildAlertEmbed, NoticeKind } from '../../utils/alertEmbed.js';
 import { buildListCheckEmbed } from '../../utils/listCheckEmbed.js';
-import {
-  isValidCharacterName,
-  normalizeCharacterName,
-  normalizeNameKey,
-} from '../../utils/names.js';
+import { normalizeNameKey } from '../../utils/names.js';
 import { getGuildLanguage, t, tPick } from '../../services/i18n/index.js';
 import { buildAutoCheckEvidenceRow, buildQueueFullAlert } from './check/index.js';
 import { buildQuickAddRow } from './quickadd/index.js';
 import { runRosterLookup } from '../roster/command.js';
 import { isOfficerOrSenior } from '../../utils/approverRoles.js';
+import {
+  AUTO_CHECK_MAX_IMAGES,
+  claimAutoCheckMessage,
+  completeAutoCheckMessage,
+  isQuickAddCandidate,
+  resetMessageDedupeForTest,
+  resolveAutoCheckRequest,
+  userCooldowns,
+} from './auto-check/parseAndDedupe.js';
+
+export {
+  parseAutoCheckText,
+  parseAutoRosterText,
+  claimAutoCheckMessage,
+  completeAutoCheckMessage,
+  isQuickAddCandidate,
+} from './auto-check/parseAndDedupe.js';
 
 /** Env-based channel set (global fallback) */
 const envChannelSet = new Set(config.autoCheckChannelIds);
 
-const COOLDOWN_MS = 10_000; // 10 seconds between checks per user
-const userCooldowns = createCooldownStore(COOLDOWN_MS);
-const processedMessages = new Map(); // messageId -> timestamp
-const inFlightMessages = new Set();
-const MESSAGE_DEDUPE_TTL_MS = 10 * 60 * 1000;
 const AUTO_CHECK_MAX_BATCH_NAMES = 24;
-const AUTO_CHECK_MAX_IMAGES = 3;
 const AUTO_CHECK_MAX_IMAGE_REQUESTS = 8;
 // One member's screenshots, running or waiting, so a single poster cannot
 // fill the shared queue for every other server. Officers and seniors are
@@ -71,114 +76,12 @@ let queuedImageRequestCount = 0;
 const queuedImageRequestsByUser = new Map();
 
 /**
- * Parse an explicit auto-check text request. Bare names and words such as
- * `checkmate` are intentionally ignored so ordinary channel chatter cannot
- * trigger list checks.
- * @param {string} content
- * @returns {null|{names: string[], invalidTokens: string[]}}
- */
-export function parseAutoCheckText(content) {
-  const raw = String(content || '').trim();
-  if (!/^check(?=$|[\s:])/iu.test(raw)) return null;
-
-  const payload = raw.slice('check'.length).replace(/^\s*:\s*/u, '').trim();
-  if (!payload) return { names: [], invalidTokens: [] };
-
-  const tokens = payload.split(/[\s,;]+/u).filter(Boolean);
-  const names = [];
-  const invalidTokens = [];
-  const seen = new Set();
-
-  for (const token of tokens) {
-    if (!isValidCharacterName(token)) {
-      invalidTokens.push(token);
-      continue;
-    }
-    const name = normalizeCharacterName(token);
-    const key = normalizeNameKey(name);
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    names.push(name);
-  }
-
-  return { names, invalidTokens };
-}
-
-/**
- * Parse an explicit auto-check roster request (`roster NameOne` or
- * `roster: NameOne`). The raw payload is validated before normalization,
- * which would otherwise join `Alpha Beta` into one name.
- * @param {string} content - message text
- * @returns {null|{name: string|null}} null when the text is not a roster
- *   request; `name` is null unless the payload is exactly one valid name
- */
-export function parseAutoRosterText(content) {
-  const raw = String(content || '').trim();
-  if (!/^roster(?=$|[\s:])/iu.test(raw)) return null;
-  const payload = raw.slice('roster'.length).replace(/^\s*:\s*/u, '').trim();
-  return {
-    name: isValidCharacterName(payload) ? normalizeCharacterName(payload) : null,
-  };
-}
-
-function pruneProcessedMessages(now = Date.now()) {
-  for (const [messageId, ts] of processedMessages) {
-    if (now - ts > MESSAGE_DEDUPE_TTL_MS) {
-      processedMessages.delete(messageId);
-    }
-  }
-}
-
-/**
- * Reserve a message for auto-check processing. Returns true when the
- * caller has exclusive ownership and should proceed, false when the
- * message is already in flight or has been processed within the TTL
- * window. Discord can deliver MessageCreate twice (gateway retries +
- * duplicate listeners in dev); this guard prevents duplicate OCR/text checks
- * for the same source message.
- * @param {string} messageId - Discord message snowflake
- * @param {number} [now=Date.now()] - timestamp override for tests
- * @returns {boolean} true if claimed, false if already claimed/processed
- */
-export function claimAutoCheckMessage(messageId, now = Date.now()) {
-  if (!messageId) return true;
-  pruneProcessedMessages(now);
-  if (inFlightMessages.has(messageId) || processedMessages.has(messageId)) {
-    return false;
-  }
-  inFlightMessages.add(messageId);
-  return true;
-}
-
-/**
- * Release a previously claimed message. Pass `processed: false` for
- * early-exit paths (image-less, off-channel, no OCR names) so the
- * message can be re-claimed if it arrives again instead of being
- * locked out for the dedupe TTL.
- * @param {string} messageId - Discord message snowflake claimed earlier
- * @param {object} [options]
- * @param {boolean} [options.processed=true] - mark as processed (default true)
- * @param {number} [options.now=Date.now()] - timestamp override for tests
- * @returns {void}
- */
-export function completeAutoCheckMessage(messageId, options = {}) {
-  if (!messageId) return;
-  const { processed = true, now = Date.now() } = options;
-  inFlightMessages.delete(messageId);
-  if (processed) {
-    processedMessages.set(messageId, now);
-  }
-}
-
-/**
  * Wipe in-memory dedupe + cooldown state. Test seam only · lets each
  * test run start from a clean slate without restarting the module.
  * @returns {void}
  */
 export function resetAutoCheckDedupeForTest() {
-  processedMessages.clear();
-  inFlightMessages.clear();
-  userCooldowns.clear();
+  resetMessageDedupeForTest();
   imageRequestQueueTail = Promise.resolve();
   queuedImageRequestCount = 0;
   queuedImageRequestsByUser.clear();
@@ -232,20 +135,6 @@ async function runQueuedImageRequest(task, onQueued, userId = '') {
     releaseSlot();
     if (queuedImageRequestCount === 0) imageRequestQueueTail = Promise.resolve();
   }
-}
-
-/**
- * Keep Quick Add limited to verified characters that have no existing list
- * record. This prevents raw OCR/text noise from becoming a moderation entry.
- * @param {object} result - verified list-check result
- * @returns {boolean} true when the character is eligible for Quick Add
- */
-export function isQuickAddCandidate(result) {
-  return isCharacterIdentityVerified(result)
-    && !result.blackEntry
-    && !result.whiteEntry
-    && !result.watchEntry
-    && !result.trustedEntry;
 }
 
 /**
@@ -310,24 +199,6 @@ export function createAutoCheckMessageHandler({
   imageChecksEnabled = Boolean(config.geminiApiKey),
   waitFn = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs)),
 } = {}) {
-  function resolveRequest(message) {
-    const rosterRequest = parseAutoRosterText(message.content);
-    if (rosterRequest) return { images: [], rosterRequest };
-    const imageAttachments = message.attachments.filter(
-      (attachment) => attachment.contentType?.startsWith('image/')
-    );
-    const allImages = [...imageAttachments.values()];
-    const images = allImages.slice(0, AUTO_CHECK_MAX_IMAGES);
-    const textRequest = images.length > 0 ? null : parseAutoCheckText(message.content);
-    if (images.length === 0 && !textRequest) return null;
-    if (images.length > 0 && !imageChecksEnabled) return null;
-    return {
-      images,
-      textRequest,
-      ignoredImageCount: allImages.length - images.length,
-    };
-  }
-
   async function removeSearchReaction(message) {
     await message.reactions.cache.get('🔍')?.users.remove(client.user.id).catch(() => {});
   }
@@ -648,7 +519,7 @@ export function createAutoCheckMessageHandler({
   return async function handleAutoCheckMessage(message) {
     if (message.author.bot) return;
     if (!message.guild) return;
-    const request = resolveRequest(message);
+    const request = resolveAutoCheckRequest(message, { imageChecksEnabled });
     if (!request) return;
     if (!claimAutoCheckMessage(message.id)) return;
     let shouldRememberMessage = false;
