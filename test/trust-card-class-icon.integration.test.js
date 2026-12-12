@@ -45,6 +45,7 @@ test('removing a trusted user shows its class from the roster snapshot', async (
   const embed = await runTrust(t, { action: 'remove', name: 'Trustgone' });
 
   assert.ok(embed.fields[0].value.startsWith('Berserker [Trustgone]('), embed.fields[0].value);
+  assert.match(embed.fields[2].value, /^<t:\d+:R>$/, `Trusted since should format addedAt, got: ${embed.fields[2].value}`);
 });
 
 test('trusting a user shows its class from the roster just read', async (t) => {

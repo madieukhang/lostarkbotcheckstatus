@@ -98,9 +98,10 @@ async function fetchRosterCharacters(name, deep) {
 
   const html = await readBibleText(response);
   const document = await parseRosterDocument(html);
-  // The in-game server rides in the same SSR payload this page already
-  // carries, so reading it here costs nothing extra.
-  const world = parseCharacterMetaFromHtml(html)?.world || '';
+  // The in-game server and character meta ride in the same SSR payload this
+  // page already carries, so reading them here avoids a second meta round-trip.
+  const parsedMeta = parseCharacterMetaFromHtml(html);
+  const world = parsedMeta?.world || '';
   // The server belongs to the roster; carrying it on each character lets the
   // cards built from them show it without threading a separate argument
   // through every builder.
@@ -108,6 +109,7 @@ async function fetchRosterCharacters(name, deep) {
   return {
     characters: stampRosterWorld(characters, world),
     world,
+    meta: parsedMeta || null,
   };
 }
 
@@ -154,6 +156,9 @@ export async function loadVisibleRosterMatches(characters, guildId, {
   const checkNames = characters
     .filter((character) => parseItemLevel(character.itemLevel) >= MIN_TRACKED_ITEM_LEVEL)
     .map((character) => character.name);
+  if (checkNames.length === 0) {
+    return { blacklist: null, whitelist: null, watchlist: null, trusted: null };
+  }
   const [blacklist, whitelist, watchlist, trusted] = await Promise.all([
     checkBlacklist(checkNames, { guildId }),
     checkWhitelist(checkNames),
@@ -276,7 +281,7 @@ function notifyVisibleDeepCompletion({ interaction, replyEditor, visibleDeep, na
   }).catch(() => {});
 }
 
-async function handleVisibleRosterResult({ interaction, guildId, replyEditor, name, deep, deepOptions, characters, lang, world = '' }) {
+async function handleVisibleRosterResult({ interaction, guildId, replyEditor, name, deep, deepOptions, characters, lang, world = '', meta = null }) {
   await connectDB();
   const previousSnapshotsPromise = loadPreviousSnapshotMap(characters).then(previousSnapshots => {
     // Capture old stats before writing; list lookup failure must not prevent
@@ -307,6 +312,9 @@ async function handleVisibleRosterResult({ interaction, guildId, replyEditor, na
       name,
       deepOptions,
       embed: presentation.embed,
+      meta,
+      evidenceRows: presentation.evidenceRows,
+      lang,
     })
     : { resultEmbed: null, components: [], result: null, meta: null };
 
@@ -374,12 +382,15 @@ export async function runRosterLookup({
     ? Promise.resolve(requestedLang)
     : getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
   try {
-    const [lang, { characters, world }] = await Promise.all([
+    const [lang, { characters, world, meta }] = await Promise.all([
       languagePromise,
       fetchRoster(name, deep),
     ]);
     const render = characters.length === 0 ? renderHidden : renderVisible;
-    const rendered = await render({ interaction, guildId, replyEditor, name, deep, deepOptions, characters, lang, world });
+    const rendered = await render({
+      interaction, guildId, replyEditor, name, deep, deepOptions, characters, lang, world,
+      ...(meta !== undefined ? { meta } : {}),
+    });
     return rendered !== false;
   } catch (err) {
     const lang = await languagePromise;

@@ -147,7 +147,11 @@ export async function resolveEnrichTargetVisibility({
   saveSnapshotsFn = saveRosterSnapshotsBestEffort,
 }) {
   if (existingSession?.targetIsHidden !== undefined) {
-    return { ok: true, targetIsHidden: existingSession.targetIsHidden };
+    return {
+      ok: true,
+      targetIsHidden: existingSession.targetIsHidden,
+      ...(existingSession.meta ? { meta: existingSession.meta } : {}),
+    };
   }
   const probe = await buildRosterCharactersFn(name, {
     hiddenRosterFallback: true,
@@ -155,14 +159,18 @@ export async function resolveEnrichTargetVisibility({
   });
   if (probe.hasValidRoster) {
     await saveSnapshotsFn(probe.rosterCharacters, name, { label: '[enrich]' });
-    return { ok: true, targetIsHidden: probe.rosterVisibility === 'hidden' };
+    return {
+      ok: true,
+      targetIsHidden: probe.rosterVisibility === 'hidden',
+      ...(probe.targetMeta ? { meta: probe.targetMeta } : {}),
+    };
   }
   await editEnrichError(replyEditor, 'dialogue.enrich.profileMissing', lang, { name });
   return { ok: false };
 }
 
-async function resolveEnrichMeta({ name, existingSession, lang, replyEditor }) {
-  const meta = existingSession?.meta || await fetchCharacterMeta(name, {
+async function resolveEnrichMeta({ name, existingSession, preloadedMeta = null, lang, replyEditor }) {
+  const meta = existingSession?.meta || preloadedMeta || await fetchCharacterMeta(name, {
     timeoutMs: config.strongholdDeepCandidateTimeoutMs,
     viaWorker: true,
   });
@@ -198,14 +206,22 @@ export async function loadEnrichTarget({ name, guildId, existingSession, lang, r
   });
   if (!visibility.ok) return null;
 
-  const meta = await resolveEnrichMeta({ name, existingSession, lang, replyEditor });
+  const meta = await resolveEnrichMeta({
+    name,
+    existingSession,
+    preloadedMeta: visibility.meta,
+    lang,
+    replyEditor,
+  });
   if (!meta) return null;
 
-  const guildMembers = await fetchGuildMembers(name, {
-    timeoutMs: config.strongholdDeepCandidateTimeoutMs,
-    cacheKey: meta.guildName,
-    viaWorker: true,
-  });
+  const guildMembers = existingSession?.guildMembers?.length > 0
+    ? existingSession.guildMembers
+    : await fetchGuildMembers(name, {
+      timeoutMs: config.strongholdDeepCandidateTimeoutMs,
+      cacheKey: meta.guildName,
+      viaWorker: true,
+    });
   if (guildMembers?.length > 0) {
     return { found, meta, guildMembers, targetIsHidden: visibility.targetIsHidden };
   }
@@ -472,6 +488,7 @@ export function persistEnrichSession({
   interaction,
   found,
   meta,
+  guildMembers = [],
   targetIsHidden,
   resolvedCap,
   existingSession,
@@ -479,6 +496,9 @@ export function persistEnrichSession({
 }) {
   if (existingSession) {
     Object.assign(existingSession, sessionProgress);
+    if (guildMembers.length > 0 && !existingSession.guildMembers?.length) {
+      existingSession.guildMembers = guildMembers;
+    }
     return touchEnrichSession(existingSession.sessionId) || existingSession;
   }
   return createEnrichSession({
@@ -491,6 +511,7 @@ export function persistEnrichSession({
       strongholdName: meta.strongholdName,
       rosterLevel: meta.rosterLevel,
     },
+    guildMembers,
     targetIsHidden,
     cap: resolvedCap,
     ...sessionProgress,

@@ -45,7 +45,8 @@ import { resolveRosterScanOutcome } from './completion.js';
 import { buildDeepScanNotRunNotice, buildDeepScanStoppedNotice, buildRosterDeepScanResult } from './deepResult.js';
 
 async function loadGuildListHits(guildMembers, guildId) {
-  const memberNames = guildMembers.map((member) => member.name);
+  const memberNames = guildMembers.map((member) => member.name).filter(Boolean);
+  if (memberNames.length === 0) return { black: [], white: [] };
   const memberNameQuery = buildNameRosterQuery(memberNames);
   const [black, white] = await Promise.all([
     Blacklist.find(buildBlacklistQuery(memberNameQuery, guildId || ''))

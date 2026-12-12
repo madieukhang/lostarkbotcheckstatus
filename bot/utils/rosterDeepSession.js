@@ -45,6 +45,7 @@ export function buildRosterContinuationSessionPayload({
   altResult,
   cap,
   primaryEmbedJSON,
+  evidenceRows = [],
 }) {
   return {
     callerId,
@@ -62,6 +63,7 @@ export function buildRosterContinuationSessionPayload({
       rateLimitRetries: altResult.rateLimitRetries || 0,
     },
     primaryEmbedJSON,
+    evidenceRows,
   };
 }
 

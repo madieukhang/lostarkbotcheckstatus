@@ -134,6 +134,7 @@ async function buildRosterCharactersOnce(name, options) {
   let targetCombatScore = null;
   let rosterVisibility = 'missing';
   let rosterCharacters = [];
+  let targetMeta = null;
 
   try {
     const targetUrl = `https://lostark.bible/character/NA/${encodeURIComponent(name)}/roster`;
@@ -151,7 +152,8 @@ async function buildRosterCharactersOnce(name, options) {
       // The server is a property of the roster, not of each character, so
       // it is read once and stamped onto every record · that is the shape
       // upsertRosterSnapshots stores and every card reads back.
-      const world = parseCharacterMetaFromHtml(html)?.world || '';
+      targetMeta = parseCharacterMetaFromHtml(html) || null;
+      const world = targetMeta?.world || '';
       const rosterChars = stampRosterWorld(
         await parseRosterCharactersFromHtml(html, document),
         world
@@ -192,6 +194,7 @@ async function buildRosterCharactersOnce(name, options) {
         });
         if (!meta) failReason = metaFailure;
         if (meta) {
+          targetMeta = meta;
           hasValidRoster = true;
           rosterVisibility = 'hidden';
           targetItemLevel = meta.itemLevel ?? await inferHiddenRosterItemLevel(name, options);
@@ -214,5 +217,6 @@ async function buildRosterCharactersOnce(name, options) {
     targetCombatScore,
     rosterVisibility,
     rosterCharacters,
+    targetMeta,
   };
 }

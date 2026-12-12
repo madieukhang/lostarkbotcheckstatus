@@ -176,6 +176,7 @@ export function createEnrichHandlers({ services }) {
       interaction,
       found: target.found,
       meta: target.meta,
+      guildMembers: target.guildMembers,
       targetIsHidden: target.targetIsHidden,
       resolvedCap,
       existingSession,

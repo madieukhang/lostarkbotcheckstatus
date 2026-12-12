@@ -90,6 +90,7 @@ export function buildRosterDeepScanResult({
   altResult,
   cap,
   primaryEmbed,
+  evidenceRows = [],
   canContinue = true,
   lang,
 }) {
@@ -114,6 +115,7 @@ export function buildRosterDeepScanResult({
     altResult,
     cap,
     primaryEmbedJSON: primaryEmbed.toJSON(),
+    evidenceRows: evidenceRows.map((row) => (typeof row?.toJSON === 'function' ? row.toJSON() : row)),
   });
   const buttonRow = buildScanResultButtons({
     kind: 'roster',

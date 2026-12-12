@@ -40,9 +40,18 @@ import { buildRosterDeepScanResult } from './deepResult.js';
  *   result), continuation controls, and scan context. `guildMembersUnavailable`
  *   is true when the guild member fetch failed.
  */
-export async function runVisibleRosterDeepScan({ interaction, replyEditor, name, deepOptions, embed }) {
+export async function runVisibleRosterDeepScan({
+  interaction,
+  replyEditor,
+  name,
+  deepOptions,
+  embed,
+  meta: preloadedMeta = null,
+  evidenceRows = [],
+  lang: requestedLang,
+}) {
   await connectDB();
-  const lang = await getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
+  const lang = requestedLang || await getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
   // Returned to the caller, which sends the completion DM from them.
   let visibleDeepResult = null;
   let visibleDeepMeta = null;
@@ -60,7 +69,7 @@ export async function runVisibleRosterDeepScan({ interaction, replyEditor, name,
     // with guild context (member count, name) before
     // the candidate fan-out starts. The detector skips its own
     // internal target/guild fetches when both are pre-supplied.
-    const visMeta = await fetchCharacterMeta(name, {
+    const visMeta = preloadedMeta || await fetchCharacterMeta(name, {
       timeoutMs: config.strongholdDeepCandidateTimeoutMs,
       viaWorker: true,
     });
@@ -128,6 +137,7 @@ export async function runVisibleRosterDeepScan({ interaction, replyEditor, name,
       altResult,
       cap: deepOptions.candidateLimit ?? config.strongholdDeepCandidateLimit,
       primaryEmbed: embed,
+      evidenceRows,
       canContinue: Boolean(hasGuildContext),
       lang,
     });

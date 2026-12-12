@@ -154,7 +154,7 @@ function buildContinuationPayload(session, cumulativeResult, primaryEmbed, lang)
     }),
     lang,
   });
-  const components = [];
+  const components = [...(session.evidenceRows || [])];
   if (state.hasRemaining) {
     const row = buildScanResultButtons({
       kind: 'roster',
@@ -168,7 +168,7 @@ function buildContinuationPayload(session, cumulativeResult, primaryEmbed, lang)
     clearRosterDeepSession(session.sessionId);
   }
   return {
-    payload: { content: null, embeds: [primaryEmbed, resultEmbed], components },
+    payload: { content: null, embeds: [primaryEmbed, resultEmbed], components: components.slice(0, 5) },
     hasRemaining: state.hasRemaining,
   };
 }
@@ -238,12 +238,16 @@ export async function handleRosterDeepContinueButton(interaction) {
             tip: t('dialogue.scan.stopped.retry', lang),
           }),
         ],
-        components: [],
+        components: (session.evidenceRows || []).slice(0, 5),
       }).catch(() => {});
       return;
     }
     if (!scan.result) {
-      await replyEditor.edit({ content: null, embeds: [primaryEmbed], components: [] }).catch(() => {});
+      await replyEditor.edit({
+        content: null,
+        embeds: [primaryEmbed],
+        components: (session.evidenceRows || []).slice(0, 5),
+      }).catch(() => {});
       return;
     }
     const cumulativeResult = mergeContinuationScanResult(session, scan.result);

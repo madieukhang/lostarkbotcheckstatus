@@ -31,8 +31,9 @@ import {
 import { buildOfficerOnlyAlert, isOfficerOrSenior } from '../helpers.js';
 
 function buildRemovedTrustEmbed(deleted, interaction, lang, record) {
-  const trustedSince = deleted.createdAt
-    ? relativeTime(deleted.createdAt)
+  const addedTimestamp = deleted.addedAt || deleted.createdAt;
+  const trustedSince = addedTimestamp
+    ? relativeTime(addedTimestamp)
     : t('dialogue.trust.removed.unknown', lang);
   return buildAlertEmbed({
     severity: AlertSeverity.WARNING,
@@ -78,24 +79,17 @@ async function findRosterTrustConflict(existing, allCharacters) {
   const query = existing
     ? { $and: [buildNameRosterQuery(allCharacters), { _id: { $ne: existing._id } }] }
     : buildNameRosterQuery(allCharacters);
-  return TrustedUser.findOne(query).collation(CASE_INSENSITIVE_COLLATION);
+  return TrustedUser.findOne(query).collation(CASE_INSENSITIVE_COLLATION).lean();
 }
 
-async function rejectBlacklistedTrust(interaction, name, allCharacters, lang) {
-  const guildId = interaction.guild?.id || '';
+async function findBlacklistedTrustEntry(guildId, allCharacters) {
   const entries = await Blacklist.find(
     buildBlacklistQuery(buildNameRosterQuery(allCharacters), guildId)
   ).collation(CASE_INSENSITIVE_COLLATION).lean();
-  const blacklisted = pickPreferredListEntry(entries, allCharacters, {
+  return pickPreferredListEntry(entries, allCharacters, {
     preferServerScope: true,
     preferredGuildId: guildId,
   });
-  if (!blacklisted) return false;
-  await editAlert(interaction, {
-    kind: NoticeKind.INPUT,
-    ...t('dialogue.trust.blacklisted', lang, { name, matched: blacklisted.name }),
-  });
-  return true;
 }
 
 async function saveTrustedEntry({ existing, name, reason, allCharacters, rosterResult, rosterKept, interaction }, TrustedUserModel) {
@@ -205,7 +199,8 @@ function buildTrustSuccessEmbed(args) {
 
 async function handleTrustAddition(interaction, name, reason, lang) {
   const existing = await TrustedUser.findOne(buildNameRosterQuery([name]))
-    .collation(CASE_INSENSITIVE_COLLATION);
+    .collation(CASE_INSENSITIVE_COLLATION)
+    .lean();
   if (existing && normalizeNameKey(existing.name) !== normalizeNameKey(name)) {
     await replyExistingTrust(interaction, name, existing, lang);
     return;
@@ -217,12 +212,22 @@ async function handleTrustAddition(interaction, name, reason, lang) {
   const rosterKept = Boolean(existing) && rosterResult?.rosterVisibility !== 'visible';
   const listedNames = rosterResult?.hasValidRoster ? rosterResult.allCharacters : [];
   const allCharacters = normalizeRosterNames(name, rosterKept ? existing.allCharacters : listedNames);
-  const conflict = await findRosterTrustConflict(existing, allCharacters);
+  const guildId = interaction.guild?.id || '';
+  const [conflict, blacklisted] = await Promise.all([
+    findRosterTrustConflict(existing, allCharacters),
+    existing ? Promise.resolve(null) : findBlacklistedTrustEntry(guildId, allCharacters),
+  ]);
   if (conflict) {
     await replyExistingTrust(interaction, name, conflict, lang);
     return;
   }
-  if (!existing && await rejectBlacklistedTrust(interaction, name, allCharacters, lang)) return;
+  if (blacklisted) {
+    await editAlert(interaction, {
+      kind: NoticeKind.INPUT,
+      ...t('dialogue.trust.blacklisted', lang, { name, matched: blacklisted.name }),
+    });
+    return;
+  }
 
   await persistTrustedRoster({
     existing,

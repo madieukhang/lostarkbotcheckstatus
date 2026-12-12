@@ -19,7 +19,7 @@ const { rejectNonSenior } = await import('../bot/utils/seniorGate.js');
 const { buildStrongholdScanLimitEmbed } = await import('../bot/utils/strongholdScanGate.js');
 const { createSystemHandlers } = await import('../bot/handlers/system/index.js');
 const { handleSyncImagesAction } = await import('../bot/handlers/setup/syncImages.js');
-const { handleRosterCommand, runRosterLookup } = await import('../bot/handlers/roster/command.js');
+const { handleRosterCommand, loadVisibleRosterMatches, runRosterLookup } = await import('../bot/handlers/roster/command.js');
 const { bibleClient } = await import('../bot/services/roster/index.js');
 const { handleRosterDeepContinueButton } = await import('../bot/handlers/roster/deepContinue.js');
 const { buildDeepScanStoppedNotice } = await import('../bot/handlers/roster/deepResult.js');
@@ -263,4 +263,39 @@ test('a stopped deep scan is busy, with the retry step as a tip or the roster no
 
   const unknown = buildDeepScanStoppedNotice({ name: 'Alpha', error: null, lang: 'en' }).toJSON();
   assert.ok(unknown.description.includes(t('dialogue.scan.unexpectedError', 'en')), unknown.description);
+});
+
+test('loadVisibleRosterMatches skips all DB queries when no character meets the item level floor', async () => {
+  const fail = () => { throw new Error('unexpected DB query'); };
+  const matches = await loadVisibleRosterMatches(
+    [{ name: 'Lowbie', itemLevel: 1000 }],
+    'guild-1',
+    {
+      checkBlacklist: fail,
+      checkWhitelist: fail,
+      WatchlistModel: { findOne: fail },
+      TrustedUserModel: { findOne: fail },
+    },
+  );
+  assert.deepEqual(matches, { blacklist: null, whitelist: null, watchlist: null, trusted: null });
+});
+
+test('rosterDeepSession stores evidenceRows so Continue does not lose View Evidence buttons', () => {
+  const evidenceRow = { type: 1, components: [{ type: 2, custom_id: 'roster_evidence:black:abc' }] };
+  const session = createRosterContinuationSession({
+    callerId: 'owner-1',
+    targetName: 'Alpha',
+    isHidden: false,
+    meta: { guildName: 'G' },
+    guildMembers: [],
+    altResult: {},
+    cap: 10,
+    primaryEmbedJSON: { title: 'Roster' },
+    evidenceRows: [evidenceRow],
+  });
+  try {
+    assert.deepEqual(session.evidenceRows, [evidenceRow]);
+  } finally {
+    clearRosterDeepSession(session.sessionId);
+  }
 });
