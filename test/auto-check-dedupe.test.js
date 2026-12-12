@@ -425,6 +425,54 @@ test('auto-check waits once for Gemini cooldown and retries the current image be
   assert.equal(edits.at(-1).embeds[0].title, 'cooldown-check');
 });
 
+test('auto-check waits at most once per message when Gemini cooldown persists', async () => {
+  resetAutoCheckDedupeForTest();
+  const waits = [];
+  const edits = [];
+  const reactions = [];
+  let attempts = 0;
+  const handler = createAutoCheckMessageHandler({
+    client: { user: { id: 'bot-user' } },
+    imageChecksEnabled: true,
+    isAutoCheckChannelFn: async () => true,
+    getGuildLanguageFn: async () => 'en',
+    waitFn: async (delayMs) => waits.push(delayMs),
+    extractNamesFromImageFn: async () => {
+      attempts += 1;
+      if (attempts > 3) throw new Error('unbounded cooldown retry loop');
+      const error = new Error('All Gemini models are temporarily cooling down');
+      error.code = 'GEMINI_MODELS_COOLING_DOWN';
+      error.retryAfterMs = 15_000;
+      throw error;
+    },
+    checkNamesAgainstListsFn: async () => {
+      throw new Error('list check should not run when all images fail');
+    },
+    formatCheckResultsFn: () => [],
+    buildListCheckEmbedFn: () => ({ embed: {} }),
+    buildAutoCheckEvidenceRowFn: () => null,
+  });
+  const message = {
+    id: 'cooldown-cap-message',
+    content: '',
+    channelId: 'channel-1',
+    guild: { id: 'guild-1' },
+    author: { id: 'cooldown-cap-user', bot: false, tag: 'CapUser#0001' },
+    attachments: attachmentsOf({ id: 'cooldown-cap-image-1', contentType: 'image/png' }),
+    channel: { name: 'loa-check' },
+    reactions: { cache: { get: () => null } },
+    react: async (emoji) => reactions.push(emoji),
+    reply: async () => ({ edit: async (payload) => edits.push(payload) }),
+  };
+
+  await handler(message);
+
+  assert.equal(attempts, 2, 'must try once, wait once, retry once, then fail');
+  assert.deepEqual(waits, [15_250]);
+  assert.ok(reactions.includes('❌'));
+  assert.ok(edits.length > 0);
+});
+
 test('auto-check scales the name cap across multiple attached images', async () => {
   resetAutoCheckDedupeForTest();
   const firstParty = [
