@@ -1126,3 +1126,172 @@ test('extractNamesFromImage fails over when reading Gemini JSON body rejects aft
     clearGeminiModelCooldowns();
   }
 });
+
+test('extractNamesFromImage drops known Lost Ark server names', async () => {
+  clearOcrCache();
+  clearGeminiModelCooldowns();
+  const originalFetch = globalThis.fetch;
+  const originalKey = config.geminiApiKey;
+
+  config.geminiApiKey = 'fake-gemini-key';
+  globalThis.fetch = async (url) => {
+    const requestedUrl = String(url);
+    if (requestedUrl === 'https://cdn.discordapp.com/server-names.png') {
+      return new Response(new Uint8Array([7, 8, 9]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    }
+    if (requestedUrl.includes('generativelanguage.googleapis.com')) {
+      return Response.json({
+        candidates: [{
+          finishReason: 'STOP',
+          content: {
+            parts: [{ text: JSON.stringify(['Thaemine', 'Realplayer', 'Kazeros', 'Brelshaza']) }],
+          },
+        }],
+      });
+    }
+    throw new Error(`unexpected URL: ${requestedUrl}`);
+  };
+
+  try {
+    const names = await extractNamesFromImage({
+      id: 'server-names',
+      url: 'https://cdn.discordapp.com/server-names.png',
+      contentType: 'image/png',
+    });
+    assert.deepEqual(names, ['Realplayer']);
+  } finally {
+    config.geminiApiKey = originalKey;
+    globalThis.fetch = originalFetch;
+    clearOcrCache();
+    clearGeminiModelCooldowns();
+  }
+});
+
+test('extractNamesFromImage keeps original OCR spelling when refinement returns invalid JSON on every model', async () => {
+  clearOcrCache();
+  clearGeminiModelCooldowns();
+  clearNameSuggestionCache();
+  const originalFetch = globalThis.fetch;
+  const originalKey = config.geminiApiKey;
+  const originalModels = [...config.geminiModels];
+  let geminiCalls = 0;
+
+  config.geminiApiKey = 'fake-gemini-key';
+  config.geminiModels.splice(0, config.geminiModels.length, 'refine-model-a', 'refine-model-b');
+  globalThis.fetch = async (url) => {
+    const requestedUrl = String(url);
+    if (requestedUrl === 'https://cdn.discordapp.com/refine-invalid-json.png') {
+      return new Response(new Uint8Array([10, 11, 12]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    }
+    if (requestedUrl.includes('generativelanguage.googleapis.com')) {
+      geminiCalls += 1;
+      if (geminiCalls === 1) {
+        return Response.json({
+          candidates: [{
+            finishReason: 'STOP',
+            content: { parts: [{ text: '["Cruelfighter"]' }] },
+          }],
+        });
+      }
+      return Response.json({
+        candidates: [{
+          finishReason: 'STOP',
+          content: { parts: [{ text: '{not valid json}' }] },
+        }],
+      });
+    }
+    if (requestedUrl.includes('/_app/remote/ngsbie/search')) {
+      const data = [
+        [1, 5],
+        [2, 3, 4],
+        'Crüelfighter',
+        'infighter_male',
+        1768.3334,
+        [6, 7, 8],
+        'Cruelfighter',
+        'blade',
+        1640,
+      ];
+      return Response.json({ type: 'result', result: JSON.stringify(data) });
+    }
+    throw new Error(`unexpected URL: ${requestedUrl}`);
+  };
+
+  try {
+    const names = await extractNamesFromImage({
+      id: 'refine-invalid-json',
+      url: 'https://cdn.discordapp.com/refine-invalid-json.png',
+      contentType: 'image/png',
+    }, { refineAmbiguousDiacritics: true });
+    assert.deepEqual(names, ['Cruelfighter']);
+    assert.equal(geminiCalls, 3);
+  } finally {
+    config.geminiApiKey = originalKey;
+    config.geminiModels.splice(0, config.geminiModels.length, ...originalModels);
+    globalThis.fetch = originalFetch;
+    clearOcrCache();
+    clearGeminiModelCooldowns();
+    clearNameSuggestionCache();
+  }
+});
+
+test('extractNamesFromImage rejects non-image attachments and terminal network errors', async () => {
+  clearOcrCache();
+  clearGeminiModelCooldowns();
+  const originalFetch = globalThis.fetch;
+  const originalKey = config.geminiApiKey;
+  const originalModels = [...config.geminiModels];
+
+  config.geminiApiKey = 'fake-gemini-key';
+  config.geminiModels.splice(0, config.geminiModels.length, 'only-network-fail-model');
+  globalThis.fetch = async (url) => {
+    const requestedUrl = String(url);
+    if (requestedUrl === 'https://cdn.discordapp.com/network-fail.png') {
+      return new Response(new Uint8Array([13, 14, 15]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    }
+    if (requestedUrl.includes('generativelanguage.googleapis.com')) {
+      throw new TypeError('fetch failed');
+    }
+    throw new Error(`unexpected URL: ${requestedUrl}`);
+  };
+
+  try {
+    await assert.rejects(
+      () => extractNamesFromImage({
+        id: 'not-an-image',
+        url: 'https://cdn.discordapp.com/notes.txt',
+        contentType: 'text/plain',
+      }),
+      /Attachment must be an image file\./,
+    );
+
+    await assert.rejects(
+      () => extractNamesFromImage({
+        id: 'network-fail',
+        url: 'https://cdn.discordapp.com/network-fail.png',
+        contentType: 'image/png',
+      }),
+      (err) => {
+        assert.match(err.message, /Gemini request failed on only-network-fail-model: fetch failed/);
+        assert.equal(err.code, 'GEMINI_MODELS_COOLING_DOWN');
+        assert.ok(err.retryAfterMs > 0);
+        return true;
+      },
+    );
+  } finally {
+    config.geminiApiKey = originalKey;
+    config.geminiModels.splice(0, config.geminiModels.length, ...originalModels);
+    globalThis.fetch = originalFetch;
+    clearOcrCache();
+    clearGeminiModelCooldowns();
+  }
+});
