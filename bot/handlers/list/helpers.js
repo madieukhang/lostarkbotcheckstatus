@@ -5,7 +5,6 @@
  * createListHandlers factory.
  */
 
-
 import config from '../../config.js';
 import { buildAlertEmbed, AlertSeverity, NoticeKind } from '../../utils/alertEmbed.js';
 import { ICONS } from '../../utils/ui.js';
@@ -20,7 +19,7 @@ import {
   buildListEntryRostersField,
   formatListScopeTag,
 } from './entryCardFields.js';
-import { getListContext, formatRequesterValue } from './listContext.js';
+import { getListContext } from './listContext.js';
 export {
   isAutoWhitelistRequest,
   buildAutoGatesBuffField,
