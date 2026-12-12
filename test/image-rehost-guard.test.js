@@ -239,3 +239,20 @@ test('the archive post shows the display name a member chose as text', async t =
   const bs = String.fromCharCode(92);
   assert.ok(description.includes(bs + '[Verify your account' + bs + '](https://evil.example/login)'), description);
 });
+
+test('a public redirect chain past three hops is refused after four fetches', async t => {
+  const responses = [
+    redirectTo('https://evidence.example/hop-1.png'),
+    redirectTo('https://evidence.example/hop-2.png'),
+    redirectTo('https://evidence.example/hop-3.png'),
+    redirectTo('https://evidence.example/hop-4.png'),
+    image(),
+  ];
+  const { fetched, uploads, client } = setup(t, { responses });
+  await assert.rejects(
+    rehostImage('https://evidence.example/start.png', client, { throwOnError: true }),
+    /more than 3 redirects/,
+  );
+  assert.equal(fetched.length, 4);
+  assert.equal(uploads.length, 0);
+});
