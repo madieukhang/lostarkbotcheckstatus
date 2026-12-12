@@ -238,6 +238,7 @@ const approvalViewOf = (payload, forRequester) => {
  * @param {string} [options.title] - replaces the title of the chosen view
  * @param {object|null} [options.snapshot] - the character's roster snapshot,
  *   for the class icon in front of its name
+ * @param {boolean} [options.timestamp=true] - include an embed footer timestamp
  * @returns {import('discord.js').EmbedBuilder} the approval card
  */
 export function buildListAddApprovalEmbed(guild, payload, options = {}) {
@@ -315,6 +316,7 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
     description: heroLine,
     fields,
     footer: view.footer(lang),
+    timestamp: options.timestamp ?? true,
   });
 
   if (payload.imageUrl) {
@@ -367,7 +369,7 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
     title: t(`dialogue.approval.${payload.action === 'edit' ? 'titleEdit' : 'titleAdd'}`, lang, { icon, name: escapeLinkBrackets(payload.name) }),
     outcome: t(`dialogue.approval.decided.outcomes.${outcome}`, lang),
   });
-  const embed = buildListAddApprovalEmbed(guild, payload, { lang, title, snapshot });
+  const embed = buildListAddApprovalEmbed(guild, payload, { lang, title, snapshot, timestamp: false });
   const evidenceHeading = t('listView.evidence.attached', lang);
   return embed
     .setColor(color)

@@ -134,6 +134,7 @@ test('a decided proposal keeps the table and drops the requester-channel footer'
 
   assert.ok(fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')));
   assert.equal(embed.data.footer.text, t('dialogue.approval.artist.decidedFooter', 'vi'));
+  assert.equal(embed.toJSON().timestamp, undefined);
 });
 
 test('all three locales define six dash-free Artist hero variants and Notify Artist headlines', () => {

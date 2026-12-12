@@ -58,6 +58,7 @@ for (const [action, outcome, line] of [
     assert.equal(decision.name, '🛡️ Decision');
     assert.match(decision.value, line);
     assert.match(decision.value, /<t:\d+:f> \(<t:\d+:R>\)/);
+    assert.equal(embed.timestamp, undefined);
     // The inline image came from the pending request, which deciding
     // deletes; the evidence opens from the archive instead.
     assert.equal(embed.image, undefined);
