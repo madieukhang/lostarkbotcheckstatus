@@ -20,6 +20,7 @@ const { buildStrongholdScanLimitEmbed } = await import('../bot/utils/strongholdS
 const { createSystemHandlers } = await import('../bot/handlers/system/index.js');
 const { handleSyncImagesAction } = await import('../bot/handlers/setup/syncImages.js');
 const { handleRosterCommand, runRosterLookup } = await import('../bot/handlers/roster/command.js');
+const { bibleClient } = await import('../bot/services/roster/index.js');
 const { handleRosterDeepContinueButton } = await import('../bot/handlers/roster/deepContinue.js');
 const { buildDeepScanStoppedNotice } = await import('../bot/handlers/roster/deepResult.js');
 const { createRosterContinuationSession, clearRosterDeepSession } = await import('../bot/utils/rosterDeepSession.js');
@@ -177,6 +178,38 @@ test('/la-roster lookup: a failed fetch is a failure with its details', async ()
   const card = edits[0].embeds[0].toJSON();
   assert.equal(card.title, `❌  ${t('dialogue.roster.fetchFailed', 'en').title}`);
   assert.deepEqual(fieldPairs(card), [['🧾 Details', '`bible 503`']]);
+});
+
+// Bible answers 404 for a name it does not know (the same rule as
+// buildRosterCharacters), so the lookup takes the hidden-roster path and its
+// suggestions instead of a failed-fetch card.
+test('/la-roster lookup: a 404 roster page goes to the hidden branch, not a failure', async (context) => {
+  context.mock.method(bibleClient, 'fetch', async () => ({ ok: false, status: 404 }));
+  const hidden = [];
+  const edits = [];
+  const fail = () => { throw new Error('visible renderer must not run'); };
+  assert.equal(await runRosterLookup({
+    name: 'Nosuchname', guildId: 'guild', lang: 'en',
+    replyEditor: { edit: async (payload) => edits.push(payload) },
+  }, {
+    renderVisible: fail,
+    renderHidden: async ({ characters, world }) => { hidden.push({ characters, world }); },
+  }), true);
+
+  assert.deepEqual(hidden, [{ characters: [], world: '' }]);
+  assert.deepEqual(edits, []);
+});
+
+test('/la-roster lookup: other failed statuses still render the failure card', async (context) => {
+  context.mock.method(bibleClient, 'fetch', async () => ({ ok: false, status: 503 }));
+  const edits = [];
+  const fail = () => { throw new Error('renderer must not run'); };
+  assert.equal(await runRosterLookup({
+    name: 'Alpha', guildId: 'guild', lang: 'en',
+    replyEditor: { edit: async (payload) => edits.push(payload) },
+  }, { renderVisible: fail, renderHidden: fail }), false);
+
+  assert.deepEqual(fieldPairs(edits[0].embeds[0].toJSON()), [['🧾 Details', '`HTTP 503`']]);
 });
 
 const CONTINUE_ACCESS_CASES = [

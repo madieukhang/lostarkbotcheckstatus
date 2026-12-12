@@ -91,6 +91,9 @@ export function buildVisibleRosterLines(characters, previousSnapshots, lang = 'e
 async function fetchRosterCharacters(name, deep) {
   const targetUrl = `https://lostark.bible/character/NA/${encodeURIComponent(name)}/roster`;
   const response = await bibleClient.fetch(targetUrl, deep ? { viaWorker: true } : {});
+  // Bible answers 404 for a name it does not know: that is "no roster", so the
+  // hidden-roster branch can offer its suggestions instead of a failure card.
+  if (response.status === 404) return { characters: [], world: '' };
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
   const html = await readBibleText(response);

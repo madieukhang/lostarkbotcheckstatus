@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-roster` (and the `roster <name>` text check) with a name lostark.bible does not know now shows the "no roster found" card with its suggestions instead of a red "Roster fetch failed: HTTP 404" card.
+
 - `/la-reset` now answers privately, like `/la-stats`: the senior-only refusal and the reset confirmation no longer post to the channel.
 
 - Support auto-whitelist and cards: unedited auto-whitelist approvals now keep their Reason field on Notify broadcasts with an auto-added title, the default reason picks from 7 playful Artist-voice variants without repeating the raid name or gate list, and Notify / decided approval cards show the exact Discord calendar date alongside the relative time.
