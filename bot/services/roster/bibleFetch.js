@@ -26,6 +26,9 @@ const SCRAPER_ATTEMPT_STATE_RULES = Object.freeze([
  */
 let directBlockedUntil = 0;
 const BLOCK_CACHE_MS = 5 * 60 * 1000;
+// Direct responses that mark Bible as blocking this host: both fall back to
+// ScraperAPI and start the direct-fetch block window.
+const DIRECT_BLOCK_STATUSES = new Set([403, 503]);
 
 /**
  * Exhausted/invalid key tracking - skip dead keys for KEY_COOLDOWN_MS.
@@ -197,10 +200,9 @@ export async function fetchWithFallback(url, options = {}) {
     throw err;
   }
 
-  if ((res.status === 403 || res.status === 503 || (res.status === 429 && fallbackOnRateLimit)) && hasKey) {
-    if (res.status === 403 || res.status === 503) {
-      directBlockedUntil = Date.now() + BLOCK_CACHE_MS;
-    }
+  const directBlocked = DIRECT_BLOCK_STATUSES.has(res.status);
+  if ((directBlocked || (res.status === 429 && fallbackOnRateLimit)) && hasKey) {
+    if (directBlocked) directBlockedUntil = Date.now() + BLOCK_CACHE_MS;
     console.warn(`[fetch] ${res.status} on direct fetch. Falling back to ScraperAPI: ${url}`);
     const proxyRes = await fetchViaScraperApi(url, proxyOptions);
     if (proxyRes) {
