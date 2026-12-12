@@ -11,6 +11,7 @@ import { NoticeKind } from '../bot/utils/alertEmbed.js';
 // redesign keep a raw severity. A new simple notice written with `severity`
 // fails here, so the two families cannot drift apart again.
 const RICH_CARD_FILES = new Set([
+  'bot/handlers/list/approvalCards.js',
   'bot/handlers/list/duplicate-ui.js',
   'bot/handlers/list/enrich/ui.js',
   'bot/handlers/list/evidence/broadcastButton.js',
