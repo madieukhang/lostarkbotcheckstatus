@@ -44,6 +44,18 @@ function buildBulkDetailField({ items = [], limit, formatLine, name, lang, tail 
  *   buildBulkSummaryEmbed: Function,
  * }}
  */
+/**
+ * Summary color: any failure warns, otherwise added rows succeed and an
+ * import that added nothing fails.
+ * @param {boolean} hasFailures
+ * @param {number} addedCount
+ * @returns {number}
+ */
+function bulkSummaryColor(hasFailures, addedCount) {
+  if (hasFailures) return COLORS.warning;
+  return addedCount > 0 ? COLORS.success : COLORS.danger;
+}
+
 export function createBulkServices({ client, executeListAddToDatabase, rehostImageFn = rehostImage }) {
   async function resolveGuildDefaultScope(guildId) {
     try {
@@ -166,7 +178,7 @@ export function createBulkServices({ client, executeListAddToDatabase, rehostIma
     const retryable = results.retryable || [];
     const totalAttempted = results.added.length + results.skipped.length + retryable.length + results.failed.length;
     const hasFailures = results.failed.length > 0 || retryable.length > 0;
-    const color = hasFailures ? COLORS.warning : results.added.length > 0 ? COLORS.success : COLORS.danger;
+    const color = bulkSummaryColor(hasFailures, results.added.length);
     const successRate = totalAttempted > 0
       ? Math.round((results.added.length / totalAttempted) * 100)
       : 0;

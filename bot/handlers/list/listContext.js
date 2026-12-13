@@ -93,7 +93,8 @@ export function parseListEntryRef(raw) {
   const idx = raw.indexOf(':');
   if (idx <= 0 || idx >= raw.length - 1) return null;
   const listType = raw.slice(0, idx);
-  if (listType !== 'black' && listType !== 'white' && listType !== 'watch') return null;
+  // Own keys only: the reference can come from typed text such as 'constructor:...'.
+  if (!Object.hasOwn(LIST_CONTEXTS, listType)) return null;
   const id = raw.slice(idx + 1).trim();
   if (!LIST_ENTRY_ID_RE.test(id)) return null;
   return { listType, id };

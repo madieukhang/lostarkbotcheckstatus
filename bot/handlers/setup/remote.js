@@ -43,6 +43,18 @@ function enabledLabel(enabled, lang, { on = '🔔', off = '🔕' } = {}) {
   return `${enabled ? on : off} ${t(`dialogue.remote.state.${enabled ? 'enabled' : 'disabled'}`, lang)}`;
 }
 
+/**
+ * Server card color: the owner server is gold, a configured server is info
+ * blue, and a server with no saved config is grey.
+ * @param {boolean} isOwner
+ * @param {object|null} guildConfig
+ * @returns {number}
+ */
+function remoteServerColor(isOwner, guildConfig) {
+  if (isOwner) return COLORS.gold;
+  return guildConfig ? COLORS.info : COLORS.greyDark;
+}
+
 export function buildRemoteServerEmbed(guild, guildConfig, { isOwner = false, lang = 'en' } = {}) {
   const scope = guildConfig?.defaultBlacklistScope || 'global';
   const notSet = `*${t('dialogue.remote.notSet', lang)}*`;
@@ -100,7 +112,7 @@ export function buildRemoteServerEmbed(guild, guildConfig, { isOwner = false, la
         inline: true,
       },
     )
-    .setColor(isOwner ? COLORS.gold : guildConfig ? COLORS.info : COLORS.greyDark);
+    .setColor(remoteServerColor(isOwner, guildConfig));
   if (isOwner) {
     embed.addFields({
       name: `🖼️ ${t('dialogue.remote.fields.evidenceChannel', lang)}`,

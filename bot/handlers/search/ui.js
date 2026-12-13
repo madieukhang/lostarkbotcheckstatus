@@ -8,6 +8,14 @@ import { hasDatabaseListMatch } from '../../services/list-check/verification.js'
 import { normalizeNameKey } from '../../utils/names.js';
 import { pickEvidenceEntry } from './evidence.js';
 
+// The first matching rule colors the card: a blacklist hit outranks a
+// watchlist hit, which outranks a whitelist or trusted match.
+const SEARCH_COLOR_RULES = Object.freeze([
+  { applies: ({ hasBlack }) => hasBlack, color: COLORS.danger },
+  { applies: ({ hasWatch }) => hasWatch, color: COLORS.warning },
+  { applies: ({ hasWhite, trustedCount }) => hasWhite || trustedCount > 0, color: COLORS.success },
+]);
+
 function buildSearchDescription(lines, breakdown, lang) {
   // The richer rows contain several roster links. Fit complete rows instead
   // of cutting through Markdown or silently showing half of the last match.
@@ -62,7 +70,8 @@ export function buildSearchResultEmbed({ name, results, lang = 'en', snapshotMap
   const hasBlack = blackCount > 0;
   const hasWatch = watchCount > 0;
   const hasWhite = whiteCount > 0;
-  const color = hasBlack ? COLORS.danger : hasWatch ? COLORS.warning : hasWhite || trustedCount > 0 ? COLORS.success : COLORS.info;
+  const color = SEARCH_COLOR_RULES
+    .find((rule) => rule.applies({ hasBlack, hasWatch, hasWhite, trustedCount }))?.color ?? COLORS.info;
 
   const breakdown = [
     hasBlack ? `⛔ **${blackCount}**` : '',
