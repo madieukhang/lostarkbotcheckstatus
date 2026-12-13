@@ -32,6 +32,18 @@ function buildBulkDetailField({ items = [], limit, formatLine, name, lang, tail 
 }
 
 /**
+ * Summary color: any failure warns, otherwise added rows succeed and an
+ * import that added nothing fails.
+ * @param {boolean} hasFailures
+ * @param {number} addedCount
+ * @returns {number}
+ */
+function bulkSummaryColor(hasFailures, addedCount) {
+  if (hasFailures) return COLORS.warning;
+  return addedCount > 0 ? COLORS.success : COLORS.danger;
+}
+
+/**
  * Build the bulk service bag.
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client - Discord client
@@ -44,18 +56,6 @@ function buildBulkDetailField({ items = [], limit, formatLine, name, lang, tail 
  *   buildBulkSummaryEmbed: Function,
  * }}
  */
-/**
- * Summary color: any failure warns, otherwise added rows succeed and an
- * import that added nothing fails.
- * @param {boolean} hasFailures
- * @param {number} addedCount
- * @returns {number}
- */
-function bulkSummaryColor(hasFailures, addedCount) {
-  if (hasFailures) return COLORS.warning;
-  return addedCount > 0 ? COLORS.success : COLORS.danger;
-}
-
 export function createBulkServices({ client, executeListAddToDatabase, rehostImageFn = rehostImage }) {
   async function resolveGuildDefaultScope(guildId) {
     try {
