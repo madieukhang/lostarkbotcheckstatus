@@ -380,7 +380,7 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
         name: `${ICONS.shield} ${t('dialogue.approval.decided.field', lang)}`,
         value: t(`dialogue.approval.decided.lines.${outcome}`, lang, {
           user: approver,
-          time: dateWithRelativeTime(Date.now(), { withTime: true }),
+          time: dateWithRelativeTime(Date.now()),
           result,
         }),
         inline: false,

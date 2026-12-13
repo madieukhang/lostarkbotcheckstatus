@@ -107,19 +107,16 @@ export function relativeTime(when) {
 }
 
 /**
- * Discord native calendar date paired with a live relative timestamp:
- * `<t:UNIX:d> · <t:UNIX:R>` for compact inline fields, or
- * `<t:UNIX:f> (<t:UNIX:R>)` when `withTime` is true for full-width lines.
- * Returns `''` for falsy or unparseable input.
+ * Discord native date and time paired with a live relative timestamp,
+ * `<t:UNIX:f> (<t:UNIX:R>)`, for full-width lines. Returns `''` for falsy
+ * or unparseable input.
  *
  * @param {Date|number|string} when
- * @param {{ withTime?: boolean }} [options]
  * @returns {string}
  */
-export function dateWithRelativeTime(when, { withTime = false } = {}) {
+export function dateWithRelativeTime(when) {
   const unix = toUnixSeconds(when);
-  if (unix === null) return '';
-  return withTime ? `<t:${unix}:f> (<t:${unix}:R>)` : `<t:${unix}:d> · <t:${unix}:R>`;
+  return unix === null ? '' : `<t:${unix}:f> (<t:${unix}:R>)`;
 }
 
 /**

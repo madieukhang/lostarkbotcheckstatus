@@ -1,5 +1,7 @@
 # Changelog
 
+- List Notify cards (added, edited, noted, removed, new alts): the time field now shows the relative time alone (`52 minutes ago`) instead of a date plus the relative time, as the bot's other cards do.
+
 - `/la-setup` action suggestions now show in the admin's language (vi, jp) instead of always English; typing an action value in English still matches.
 
 - `/la-setup config action:show`: the link to the pinned welcome message is now labelled in the viewer language instead of always "Jump to message".

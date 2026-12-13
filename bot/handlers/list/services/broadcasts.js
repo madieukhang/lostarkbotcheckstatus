@@ -16,7 +16,7 @@ import { buildRosterCharacters } from '../../../services/roster/buildRosterChara
 import { normalizeCombatScore } from '../../../services/roster/parsers.js';
 import { upsertRosterSnapshots } from '../../../services/roster/rosterSnapshots.js';
 import { getGuildLanguage, t } from '../../../services/i18n/index.js';
-import { COLORS, dateWithRelativeTime, padInlineRow } from '../../../utils/ui.js';
+import { COLORS, padInlineRow, relativeTime } from '../../../utils/ui.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 import { mapWithConcurrency } from '../../../utils/async.js';
 import { normalizeNameKey } from '../../../utils/names.js';
@@ -152,7 +152,8 @@ export function buildTrackedAltsField(entry, statMap = new Map(), options = {}) 
  * then the inline metadata row, then the roster list. An edit marks the
  * reason and raid it replaced in place, as the /la-list edit card does.
  * Fixed tokens and numbers (raid, ilvl, CP) are code-wrapped; the
- * timestamp stays plain so Discord can localize <t:UNIX:d> and <t:UNIX:R>.
+ * timestamp stays plain so Discord can localize <t:UNIX:R>; it is the
+ * relative time alone, as on the bot's other cards.
  * @param {object} options
  * @param {object} options.entry - the list entry being announced
  * @param {'added'|'edited'|'removed'|'enriched'|'noted'} options.action - an
@@ -203,7 +204,7 @@ export function buildBroadcastFields({
     stampedAt
       ? {
           name: `🕐 ${t(`dialogue.broadcast.fields.${stampField || 'added'}`, lang)}`,
-          value: dateWithRelativeTime(stampedAt),
+          value: relativeTime(stampedAt),
           inline: true,
         }
       : null,

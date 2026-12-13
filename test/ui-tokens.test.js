@@ -22,10 +22,9 @@ test('relativeTime returns empty string for falsy or unparseable input', () => {
   assert.equal(relativeTime('not-a-date'), '');
 });
 
-test('dateWithRelativeTime pairs calendar date with relative time', () => {
+test('dateWithRelativeTime pairs the full date and time with relative time', () => {
   const date = new Date('2026-05-03T10:00:00Z');
-  assert.equal(dateWithRelativeTime(date), '<t:1777802400:d> · <t:1777802400:R>');
-  assert.equal(dateWithRelativeTime(date, { withTime: true }), '<t:1777802400:f> (<t:1777802400:R>)');
+  assert.equal(dateWithRelativeTime(date), '<t:1777802400:f> (<t:1777802400:R>)');
   assert.equal(dateWithRelativeTime(null), '');
   assert.equal(dateWithRelativeTime('not-a-date'), '');
 });
