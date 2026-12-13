@@ -16,6 +16,7 @@ import { fetchCharacterMeta } from './characterMeta.js';
 import { inferHiddenRosterItemLevel } from './search.js';
 import { parseRosterDocument } from './dom.js';
 import {
+  isCharacterNotFoundHtml,
   normalizeCombatScore,
   parseCharacterMetaFromHtml,
   parseItemLevelValue,
@@ -180,7 +181,7 @@ async function buildRosterCharactersOnce(name, options) {
         // Dedup by name string so two same-named entries (rare on
         // bible) collapse to one.
         allCharacters = [...new Set(rosterChars.map((c) => c.name))];
-      } else if (hiddenRosterFallback) {
+      } else if (hiddenRosterFallback && !isCharacterNotFoundHtml(html)) {
         // fetchCharacterMeta returns null both for an unknown name and for a
         // failed read; its per-request results tell the two apart.
         let metaFailure = null;

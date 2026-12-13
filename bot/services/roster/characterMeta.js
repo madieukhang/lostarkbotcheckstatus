@@ -129,6 +129,9 @@ async function fetchCharacterMetaUncached(name, options = {}) {
       try {
         const parsed = JSON.parse(await readBibleText(res));
         const payload = findBibleNode(parsed, 'header');
+        // SvelteKit encodes a missing character as `header: -1` (decoded null).
+        // That is a definitive not-found, not a schema break needing HTML fallback.
+        if (payload && payload.header === null) return null;
         const shaped = shapeCharacterMetaFromHeader(payload?.header);
         if (shaped) return shaped;
         console.warn(

@@ -416,3 +416,91 @@ test('a hidden roster lookup saves the character it read as a snapshot', async c
   assert.equal(saved[0].itemLevel, 1725.55);
   assert.equal(saved[0].classId, 'bard');
 });
+
+test('plain roster lookup for a non-existent name shows not-found instead of Bible-unavailable when worker is offline', async context => {
+  clearMetaCache();
+  clearNameSuggestionCache();
+  context.mock.method(mongoose, 'connect', async () => mongoose);
+  const fetchCalls = [];
+  context.mock.method(bibleClient, 'fetch', async (url, options = {}) => {
+    const target = String(url);
+    fetchCalls.push({ target, viaWorker: options.viaWorker === true });
+    if (target.includes('/_app/remote/ngsbie/search')) {
+      return Response.json({ type: 'result', data: [[]] });
+    }
+    if (options.viaWorker === true) {
+      throw new Error('Stronghold lookup service is offline');
+    }
+    return new Response(
+      '<html><body><h1>Character Not Found</h1><script>data:{header:void 0,redirectedFrom:null,suggestions:[]},roster:[]</script></body></html>',
+      { status: 200 },
+    );
+  });
+  context.after(async () => {
+    clearMetaCache();
+    clearNameSuggestionCache();
+    await disconnectDB();
+  });
+
+  const edits = [];
+  const rendered = await runRosterLookup({
+    guildId: 'guild',
+    lang: 'en',
+    name: 'Zzzmissing',
+    deep: false,
+    replyEditor: { edit: async payload => edits.push(payload) },
+  });
+
+  assert.equal(rendered, false);
+  assert.equal(edits.length, 1);
+  const card = edits[0].embeds[0].toJSON();
+  assert.equal(card.description, t('dialogue.listAdd.noRoster.withoutSuggestions', 'en', { name: 'Zzzmissing' }));
+  assert.equal(fetchCalls.some((call) => call.viaWorker), false, 'plain roster lookup must not require the worker');
+  assert.equal(fetchCalls.some((call) => call.target.endsWith('/__data.json')), false, 'not-found roster page skips redundant meta lookup');
+});
+
+test('plain hidden roster lookup stays off the worker while deep hidden scan uses the worker', async context => {
+  clearMetaCache();
+  clearGuildMembersCache();
+  clearNameSuggestionCache();
+  context.mock.method(mongoose, 'connect', async () => mongoose);
+  stubListQueries(context);
+  const calls = [];
+  context.mock.method(bibleClient, 'fetch', async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, viaWorker: options.viaWorker === true });
+    if (target.endsWith('/guild/__data.json')) {
+      return Response.json({ nodes: [{ data: [{ guild: 1 }, { members: 2 }, []] }] });
+    }
+    return metaDataResponse();
+  });
+  context.after(async () => {
+    clearMetaCache();
+    clearGuildMembersCache();
+    clearNameSuggestionCache();
+    await disconnectDB();
+  });
+
+  await handleHiddenRosterResult({
+    guildId: 'guild',
+    lang: 'en',
+    name: 'Plainhidden',
+    deep: false,
+    replyEditor: { edit: async () => {}, getMessage: () => null },
+  });
+  assert.equal(calls.every((call) => !call.viaWorker), true, 'deep:false hidden lookup stays direct');
+
+  calls.length = 0;
+  clearMetaCache();
+  clearGuildMembersCache();
+  await handleHiddenRosterResult({
+    interaction: { user: { id: 'officer' } },
+    guildId: 'guild',
+    lang: 'en',
+    name: 'Deephidden',
+    deep: true,
+    deepOptions: { useScraperApiForCandidates: false },
+    replyEditor: { edit: async () => {}, getMessage: () => null },
+  });
+  assert.equal(calls.length > 0 && calls.every((call) => call.viaWorker), true, 'deep:true hidden scan routes through the worker');
+});

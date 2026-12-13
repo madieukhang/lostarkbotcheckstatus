@@ -705,3 +705,44 @@ test('concurrent buildRosterCharacters calls both report a failed profile read b
 
   assert.deepEqual(results.map((result) => result.failReason), ['HTTP 503', 'HTTP 503']);
 });
+
+test('fetchCharacterMeta treats explicit null header in __data.json as not found without HTML fallback', async (t) => {
+  const fetchState = mockMetaFetch(t, (url) => (url.endsWith('/__data.json')
+    ? Response.json({
+      type: 'data',
+      nodes: [
+        { type: 'data', data: [{ userData: -1 }] },
+        { type: 'data', data: [{ header: -1, redirectedFrom: 1, suggestions: 2 }, null, []] },
+      ],
+    })
+    : new Response('busy', { status: 503 })));
+  const results = [];
+
+  const meta = await fetchCharacterMeta('NoSuchChar', {
+    ...SHARED_META_OPTIONS,
+    onMetaFetchResult: (result) => results.push(result),
+  });
+
+  assert.equal(meta, null);
+  assert.equal(fetchState.calls, 1, 'explicit header:null must not trigger a redundant HTML fetch');
+  assert.equal(results.length, 1);
+  assert.equal(results[0].ok, true);
+});
+
+test('buildRosterCharacters skips hiddenRosterFallback when roster HTML explicitly reports Character Not Found', async (t) => {
+  const fetchState = mockMetaFetch(t, (url) => (url.endsWith('/roster')
+    ? new Response(
+      '<html><body><h1>Character Not Found</h1><script>{type:"data",data:{header:void 0,redirectedFrom:null,suggestions:[]}},{type:"data",data:{roster:[]}}</script></body></html>',
+      { status: 200 },
+    )
+    : new Response('busy', { status: 503 })));
+
+  const result = await buildRosterCharacters('MissingRosterHtml', {
+    ...SHARED_META_OPTIONS,
+    hiddenRosterFallback: true,
+  });
+
+  assert.equal(result.hasValidRoster, false);
+  assert.equal(result.failReason, null);
+  assert.equal(fetchState.calls, 1, 'explicit Character Not Found page must not trigger meta fallback');
+});

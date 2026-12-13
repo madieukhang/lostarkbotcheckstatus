@@ -34,6 +34,20 @@ export function normalizeCombatScore(value) {
 const HEADER_BLOCK_MARKER = 'header:{';
 const MAX_HEADER_BLOCK_CHARS = 65_536;
 const BIBLE_TITLE_NAME_RE = /^(.+?)\s*\([A-Z]{2,3}\)\s*\|\s*lostark\.bible$/i;
+const BIBLE_NOT_FOUND_HEADER_RE = /\bheader\s*:\s*(?:void\s+0|null)\b/;
+
+/**
+ * Whether a lostark.bible character or roster page explicitly reports that
+ * the character does not exist. A hidden roster still carries a `header:{...}`
+ * profile block, and an error/interstitial page carries neither.
+ * @param {string} html
+ * @returns {boolean}
+ */
+export function isCharacterNotFoundHtml(html) {
+  if (typeof html !== 'string' || !html) return false;
+  if (html.includes(HEADER_BLOCK_MARKER)) return false;
+  return BIBLE_NOT_FOUND_HEADER_RE.test(html);
+}
 
 // Slice the balanced `header:{...}` literal in linear time so header-only
 // fields (ilvl, class, combatPower) never bleed across into `roster:[...]`.

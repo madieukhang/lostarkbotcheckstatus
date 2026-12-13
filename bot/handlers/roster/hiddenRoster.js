@@ -319,18 +319,40 @@ async function replyWithHiddenRosterSuggestions(replyEditor, name, lang) {
  * @param {boolean} args.deep - whether the caller passed deep:true
  * @param {{candidateLimit?: number, useScraperApiForCandidates: boolean}} args.deepOptions -
  *   forwarded to detectAltsViaStronghold
+ * @param {object|null} [args.meta=null] - pre-parsed profile meta from the roster HTML
+ * @param {boolean} [args.notFound=false] - true when the roster page already
+ *   confirmed the character does not exist
  * @returns {Promise<boolean|void>} `false` when no roster card was shown:
  *   Bible has no profile for the name, or the profile request failed;
  *   otherwise nothing.
  */
-export async function handleHiddenRosterResult({ interaction, guildId, replyEditor, name, deep, deepOptions, lang }) {
+export async function handleHiddenRosterResult({
+  interaction,
+  guildId,
+  replyEditor,
+  name,
+  deep,
+  deepOptions,
+  lang,
+  meta: preloadedMeta = null,
+  notFound = false,
+}) {
   await connectDB();
+  if (notFound) {
+    await replyWithHiddenRosterSuggestions(replyEditor, name, lang);
+    return false;
+  }
+  // Only deep Stronghold scans need the residential worker; plain /la-roster
+  // and channel lookups stay direct so an offline worker never turns a missing
+  // or hidden character into a false "Bible unavailable" notice.
+  const viaWorker = Boolean(deep);
   // fetchCharacterMeta returns null both for an unknown name (Bible answers
-  // 404) and for a failed read; its last request result tells the two apart.
+  // 404 or header:null) and for a failed read; its last request result tells
+  // the two apart.
   let bibleFailed = false;
-  const meta = await fetchCharacterMeta(name, {
+  const meta = preloadedMeta || await fetchCharacterMeta(name, {
     timeoutMs: config.strongholdDeepCandidateTimeoutMs,
-    viaWorker: true,
+    viaWorker,
     onMetaFetchResult: (result) => {
       bibleFailed = isBibleRequestFailure(result);
     },
@@ -350,7 +372,7 @@ export async function handleHiddenRosterResult({ interaction, guildId, replyEdit
   const fetchedMembers = await fetchGuildMembers(name, {
     timeoutMs: config.strongholdDeepCandidateTimeoutMs,
     cacheKey: meta.guildName,
-    viaWorker: true,
+    viaWorker,
   });
   const guildMembersUnavailable = fetchedMembers === null;
   const guildMembers = fetchedMembers ?? [];

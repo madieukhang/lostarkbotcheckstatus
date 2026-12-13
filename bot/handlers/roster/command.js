@@ -19,6 +19,7 @@ import UserPreference from '../../models/UserPreference.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import {
   bibleClient,
+  isCharacterNotFoundHtml,
   parseCharacterMetaFromHtml,
   parseRosterCharactersFromHtml,
   handleRosterBlackListCheck,
@@ -93,7 +94,7 @@ async function fetchRosterCharacters(name, deep) {
   const response = await bibleClient.fetch(targetUrl, deep ? { viaWorker: true } : {});
   // Bible answers 404 for a name it does not know: that is "no roster", so the
   // hidden-roster branch can offer its suggestions instead of a failure card.
-  if (response.status === 404) return { characters: [], world: '' };
+  if (response.status === 404) return { characters: [], world: '', notFound: true };
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
   const html = await readBibleText(response);
@@ -110,6 +111,7 @@ async function fetchRosterCharacters(name, deep) {
     characters: stampRosterWorld(characters, world),
     world,
     meta: parsedMeta || null,
+    notFound: characters.length === 0 && !parsedMeta && isCharacterNotFoundHtml(html),
   };
 }
 
@@ -382,7 +384,7 @@ export async function runRosterLookup({
     ? Promise.resolve(requestedLang)
     : getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
   try {
-    const [lang, { characters, world, meta }] = await Promise.all([
+    const [lang, { characters, world, meta, notFound = false }] = await Promise.all([
       languagePromise,
       fetchRoster(name, deep),
     ]);
@@ -390,6 +392,7 @@ export async function runRosterLookup({
     const rendered = await render({
       interaction, guildId, replyEditor, name, deep, deepOptions, characters, lang, world,
       ...(meta !== undefined ? { meta } : {}),
+      ...(notFound ? { notFound: true } : {}),
     });
     return rendered !== false;
   } catch (err) {

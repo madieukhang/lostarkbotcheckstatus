@@ -1,6 +1,7 @@
 export { bibleClient } from './bibleClient.js';
 
 export {
+  isCharacterNotFoundHtml,
   parseCharacterMetaFromHtml,
   parseRosterCharactersFromHtml,
 } from './parsers.js';
