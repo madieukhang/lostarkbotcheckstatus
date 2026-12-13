@@ -24,7 +24,7 @@ import {
   formatLinkedCharacter,
   statMapFromRosterCharacters,
 } from '../list/trackedAltsRender.js';
-import { buildAlertEmbed, AlertSeverity, NoticeKind } from '../../utils/alertEmbed.js';
+import { buildAlertEmbed, NoticeKind } from '../../utils/alertEmbed.js';
 import Blacklist from '../../models/Blacklist.js';
 import Whitelist from '../../models/Whitelist.js';
 import { t, tPick } from '../../services/i18n/index.js';
@@ -287,7 +287,7 @@ async function replyWithHiddenRosterSuggestions(replyEditor, name, lang) {
   const filtered = suggestions.filter((suggestion) => suggestion.itemLevel >= MIN_TRACKED_ITEM_LEVEL);
   const alert = filtered.length > 0
     ? {
-      severity: AlertSeverity.ERROR,
+      kind: NoticeKind.EMPTY,
       title: t('dialogue.listAdd.noRoster.title', lang),
       description: t('dialogue.listAdd.noRoster.withSuggestions', lang, { name }),
       fields: [{
@@ -298,7 +298,7 @@ async function replyWithHiddenRosterSuggestions(replyEditor, name, lang) {
       footer: t('dialogue.listAdd.noRoster.suggestionFooter', lang),
     }
     : {
-      severity: AlertSeverity.ERROR,
+      kind: NoticeKind.EMPTY,
       title: t('dialogue.listAdd.noRoster.title', lang),
       description: t('dialogue.listAdd.noRoster.withoutSuggestions', lang, { name }),
       footer: t('dialogue.listAdd.noRoster.spellingFooter', lang),

@@ -154,7 +154,7 @@ function buildMissingRosterResult(name, suggestions, lang) {
       ? t('dialogue.listAdd.noRoster.contentSuggestions', lang, { name, count: suggestions.length })
       : t('dialogue.listAdd.noRoster.contentNone', lang, { name }),
     embeds: [buildAlertEmbed({
-      severity: AlertSeverity.ERROR,
+      kind: NoticeKind.EMPTY,
       title: t('dialogue.listAdd.noRoster.title', lang),
       description: t(
         `dialogue.listAdd.noRoster.${hasSuggestions ? 'withSuggestions' : 'withoutSuggestions'}`,

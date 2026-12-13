@@ -38,6 +38,26 @@ test('list add keeps the missing-roster card when Bible answered with no roster'
   assert.doesNotMatch(result.embeds[0].toJSON().title, /Bible is unavailable/);
 });
 
+test('list add shows a missing roster as an empty result, not a failure, with or without suggestions', async () => {
+  const { t } = await import('../bot/services/i18n/index.js');
+  const missing = { hasValidRoster: false, allCharacters: ['Rateduk'], failReason: null };
+  const title = `🔍  ${t('dialogue.listAdd.noRoster.title', 'en')}`;
+
+  const bare = (await buildUnusableRosterResult('Rateduk', missing, 'en', { fetchSuggestions: async () => [] }))
+    .embeds[0].toJSON();
+  assert.equal(bare.title, title);
+  assert.equal(bare.color, COLORS.info);
+  assert.equal(bare.footer.text, t('dialogue.listAdd.noRoster.spellingFooter', 'en'));
+
+  const suggestion = { name: 'Ratedux', itemLevel: 1700, cls: 'berserker' };
+  const offered = (await buildUnusableRosterResult('Rateduk', missing, 'en', { fetchSuggestions: async () => [suggestion] }))
+    .embeds[0].toJSON();
+  assert.equal(offered.title, title);
+  assert.equal(offered.color, COLORS.info);
+  assert.match(offered.fields[0].value, /Ratedux/);
+  assert.equal(offered.footer.text, t('dialogue.listAdd.noRoster.suggestionFooter', 'en'));
+});
+
 test('list add continues when the roster is usable', async () => {
   const result = await buildUnusableRosterResult(
     'Rateduk',

@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-roster` and list add: a name lostark.bible does not know now shows the blue search card (🔍 No roster found), like `/la-search` with no match, instead of a red error card, so a typo no longer looks like a broken bot; the close-name suggestions and the spelling hint stay as they were
+
 - List Notify cards (added, edited, noted, removed, new alts): the time field now shows the relative time alone (`52 minutes ago`) instead of a date plus the relative time, as the bot's other cards do.
 
 - `/la-setup` action suggestions now show in the admin's language (vi, jp) instead of always English; typing an action value in English still matches.

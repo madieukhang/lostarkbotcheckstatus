@@ -16,6 +16,7 @@ const { clearNameSuggestionCache } = await import('../bot/services/roster/search
 const { disconnectDB } = await import('../bot/db.js');
 const { clearMetaCache } = await import('../bot/utils/cache/metaCache.js');
 const { clearGuildMembersCache } = await import('../bot/services/roster/guildMembers.js');
+const { COLORS } = await import('../bot/utils/ui.js');
 const { setUserLanguage, clearUserLanguageCache, t } = await import('../bot/services/i18n/index.js');
 const { default: Blacklist } = await import('../bot/models/Blacklist.js');
 const { default: Whitelist } = await import('../bot/models/Whitelist.js');
@@ -193,8 +194,35 @@ test('hidden roster flow returns false when Bible has no profile for the name', 
   });
   assert.equal(rendered, false);
   assert.equal(edits.length, 1);
-  assert.equal(edits[0].embeds[0].toJSON().description,
-    t('dialogue.listAdd.noRoster.withoutSuggestions', 'en', { name: 'Nobodyhere' }));
+  const card = edits[0].embeds[0].toJSON();
+  assert.equal(card.description, t('dialogue.listAdd.noRoster.withoutSuggestions', 'en', { name: 'Nobodyhere' }));
+  // A name Bible does not know is an empty result, shown like /la-search, not as a red failure.
+  assert.equal(card.title, `🔍  ${t('dialogue.listAdd.noRoster.title', 'en')}`);
+  assert.equal(card.color, COLORS.info);
+  assert.equal(card.footer.text, t('dialogue.listAdd.noRoster.spellingFooter', 'en'));
+});
+
+test('hidden roster flow shows close names as an empty result when Bible has no profile for the name', async context => {
+  context.mock.method(mongoose, 'connect', async () => mongoose);
+  // Bible's search answer in its devalue form: one suggestion with name, class and item level.
+  const suggestions = [[1], [2, 3, 4], 'Nobodyhire', 'berserker', 1712.5];
+  context.mock.method(bibleClient, 'fetch', async url => String(url).includes('/_app/remote/ngsbie/search')
+    ? Response.json({ type: 'result', result: JSON.stringify(suggestions) })
+    : { ok: false, status: 404 });
+  clearNameSuggestionCache();
+  context.after(async () => { clearNameSuggestionCache(); await disconnectDB(); });
+  const edits = [];
+  const rendered = await handleHiddenRosterResult({
+    guildId: 'guild', lang: 'en', name: 'Nobodyhere',
+    replyEditor: { edit: async payload => edits.push(payload) },
+  });
+  assert.equal(rendered, false);
+  const card = edits[0].embeds[0].toJSON();
+  assert.equal(card.description, t('dialogue.listAdd.noRoster.withSuggestions', 'en', { name: 'Nobodyhere' }));
+  assert.equal(card.title, `🔍  ${t('dialogue.listAdd.noRoster.title', 'en')}`);
+  assert.equal(card.color, COLORS.info);
+  assert.match(card.fields[0].value, /Nobodyhire/);
+  assert.equal(card.footer.text, t('dialogue.listAdd.noRoster.suggestionFooter', 'en'));
 });
 
 function metaDataResponse({ guild = true } = {}) {
