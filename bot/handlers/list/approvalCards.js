@@ -21,12 +21,17 @@ import {
 } from '../../utils/discordText.js';
 import { t, tPick } from '../../services/i18n/index.js';
 import { buffColumnWidths, buffTableHeader, buffTableRow } from '../../services/whitelist-sup-auto/buffTable.js';
-import { DEFAULT_REJECTION_COOLDOWN_MS } from '../../services/whitelist-sup-auto/store.js';
+import {
+  DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS,
+  DEFAULT_REJECTION_COOLDOWN_MS,
+} from '../../services/whitelist-sup-auto/store.js';
 import { formatLinkedCharacter, formatRosterStatBadges, renderTrackedAltsField } from './trackedAltsRender.js';
 import { buildBroadcastEvidenceButton } from './evidence/broadcastButton.js';
 import { LIST_CONTEXTS, formatRequesterValue } from './listContext.js';
 
-const REJECTION_COOLDOWN_DAYS = Math.round(DEFAULT_REJECTION_COOLDOWN_MS / (24 * 60 * 60 * 1000));
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REJECTION_COOLDOWN_DAYS = Math.round(DEFAULT_REJECTION_COOLDOWN_MS / DAY_MS);
+const NEAR_MISS_COOLDOWN_DAYS = Math.round(DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS / DAY_MS);
 
 /**
  * Whether a request was raised by the support auto-whitelist (Artist reading
@@ -90,29 +95,88 @@ function reasonField({ payload, lang }, labelKey = 'dialogue.approval.fields.rea
   };
 }
 
+// A row's buff values as `NN.N` text; Z2 only when the row measures it.
+const tenthsRow = ({ brand, buffAtk, identity, identityZ2 }) => ({
+  brand: tenthsText(brand),
+  buffAtk: tenthsText(buffAtk),
+  identity: tenthsText(identity),
+  ...(identityZ2 == null ? {} : { identityZ2: tenthsText(identityZ2) }),
+});
+const gateTenthsOf = (gate) => ({
+  brand: gate.brandTenths,
+  buffAtk: gate.buffAtkTenths,
+  identity: gate.identityTenths,
+  identityZ2: gate.identityZ2Tenths,
+});
+
+// The near-miss table labels the thresholds a gate was measured against:
+// 📏 for the class thresholds, 🔀 for the shared alt branch (the panel's alt
+// icon). 🎯 stays the Brand column's icon.
+const THRESHOLD_ROW_LABELS = Object.freeze({ primary: '📏', alt: '🔀' });
+
+// One threshold row per branch any gate used, class thresholds first.
+function thresholdRowsOf(gates) {
+  const byBranch = new Map();
+  for (const gate of gates) {
+    const branch = gate.branch === 'alt' ? 'alt' : 'primary';
+    if (gate.thresholdsTenths && !byBranch.has(branch)) byBranch.set(branch, gate.thresholdsTenths);
+  }
+  return Object.keys(THRESHOLD_ROW_LABELS)
+    .filter((branch) => byBranch.has(branch))
+    .map((branch) => ({ label: THRESHOLD_ROW_LABELS[branch], values: tenthsRow(byBranch.get(branch)) }));
+}
+
+// The metrics a near-miss gate can fall short on, with the stored value field.
+const SHORTFALL_METRICS = Object.freeze([
+  ['brand', 'brandTenths'],
+  ['buffAtk', 'buffAtkTenths'],
+  ['identity', 'identityTenths'],
+  ['identityZ2', 'identityZ2Tenths'],
+]);
+
+// What each gate missed against its own thresholds, and the weighted total
+// the near-miss level is compared with; a gate that missed nothing passed.
+function buildShortfallField(autoGates, lang) {
+  const lines = sortedGates(autoGates).filter((gate) => gate.thresholdsTenths).map((gate) => {
+    const label = `\`${codeSpanText(gate.gate)}\``;
+    const misses = SHORTFALL_METRICS
+      .filter(([key, field]) => gate[field] != null && gate.thresholdsTenths[key] != null && gate[field] < gate.thresholdsTenths[key])
+      .map(([key, field]) => `${t(`dialogue.approval.artist.nearMissReason.metrics.${key}`, lang)} -${tenthsText(gate.thresholdsTenths[key] - gate[field])}`);
+    return misses.length === 0
+      ? t('dialogue.approval.artist.near.gatePassed', lang, { gate: label })
+      : t('dialogue.approval.artist.near.gateShort', lang, {
+        gate: label,
+        misses: misses.join(' · '),
+        total: (Math.max(0, Number(gate.shortfallHundredths) || 0) / 100).toFixed(2),
+      });
+  });
+  if (lines.length === 0) return null;
+  return { name: `📉 ${t('dialogue.approval.artist.near.fields.shortfall', lang)}`, value: lines.join('\n'), inline: false };
+}
+
 /**
  * Build the per-gate buff table field for a support auto-whitelist proposal
  * or its Notify broadcast, sorted G1 first. Returns null when no gate rows
  * are present so callers can fall back to the stored reason string.
  * @param {Array<object>|null|undefined} autoGates - stored gate buff averages
  * @param {string} [lang='en'] - locale for the field title
+ * @param {{ withThresholds?: boolean }} [options] - add the near-miss
+ *   threshold rows under the gate rows
  * @returns {{name: string, value: string, inline: boolean}|null}
  */
-export function buildAutoGatesBuffField(autoGates, lang = 'en') {
+export function buildAutoGatesBuffField(autoGates, lang = 'en', { withThresholds = false } = {}) {
   const gates = sortedGates(autoGates);
   if (gates.length === 0) return null;
-  const rows = gates.map((gate) => ({
-    brand: tenthsText(gate.brandTenths),
-    buffAtk: tenthsText(gate.buffAtkTenths),
-    identity: tenthsText(gate.identityTenths),
-    ...(gate.identityZ2Tenths == null ? {} : { identityZ2: tenthsText(gate.identityZ2Tenths) }),
-  }));
-  const keys = ['brand', 'buffAtk', 'identity', ...(rows.some((row) => row.identityZ2) ? ['identityZ2'] : [])];
-  const widths = buffColumnWidths(rows, keys);
-  const lines = gates.map((gate, index) => buffTableRow(
-    `\`${codeSpanText(gate.gate)}\``,
-    rows[index],
-    keys.filter((key) => rows[index][key] !== undefined),
+  const rows = [
+    ...gates.map((gate) => ({ label: `\`${codeSpanText(gate.gate)}\``, values: tenthsRow(gateTenthsOf(gate)) })),
+    ...(withThresholds ? thresholdRowsOf(gates) : []),
+  ];
+  const keys = ['brand', 'buffAtk', 'identity', ...(rows.some((row) => row.values.identityZ2) ? ['identityZ2'] : [])];
+  const widths = buffColumnWidths(rows.map((row) => row.values), keys);
+  const lines = rows.map(({ label, values }) => buffTableRow(
+    label,
+    values,
+    keys.filter((key) => values[key] !== undefined),
     widths,
   ));
   return {
@@ -127,17 +191,19 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en') {
 // Approve would save sits right below it: the short default, or the
 // approver's note once edited. Proposals saved before the gates were stored
 // fall back to their reason text.
-function autoGatesFields(context) {
-  const buffField = buildAutoGatesBuffField(context.payload?.autoGates, context.lang);
+// A near-miss proposal adds the threshold rows and what each gate missed.
+function autoGatesFields(context, { near = false } = {}) {
+  const gates = context.payload?.autoGates;
+  const buffField = buildAutoGatesBuffField(gates, context.lang, { withThresholds: near });
   if (!buffField) return [reasonField(context)];
-  const z2Warning = buildBardZ2WarningField(context.payload?.autoGates, context.lang);
   return [
     buffField,
-    ...(z2Warning ? [z2Warning] : []),
+    near ? buildShortfallField(gates, context.lang) : null,
+    buildBardZ2WarningField(gates, context.lang),
     context.payload?.reasonEdited
       ? reasonField(context, 'dialogue.approval.artist.fields.note')
       : reasonField(context),
-  ];
+  ].filter(Boolean);
 }
 
 // Artist as the requester, with clickable links for every gate log when present.
@@ -210,6 +276,21 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     requester: artistRequesterValue,
     showsRequestId: false,
   },
+  // A proposal that came within the near-miss level: the approver picks
+  // Whitelist, Watchlist or Skip, so the List field names that choice.
+  artistNear: {
+    title: ({ payload, lang }) => t('dialogue.approval.artist.near.title', lang, { name: escapeLinkBrackets(payload.name) }),
+    hero: ({ payload, snapshot, lang }) => tPick('dialogue.approval.artist.near.hero', lang, {
+      name: formatLinkedCharacter(payload.name, snapshot),
+      raid: escapeEmbedText(payload.raid || ''),
+    }, { index: seedOf(payload.requestId) }),
+    footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.near.footer', lang, { days: NEAR_MISS_COOLDOWN_DAYS })}`,
+    color: () => COLORS.warning,
+    listValue: ({ lang }) => t('dialogue.approval.artist.near.listChoice', lang),
+    reasonFields: (context) => autoGatesFields(context, { near: true }),
+    requester: artistRequesterValue,
+    showsRequestId: false,
+  },
 });
 
 /**
@@ -232,7 +313,8 @@ function approvalStatFields(snapshot, lang) {
 
 const approvalViewOf = (payload, forRequester) => {
   if (forRequester) return APPROVAL_CARD_VIEWS.requester;
-  return isAutoWhitelistRequest(payload) ? APPROVAL_CARD_VIEWS.artist : APPROVAL_CARD_VIEWS.approver;
+  if (!isAutoWhitelistRequest(payload)) return APPROVAL_CARD_VIEWS.approver;
+  return payload.autoProposalTier === 'near' ? APPROVAL_CARD_VIEWS.artistNear : APPROVAL_CARD_VIEWS.artist;
 };
 
 /**
@@ -272,6 +354,7 @@ const approvalViewOf = (payload, forRequester) => {
  * @param {object|null} [options.snapshot] - the character's roster snapshot,
  *   for the class icon in front of its name
  * @param {boolean} [options.timestamp=true] - include an embed footer timestamp
+ * @param {boolean} [options.decided=false] - render for a decided card
  * @returns {import('discord.js').EmbedBuilder} the approval card
  */
 export function buildListAddApprovalEmbed(guild, payload, options = {}) {
@@ -298,7 +381,8 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
   // The Scope field carries the scope, so the hero line does not repeat it.
   const fields = [
     ...padInlineRow([
-      { name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: `${listIcon} ${listLabel}`, inline: true },
+      // A decided card names the list that was written, not the choice.
+      { name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: view.listValue && !options.decided ? view.listValue(context) : `${listIcon} ${listLabel}`, inline: true },
       { name: `🗡️ ${t('dialogue.approval.fields.raid', lang)}`, value: payload.raid ? `\`${codeSpanText(payload.raid)}\`` : t('dialogue.broadcast.notAvailable', lang), inline: true },
       { name: `🌐 ${t('dialogue.approval.fields.scope', lang)}`, value: t(`dialogue.approval.scopeTag.${payload.scope === 'server' ? 'local' : 'global'}`, lang), inline: true },
       ...approvalStatFields(snapshot, lang),
@@ -402,7 +486,7 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
     title: t(`dialogue.approval.${payload.action === 'edit' ? 'titleEdit' : 'titleAdd'}`, lang, { icon, name: escapeLinkBrackets(payload.name) }),
     outcome: t(`dialogue.approval.decided.outcomes.${outcome}`, lang),
   });
-  const embed = buildListAddApprovalEmbed(guild, payload, { lang, title, snapshot, timestamp: false });
+  const embed = buildListAddApprovalEmbed(guild, payload, { lang, title, snapshot, timestamp: false, decided: true });
   const evidenceHeading = t('listView.evidence.attached', lang);
   return embed
     .setColor(color)

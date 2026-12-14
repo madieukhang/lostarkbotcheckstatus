@@ -7,6 +7,7 @@ import {
 import { buildBroadcastPayload } from '../bot/handlers/list/services/broadcasts.js';
 import { buildListAddApprovalActionRow } from '../bot/handlers/list/services/approvals.js';
 import { t } from '../bot/services/i18n/index.js';
+import { COLORS } from '../bot/utils/ui.js';
 
 const OWNER_GUILD = { name: 'Game Is Life' };
 const LOG_URL = 'https://lostark.bible/logs/123456';
@@ -261,4 +262,80 @@ test('an approved Artist Notify broadcast uses the auto-add title, buff table, d
   assert.equal(memberEmbed.data.title, '✅ Whitelist · Đã thêm · Protectionavi');
   assert.doesNotMatch(memberEmbed.data.description, /Artist/);
   assert.equal(fieldByName(memberEmbed, t('dialogue.broadcast.fields.reason', 'vi')).value, 'Good support');
+});
+
+// ─── Near-miss card ───
+
+const PRIMARY_TENTHS = Object.freeze({ brand: 950, buffAtk: 950, identity: 600, identityZ2: null });
+
+// G1 misses Atk by 0.1 and Identity by 0.5 (weighted 0.21); G2 passes.
+function nearPayload(overrides = {}) {
+  return autoPayload({
+    raid: 'Serca Nightmare',
+    autoProposalTier: 'near',
+    autoGates: [
+      { gate: 'G2', brandTenths: 962, buffAtkTenths: 953, identityTenths: 660, identityZ2Tenths: null, tier: 'pass', branch: 'primary', thresholdsTenths: { ...PRIMARY_TENTHS }, shortfallHundredths: 0 },
+      { gate: 'G1', brandTenths: 970, buffAtkTenths: 949, identityTenths: 595, identityZ2Tenths: null, tier: 'near', branch: 'primary', thresholdsTenths: { ...PRIMARY_TENTHS }, shortfallHundredths: 21 },
+    ],
+    ...overrides,
+  });
+}
+const buffLines = (embed) => fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')).value.split('\n');
+const percents = (line) => line.match(/`[\d. ]+%`/g);
+
+test('a near-miss proposal renders as a near card: its title, a near hero, the list choice, the 7-day footer and yellow', () => {
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'vi' });
+  const heroStarts = [0, 1].map((index) => t(`dialogue.approval.artist.near.hero.variants.${index}`, 'vi').split('{')[0]);
+
+  assert.equal(embed.data.title, t('dialogue.approval.artist.near.title', 'vi', { name: 'Protectionavi' }));
+  assert.ok(heroStarts.some((start) => embed.data.description.startsWith(start)), embed.data.description);
+  assert.match(embed.data.description, /Serca Nightmare/);
+  assert.equal(fieldByName(embed, t('dialogue.approval.fields.list', 'vi')).value, t('dialogue.approval.artist.near.listChoice', 'vi'));
+  assert.ok(embed.data.footer.text.endsWith(t('dialogue.approval.artist.near.footer', 'vi', { days: 7 })), embed.data.footer.text);
+  assert.equal(embed.data.color, COLORS.warning);
+});
+
+test('the near card adds a 📏 threshold row under the gates, and a 🔀 row for a gate measured on the alt branch', () => {
+  const lines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'vi' }));
+  assert.equal(lines.length, 4);
+  assert.ok(lines[1].startsWith('`G1`'));
+  assert.ok(lines[2].startsWith('`G2`'));
+  assert.ok(lines[3].startsWith('📏'));
+  assert.deepEqual(percents(lines[3]), ['`95.0%`', '`95.0%`', '`60.0%`']);
+
+  const alt = nearPayload();
+  alt.autoGates[1] = { ...alt.autoGates[1], branch: 'alt', thresholdsTenths: { brand: 900, buffAtk: 900, identity: 800, identityZ2: null } };
+  const altLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, alt, { lang: 'vi' }));
+  assert.equal(altLines.length, 5);
+  assert.ok(altLines[3].startsWith('📏'));
+  assert.ok(altLines[4].startsWith('🔀'));
+  assert.deepEqual(percents(altLines[4]), ['`90.0%`', '`90.0%`', '`80.0%`']);
+
+  const passLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' }));
+  assert.equal(passLines.length, 3, 'a full-pass card keeps its table without a threshold row');
+});
+
+test('the near card names what each gate missed and its weighted shortfall, or that the gate passed', () => {
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'vi' });
+  const field = fieldByName(embed, t('dialogue.approval.artist.near.fields.shortfall', 'vi'));
+  assert.ok(field, 'the shortfall field is present');
+  assert.deepEqual(field.value.split('\n'), [
+    t('dialogue.approval.artist.near.gateShort', 'vi', { gate: '`G1`', misses: 'Atk -0.1 · Iden -0.5', total: '0.21' }),
+    t('dialogue.approval.artist.near.gatePassed', 'vi', { gate: '`G2`' }),
+  ]);
+  const passCard = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
+  assert.equal(fieldByName(passCard, t('dialogue.approval.artist.near.fields.shortfall', 'vi')), undefined);
+});
+
+test('once decided, a near card names the list the approver chose instead of the choice', () => {
+  const { embeds } = buildDecidedApprovalPayload({
+    client: { guilds: { cache: new Map() } },
+    payload: nearPayload({ type: 'watch' }),
+    outcome: 'approved',
+    approver: 'officer#0001',
+    lang: 'vi',
+  });
+  const watchCard = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload({ type: 'watch' }), { lang: 'vi' });
+  const listLabel = t('dialogue.approval.fields.list', 'vi');
+  assert.equal(fieldByName(embeds[0], listLabel).value, fieldByName(watchCard, listLabel).value);
 });
