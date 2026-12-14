@@ -704,9 +704,8 @@ test('store persists nearMissMarginTenths (0/10/15, default 10), stamps 7-day ne
   });
 });
 
-test('near-miss clear proposes tier near with factual reason, evidenceCapture, and independent 5/VN-day budget (G3/R2/R7/R8)', async () => {
+test('near-miss clear proposes tier near with factual reason and independent 5/VN-day budget (G3/R2/R7)', async () => {
   await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
-  await WhitelistSupAutoConfig.updateOne({ key: 'default' }, { $set: { captureEvidence: true } });
 
   const nearGate = (name, gate, overrides = {}) => goodCandidate({
     gate,
@@ -738,7 +737,7 @@ test('near-miss clear proposes tier near with factual reason, evidenceCapture, a
   assert.equal(firstBatch.nearProposedCount, 1);
   assert.equal(firstBatch.results[1].status, 'proposed');
   assert.equal(firstBatch.results[1].tier, 'near');
-  assert.ok(firstBatch.results[1].evidenceCapture, 'R8: evidenceCapture runs for near-miss public proposals');
+  assert.equal(firstBatch.results[1].evidenceCapture, undefined);
   assert.equal(sent[0].autoProposalTier, 'near');
   assert.match(sent[0].reason, /G2 Atk 89\.4%\/90% \(-0\.6\)/);
   assert.equal(sent[0].autoGates[0].tier, 'pass');

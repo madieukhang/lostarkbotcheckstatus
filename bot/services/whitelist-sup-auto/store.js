@@ -55,7 +55,7 @@ function normalizeNearMissMarginTenths(value) {
 /**
  * Normalize a persisted or missing config document into a complete plain object.
  * @param {object | null | undefined} doc
- * @returns {{ enabled: boolean, captureEvidence: boolean, nearMissMarginTenths: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch: { enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number }, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
+ * @returns {{ enabled: boolean, nearMissMarginTenths: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch: { enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number }, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
  */
 function normalizeWhitelistSupAutoConfig(doc) {
   const thresholds = {};
@@ -64,7 +64,6 @@ function normalizeWhitelistSupAutoConfig(doc) {
   }
   return {
     enabled: doc?.enabled === true,
-    captureEvidence: doc?.captureEvidence === true,
     nearMissMarginTenths: normalizeNearMissMarginTenths(doc?.nearMissMarginTenths),
     thresholds,
     altBranch: normalizeAltBranch(doc?.altBranch),
@@ -147,27 +146,6 @@ export async function setWhitelistSupAutoEnabled(
     { enabled: enabled === true },
     audit,
     { thresholds: buildDefaultSupportThresholds() },
-    { ConfigModel, connectDBFn },
-  );
-}
-
-/**
- * Toggle opt-in post-proposal support buff screenshot capture on or off.
- * Keeps the main enabled switch and thresholds unchanged.
- * @param {boolean} captureEvidence
- * @param {{ userId?: string, userTag?: string }} [audit]
- * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
- * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
- */
-export async function setWhitelistSupAutoCaptureEvidence(
-  captureEvidence,
-  audit = {},
-  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
-) {
-  return updateConfig(
-    { captureEvidence: captureEvidence === true },
-    audit,
-    { enabled: false, thresholds: buildDefaultSupportThresholds() },
     { ConfigModel, connectDBFn },
   );
 }

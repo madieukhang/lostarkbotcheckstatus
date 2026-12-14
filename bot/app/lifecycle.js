@@ -64,15 +64,11 @@ export function startWhitelistSupAutoBridge(client, {
     // Proposals reach the approvers through the same DM sender as /la-list add.
     const {
       sendListAddApprovalToApprovers,
-      syncApproverDmMessages,
-      findRosterSnapshot,
     } = createApprovalServicesFn({ client });
     const submitter = createSubmitterFn({
       client,
       ownerGuildId,
       sendListAddApprovalToApprovers,
-      syncApproverDmMessages,
-      findRosterSnapshot,
     });
     const handle = startHttpServerFn({
       secret: trimmed,
@@ -80,7 +76,6 @@ export function startWhitelistSupAutoBridge(client, {
       host,
       getConfig: getConfigFn,
       evaluateCandidates: submitter.evaluateCandidates,
-      attachProposalEvidence: submitter.attachProposalEvidence,
       // RaidManage skips its world-event reminders while this server is down.
       getServerStatus: () => readServerStatus({ server: config.targetServers[0] }),
       log: logger,

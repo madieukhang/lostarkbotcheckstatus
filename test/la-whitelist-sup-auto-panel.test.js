@@ -27,7 +27,6 @@ const DEFAULT_ALT = { enabled: true, brand: 90, buffAtk: 90, identity: 80, ident
 function makeConfig(overrides = {}) {
   return {
     enabled: false,
-    captureEvidence: false,
     nearMissMarginTenths: 10,
     thresholds: {
       Bard: { ...DEFAULT_ROW, identityZ2: 60 },
@@ -54,11 +53,6 @@ function makeStore(initial = makeConfig()) {
       state.config = { ...state.config, enabled };
       return state.config;
     },
-    setCaptureEvidence: async (captureEvidence, audit) => {
-      state.writes.push(['captureEvidence', captureEvidence, audit]);
-      state.config = { ...state.config, captureEvidence };
-      return state.config;
-    },
     setNearMissMargin: async (marginTenths, audit) => {
       state.writes.push(['nearMissMargin', marginTenths, audit]);
       state.config = { ...state.config, nearMissMarginTenths: marginTenths };
@@ -83,7 +77,6 @@ function makeStore(initial = makeConfig()) {
       state.writes.push(['reset', audit]);
       state.config = makeConfig({
         enabled: state.config.enabled,
-        captureEvidence: state.config.captureEvidence,
         altBranch: { ...DEFAULT_ALT, enabled: state.config.altBranch.enabled },
       });
       return state.config;
@@ -161,25 +154,25 @@ test('the panel offers one edit button per class, a switch naming its target sta
 
   assert.deepEqual(idsOf(off), [
     ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie', 'wlsupauto:edit:alt'],
-    ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh'],
+    ['wlsupauto:toggle:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh'],
     ['wlsupauto-select:margin'],
   ]);
   assert.equal(idsOf(on)[1][0], 'wlsupauto:toggle:off');
-  assert.equal(idsOf(on)[1][1], 'wlsupauto:evidence:on');
+  assert.equal(idsOf(on)[1][1], 'wlsupauto:alt:off');
   assert.ok(embedOf(off).description.includes(t('dialogue.whitelistSupAuto.panel.off', 'en')));
   assert.ok(embedOf(on).description.includes(t('dialogue.whitelistSupAuto.panel.on', 'en')));
   assert.notEqual(embedOf(off).color, embedOf(on).color);
 });
 
-test('the three switches share the first line: the feature, 📸 and 🔀, each with its state and no label', () => {
+test('the two switches share the first line: the feature and 🔀, each with its state and no label', () => {
   for (const lang of SUPPORTED_LANGUAGES) {
     const word = (on) => t(`dialogue.whitelistSupAuto.panel.${on ? 'on' : 'off'}`, lang);
-    for (const [enabled, captureEvidence, altEnabled] of [[false, false, true], [true, true, false]]) {
-      const config = makeConfig({ enabled, captureEvidence, altBranch: { ...DEFAULT_ALT, enabled: altEnabled } });
+    for (const [enabled, altEnabled] of [[false, true], [true, false]]) {
+      const config = makeConfig({ enabled, altBranch: { ...DEFAULT_ALT, enabled: altEnabled } });
       const firstLine = embedOf(buildWhitelistSupAutoPanel(config, lang)).description.split('\n')[0];
       assert.equal(
         firstLine,
-        `${enabled ? '🟢' : '⚪'} **${word(enabled)}** · 📸 **${word(captureEvidence)}** · 🔀 **${word(altEnabled)}**`,
+        `${enabled ? '🟢' : '⚪'} **${word(enabled)}** · 🔀 **${word(altEnabled)}**`,
       );
     }
   }
@@ -220,7 +213,7 @@ test('the command shows the panel to an officer in the owner server and turns ev
   const officer = makeInteraction();
   await handlers.handleCommand(officer);
   assert.equal(officer.calls[0][0], 'deferReply');
-  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh']);
+  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh']);
 
   for (const stranger of [makeInteraction({ userId: 'user-member' }), makeInteraction({ guildId: 'guild-other' })]) {
     await handlers.handleCommand(stranger);
@@ -239,17 +232,6 @@ test('the switch saves the state its button names and redraws the panel', async 
   assert.deepEqual(store.state.writes, [['enabled', true, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
   assert.equal(idsOf(lastCall(interaction)[1])[1][0], 'wlsupauto:toggle:off');
-});
-
-test('the buff-photo toggle saves captureEvidence independently and redraws the panel', async () => {
-  const store = makeStore();
-  const interaction = makeInteraction({ customId: 'wlsupauto:evidence:on' });
-  await makeHandlers(store).handleButton(interaction);
-
-  assert.deepEqual(store.state.writes, [['captureEvidence', true, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
-  assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.equal(idsOf(lastCall(interaction)[1])[1][1], 'wlsupauto:evidence:off');
-  assert.equal(idsOf(lastCall(interaction)[1])[1][0], 'wlsupauto:toggle:on');
 });
 
 test('the refresh button redraws the panel from the shared config and writes nothing', async () => {
@@ -418,14 +400,14 @@ test('controls and field titles carry an icon', () => {
   const panel = buildWhitelistSupAutoPanel(makeConfig(), 'en');
   for (const { name } of embedOf(panel).fields) assert.match(name, /^\p{Extended_Pictographic}/u);
 
-  const switched = makeConfig({ enabled: true, captureEvidence: true, altBranch: { ...DEFAULT_ALT, enabled: false } });
+  const switched = makeConfig({ enabled: true, altBranch: { ...DEFAULT_ALT, enabled: false } });
   const controls = [
     ...rowsOf(panel)[1],
     rowsOf(panel)[0].at(-1),
-    ...rowsOf(buildWhitelistSupAutoPanel(switched, 'en'))[1].slice(0, 3),
+    ...rowsOf(buildWhitelistSupAutoPanel(switched, 'en'))[1].slice(0, 2),
     ...rowsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true }))[0],
   ];
-  assert.equal(controls.length, 11);
+  assert.equal(controls.length, 9);
   for (const control of controls) assert.ok(control.emoji?.name, `${control.custom_id} has an icon`);
 });
 
@@ -598,7 +580,7 @@ test('the alt switch saves the state its button names and redraws the panel', as
 
   assert.deepEqual(store.state.writes, [['altEnabled', false, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.equal(idsOf(lastCall(interaction)[1])[1][2], 'wlsupauto:alt:on');
+  assert.equal(idsOf(lastCall(interaction)[1])[1][1], 'wlsupauto:alt:on');
 });
 
 test('the alt edit button opens a four-field form filled with the shared values', async () => {

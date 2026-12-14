@@ -1,10 +1,10 @@
 /**
  * handlers/setup/whitelistSupAuto.js
  * /la-whitelist-sup-auto: the private panel where officers and seniors in the
- * owner server switch support auto-whitelist proposals, the buff photo and the
- * shared alt branch on or off, and edit the Brand / Atk / Identity thresholds
- * of each support class and of the alt branch. Every button and form reads the
- * shared config again, so the panel keeps no session state.
+ * owner server switch support auto-whitelist proposals and the shared alt
+ * branch on or off, and edit the Brand / Atk / Identity thresholds of each
+ * support class and of the alt branch. Every button and form reads the shared
+ * config again, so the panel keeps no session state.
  */
 
 import {
@@ -43,7 +43,6 @@ import {
   setSupportClassThresholds,
   setWhitelistSupAutoAltEnabled,
   setWhitelistSupAutoAltThresholds,
-  setWhitelistSupAutoCaptureEvidence,
   setWhitelistSupAutoEnabled,
   setWhitelistSupAutoNearMissMargin,
 } from '../../services/whitelist-sup-auto/store.js';
@@ -126,11 +125,6 @@ const TOGGLE_BUTTON = Object.freeze({
   off: { labelKey: 'turnOff', style: ButtonStyle.Secondary, emoji: '⏸️' },
 });
 
-const EVIDENCE_BUTTON = Object.freeze({
-  on: { labelKey: 'evidenceOn', style: ButtonStyle.Secondary, emoji: '📸' },
-  off: { labelKey: 'evidenceOff', style: ButtonStyle.Secondary, emoji: '📸' },
-});
-
 const ALT_BUTTON = Object.freeze({
   on: { labelKey: 'altOn', style: ButtonStyle.Secondary, emoji: ALT_ICON },
   off: { labelKey: 'altOff', style: ButtonStyle.Secondary, emoji: ALT_ICON },
@@ -144,7 +138,6 @@ const FORM_TARGETS = Object.freeze([...SUPPORT_CLASSES, ALT_TARGET]);
 const ACTION_ARGUMENTS = Object.freeze({
   edit: FORM_TARGETS,
   toggle: Object.freeze(['on', 'off']),
-  evidence: Object.freeze(['on', 'off']),
   alt: Object.freeze(['on', 'off']),
 });
 
@@ -240,7 +233,6 @@ function panelRows(panelConfig, lang) {
     ),
     new ActionRowBuilder().addComponents(
       switchButton('toggle', panelConfig.enabled, TOGGLE_BUTTON, lang),
-      switchButton('evidence', panelConfig.captureEvidence, EVIDENCE_BUTTON, lang),
       switchButton('alt', panelConfig.altBranch.enabled, ALT_BUTTON, lang),
       actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
       actionButton('refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
@@ -278,7 +270,7 @@ const stateOf = (enabled) => (enabled ? 'on' : 'off');
 
 /**
  * The panel card and its buttons for one read of the shared config.
- * @param {{enabled: boolean, captureEvidence: boolean, thresholds: Record<string, {brand: number, buffAtk: number, identity: number}>, altBranch: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
+ * @param {{enabled: boolean, thresholds: Record<string, {brand: number, buffAtk: number, identity: number}>, altBranch: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
  * @param {string} lang - viewer language
  * @param {{confirmReset?: boolean}} [options] - show the reset question in place of the controls
  * @returns {{embeds: import('discord.js').EmbedBuilder[], components: ActionRowBuilder[]}}
@@ -288,7 +280,6 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   const { icon, color } = STATE_STYLE[state];
   const statusParts = [
     `${icon} **${text(`panel.${state}`, lang)}**`,
-    `📸 **${text(`panel.${stateOf(panelConfig.captureEvidence)}`, lang)}**`,
     `${ALT_ICON} **${text(`panel.${stateOf(panelConfig.altBranch.enabled)}`, lang)}**`,
   ];
   const lastChange = panelConfig.updatedByUserId
@@ -385,7 +376,6 @@ export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
  * @param {object} [deps]
  * @param {Function} [deps.getConfig] - reads the normalized shared config
  * @param {Function} [deps.setEnabled] - saves the on/off switch
- * @param {Function} [deps.setCaptureEvidence] - saves the buff photo switch
  * @param {Function} [deps.setThresholds] - saves one class's thresholds
  * @param {Function} [deps.setAltEnabled] - saves the alt branch switch
  * @param {Function} [deps.setAltThresholds] - saves the alt branch thresholds
@@ -398,7 +388,6 @@ export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
 export function createWhitelistSupAutoHandlers({
   getConfig = getWhitelistSupAutoConfig,
   setEnabled = setWhitelistSupAutoEnabled,
-  setCaptureEvidence = setWhitelistSupAutoCaptureEvidence,
   setThresholds = setSupportClassThresholds,
   setAltEnabled = setWhitelistSupAutoAltEnabled,
   setAltThresholds = setWhitelistSupAutoAltThresholds,
@@ -454,7 +443,6 @@ export function createWhitelistSupAutoHandlers({
       await interaction.showModal(buildThresholdModal(target, formRowOf(panelConfig, target), lang));
     },
     toggle: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setEnabled(target === 'on', audit)),
-    evidence: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setCaptureEvidence(target === 'on', audit)),
     alt: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setAltEnabled(target === 'on', audit)),
     reset: (interaction, lang) => redraw(interaction, lang, { confirmReset: true }),
     'reset-confirm': (interaction, lang) => saveAndRedraw(interaction, lang, resetThresholds),

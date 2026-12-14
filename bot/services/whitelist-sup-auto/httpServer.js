@@ -16,13 +16,10 @@ const SERVER_STATUS_PATH = '/internal/server-status';
 // An oversized body is read and dropped up to this many times the limit, so
 // the 413 answer reaches the client; past it the socket is cut (chosen).
 const DRAIN_LIMIT_FACTOR = 16;
-const MAX_EVIDENCE_BYTES = 6 * 1024 * 1024;
 const MAX_CANDIDATES_PER_BATCH = 64;
 const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
 const DEFAULT_HEADERS_TIMEOUT_MS = 10_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 25_000;
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const PROPOSAL_EVIDENCE_PATH = /^\/internal\/whitelist-sup-auto\/proposals\/([a-zA-Z0-9-]{8,64})\/evidence$/;
 
 const BASE_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
@@ -120,7 +117,6 @@ export function startWhitelistSupAutoHttpServer({
   host = '0.0.0.0',
   getConfig,
   evaluateCandidates,
-  attachProposalEvidence = null,
   getServerStatus = null,
   log = console,
   shutdownGraceMs = DEFAULT_SHUTDOWN_GRACE_MS,
@@ -138,7 +134,6 @@ export function startWhitelistSupAutoHttpServer({
     sendJson(res, 200, {
       ok: true,
       enabled: cfg.enabled,
-      captureEvidence: cfg.captureEvidence === true,
       nearMissMarginTenths: cfg.nearMissMarginTenths,
       thresholds: cfg.thresholds,
       altBranch: cfg.altBranch,
@@ -183,31 +178,6 @@ export function startWhitelistSupAutoHttpServer({
     sendJson(res, 200, { ok: true, ...outcome });
   }
 
-  async function handleProposalEvidence(req, res, match) {
-    if (typeof attachProposalEvidence !== 'function') {
-      sendJson(res, 501, { ok: false, error: 'evidence_upload_not_configured' });
-      return;
-    }
-    let buffer;
-    try {
-      buffer = await readRawBody(req, MAX_EVIDENCE_BYTES);
-    } catch (err) {
-      sendJson(res, err.status || 400, { ok: false, error: err.message || 'bad_body' });
-      return;
-    }
-    if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
-      sendJson(res, 400, { ok: false, error: 'valid PNG body required' });
-      return;
-    }
-    const requestId = match[1];
-    const outcome = await attachProposalEvidence({
-      requestId,
-      buffer,
-      filename: `sup-buffs-${requestId.slice(0, 8)}.png`,
-    });
-    sendJson(res, outcome?.ok === false ? 503 : 200, outcome || { ok: false, status: 'failed' });
-  }
-
   const internalRoutes = [
     ...(typeof getServerStatus === 'function' ? [{
       method: 'GET',
@@ -223,11 +193,6 @@ export function startWhitelistSupAutoHttpServer({
       method: 'POST',
       match: (pathname) => (pathname === '/internal/whitelist-sup-auto/evaluate' ? true : null),
       handle: handleEvaluate,
-    },
-    {
-      method: 'POST',
-      match: (pathname) => PROPOSAL_EVIDENCE_PATH.exec(pathname),
-      handle: handleProposalEvidence,
     },
   ];
 

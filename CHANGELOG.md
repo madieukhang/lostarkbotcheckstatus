@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist: removed automatic background buff-photo capture (its `/la-whitelist-sup-auto` toggle button and internal `/proposals/<id>/evidence` upload endpoint); approvers can still attach evidence manually through the Edit button.
+
 - Auto-whitelist and near-miss approval cards from public logs now append the log's Vietnam calendar date in parentheses after the gate links in the Requester field (for example `(ngày 14/12)` / `(Dec 14)` / `（12月14日）`).
 
 - Near-miss approval cards: removed the separate shortfall field below the buff table, moved the weighted shortfall into parentheses on the short gate row (for example `(hụt trọng số 0.76)` / `(weighted short 0.76)`), labelled the `📏` (`(yêu cầu chính)` / `(primary threshold)`) and `🔀` (`(nhánh phụ)` / `(alt branch)`) threshold rows in parentheses, and dropped the redundant list-choice tail from the near-miss intro lines.
