@@ -7,7 +7,8 @@ import UserPreference from '../bot/models/UserPreference.js';
 import { disconnectDB } from '../bot/db.js';
 import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 import { createListAddApprovalButtonHandler } from '../bot/handlers/list/add/approvalButton.js';
-import { createButtonRoutes } from '../bot/app/interaction-router.js';
+import { createButtonRoutes, createSelectRoutes } from '../bot/app/interaction-router.js';
+import { WHITELIST_SUP_AUTO_IDS, handleWhitelistSupAutoSelect } from '../bot/handlers/setup/whitelistSupAuto.js';
 import { mockPendingApprovalModel } from './helpers/pending-approval-model.js';
 
 function setupEnv(t) {
@@ -44,6 +45,10 @@ test('listadd_approvewatch writes type watch, routes via interaction-router, and
   const routes = createButtonRoutes({ handleListAddApprovalButton: () => 'routed' });
   const matched = routes.find((r) => r.prefixes?.some((p) => 'listadd_approvewatch:near-req-1'.startsWith(p)));
   assert.ok(matched, 'interaction-router must route listadd_approvewatch:');
+  const selectRoutes = createSelectRoutes({});
+  const marginRoute = selectRoutes.find((r) => r.exact === WHITELIST_SUP_AUTO_IDS.marginSelect);
+  assert.ok(marginRoute, 'R5: interaction-router must route wlsupauto-select:margin');
+  assert.equal(marginRoute.handle, handleWhitelistSupAutoSelect);
 
   mockPendingApprovalModel(t, PendingApproval, nearMissPayload());
   t.mock.method(PendingApproval, 'deleteOne', async () => ({ deletedCount: 1 }));

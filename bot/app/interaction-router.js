@@ -30,6 +30,7 @@ import {
   handleWhitelistSupAutoButton,
   handleWhitelistSupAutoCommand,
   handleWhitelistSupAutoModal,
+  handleWhitelistSupAutoSelect,
 } from '../handlers/setup/whitelistSupAuto.js';
 import { handleStatsCommand } from '../handlers/meta/stats.js';
 import { handleHelpCommand, handleHelpSelect } from '../handlers/meta/help.js';
@@ -311,6 +312,11 @@ export function createSelectRoutes(listHandlers) {
       exact: LANGUAGE_SWITCH_SELECT_CUSTOM_ID,
       label: '[la-language-switch] Select error:',
       handle: handleLanguageSwitchSelect,
+    },
+    {
+      exact: WHITELIST_SUP_AUTO_IDS.marginSelect,
+      label: '[la-whitelist-sup-auto] Select error:',
+      handle: handleWhitelistSupAutoSelect,
     },
   ];
 }
