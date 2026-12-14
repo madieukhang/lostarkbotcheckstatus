@@ -444,6 +444,30 @@ export default {
         ],
       },
       reasonSource: { public: 'log public', local: 'log local' },
+      near: {
+        title: '🟡 Gần đạt · {name}',
+        hero: {
+          variants: [
+            'Artist lục log **{raid}** thấy {name} giữ buff suýt chạm ngưỡng, chỉ hụt một chút xíu. Cậu xem bảng bên dưới rồi chọn Whitelist hay Watchlist nhé.',
+            'Trong log **{raid}**, {name} chỉ thiếu chút xíu là qua hết ngưỡng buff. Artist gửi lên để cậu tự quyết: Whitelist, Watchlist hay bỏ qua.',
+          ],
+        },
+        listChoice: '✅ Whitelist hoặc ⚠️ Watchlist',
+        fields: { shortfall: 'Hụt so với ngưỡng' },
+        gatePassed: '{gate} đạt',
+        gateShort: '{gate} {misses} → hụt {total}',
+        footer: 'Chọn Whitelist, Watchlist hoặc Bỏ qua. Nếu bỏ qua, Artist sẽ không gửi thẻ gần đạt của tên này trong {days} ngày.',
+        buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Bỏ qua' },
+      },
+      z2Warning: {
+        name: 'Z2 tụt xa Z1',
+        line: '{gate} Z1 {z1}% · Z2 {z2}% (thấp hơn {gap} điểm)',
+        tail: 'Thường Z1 và Z2 khá sát nhau, cậu xem lại giúp Artist nhé.',
+      },
+      nearMissReason: {
+        template: 'Gần đạt ngưỡng auto whitelist: {details} ({source})',
+        metrics: { brand: 'Brand', buffAtk: 'Atk', identity: 'Iden', identityZ2: 'Z2' },
+      },
     },
     bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },
     public: {

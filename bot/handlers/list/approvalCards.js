@@ -48,6 +48,40 @@ function seedOf(text) {
 
 const tenthsText = (tenths) => (Math.trunc(Number(tenths) || 0) / 10).toFixed(1);
 
+// Stored gate rows in reading order, G1 first.
+const sortedGates = (autoGates) => (Array.isArray(autoGates)
+  ? [...autoGates].sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
+  : []);
+
+// Bard's Z1 and Z2 usually sit close together; a gate where Z2 trails Z1 by
+// more than 10 points gets a line for the approver. It never changes a tier.
+const Z2_GAP_WARNING_TENTHS = 100;
+
+/**
+ * The approver's warning field for Bard gates whose Z2 trails Z1 by more than
+ * 10 points, or null when no gate does (every non-Bard row has no Z2).
+ * @param {Array<object>|null|undefined} autoGates - stored gate buff averages
+ * @param {string} lang - locale of the card
+ * @returns {{name: string, value: string, inline: boolean}|null}
+ */
+function buildBardZ2WarningField(autoGates, lang) {
+  const lines = sortedGates(autoGates)
+    .filter((gate) => gate.identityZ2Tenths != null
+      && Number(gate.identityTenths) - Number(gate.identityZ2Tenths) > Z2_GAP_WARNING_TENTHS)
+    .map((gate) => t('dialogue.approval.artist.z2Warning.line', lang, {
+      gate: `\`${codeSpanText(gate.gate)}\``,
+      z1: tenthsText(gate.identityTenths),
+      z2: tenthsText(gate.identityZ2Tenths),
+      gap: tenthsText(Number(gate.identityTenths) - Number(gate.identityZ2Tenths)),
+    }));
+  if (lines.length === 0) return null;
+  return {
+    name: `⚠️ ${t('dialogue.approval.artist.z2Warning.name', lang)}`,
+    value: [...lines, t('dialogue.approval.artist.z2Warning.tail', lang)].join('\n'),
+    inline: false,
+  };
+}
+
 function reasonField({ payload, lang }, labelKey = 'dialogue.approval.fields.reason') {
   return {
     name: `📝 ${t(labelKey, lang)}`,
@@ -65,9 +99,7 @@ function reasonField({ payload, lang }, labelKey = 'dialogue.approval.fields.rea
  * @returns {{name: string, value: string, inline: boolean}|null}
  */
 export function buildAutoGatesBuffField(autoGates, lang = 'en') {
-  const gates = Array.isArray(autoGates)
-    ? [...autoGates].sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
-    : [];
+  const gates = sortedGates(autoGates);
   if (gates.length === 0) return null;
   const rows = gates.map((gate) => ({
     brand: tenthsText(gate.brandTenths),
@@ -98,19 +130,20 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en') {
 function autoGatesFields(context) {
   const buffField = buildAutoGatesBuffField(context.payload?.autoGates, context.lang);
   if (!buffField) return [reasonField(context)];
-  return context.payload?.reasonEdited
-    ? [buffField, reasonField(context, 'dialogue.approval.artist.fields.note')]
-    : [buffField, reasonField(context)];
+  const z2Warning = buildBardZ2WarningField(context.payload?.autoGates, context.lang);
+  return [
+    buffField,
+    ...(z2Warning ? [z2Warning] : []),
+    context.payload?.reasonEdited
+      ? reasonField(context, 'dialogue.approval.artist.fields.note')
+      : reasonField(context),
+  ];
 }
 
 // Artist as the requester, with clickable links for every gate log when present.
 function artistRequesterValue({ payload, lang }) {
   if (payload.source !== 'auto-whitelist-public') return t('dialogue.approval.artist.requester.local', lang);
-  const gateLinks = Array.isArray(payload.autoGates)
-    ? [...payload.autoGates]
-        .sort((a, b) => String(a.gate).localeCompare(String(b.gate)))
-        .filter((gate) => isSafeLogsUrl(gate?.logsUrl))
-    : [];
+  const gateLinks = sortedGates(payload.autoGates).filter((gate) => isSafeLogsUrl(gate?.logsUrl));
   const distinctUrls = new Set(gateLinks.map((gate) => gate.logsUrl));
   if (distinctUrls.size >= 2) {
     const links = gateLinks

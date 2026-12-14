@@ -5,6 +5,7 @@ import {
   buildListAddApprovalEmbed,
 } from '../bot/handlers/list/helpers.js';
 import { buildBroadcastPayload } from '../bot/handlers/list/services/broadcasts.js';
+import { buildListAddApprovalActionRow } from '../bot/handlers/list/services/approvals.js';
 import { t } from '../bot/services/i18n/index.js';
 
 const OWNER_GUILD = { name: 'Game Is Life' };
@@ -85,6 +86,54 @@ test('a Bard proposal adds the Z2 column to the table', () => {
   // The Z2 column pads 64.0 to the width of 100.0, so both rows stay aligned.
   assert.ok(lines[1].endsWith('` 64.0%`'));
   assert.ok(lines[2].endsWith('`100.0%`'));
+});
+
+test('a Bard proposal warns about a gate whose Z2 sits more than 10 points under Z1', () => {
+  const warningName = t('dialogue.approval.artist.z2Warning.name', 'en');
+  const embed = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload({
+    autoGates: [
+      { gate: 'G1', brandTenths: 967, buffAtkTenths: 952, identityTenths: 800, identityZ2Tenths: 685 },
+      { gate: 'G2', brandTenths: 979, buffAtkTenths: 962, identityTenths: 661, identityZ2Tenths: 640 },
+    ],
+  }), { lang: 'en' });
+  const warning = fieldByName(embed, warningName);
+  assert.ok(warning, 'the warning field is present');
+  assert.match(warning.value, /G1/);
+  assert.match(warning.value, /11\.5/);
+  assert.doesNotMatch(warning.value, /G2/, 'a 2.1-point gap is normal');
+});
+
+test('the Z2 warning needs a gap above 10 points and a Bard row', () => {
+  const warningName = t('dialogue.approval.artist.z2Warning.name', 'en');
+  const exactlyTen = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload({
+    autoGates: [{ gate: 'G1', brandTenths: 967, buffAtkTenths: 952, identityTenths: 750, identityZ2Tenths: 650 }],
+  }), { lang: 'en' });
+  assert.equal(fieldByName(exactlyTen, warningName), undefined, 'a gap of exactly 10.0 points is not flagged');
+  const notBard = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'en' });
+  assert.equal(fieldByName(notBard, warningName), undefined);
+});
+
+// The approver picks the list for a near-miss; every other request is
+// approved or rejected as filed.
+test('a near-miss proposal offers Whitelist, Watchlist and Skip, then Edit', () => {
+  const row = buildListAddApprovalActionRow(autoPayload({ autoProposalTier: 'near' }), 'en').toJSON();
+  assert.deepEqual(
+    row.components.map((button) => button.custom_id),
+    ['approve', 'approvewatch', 'reject', 'edit'].map((action) => `listadd_${action}:f10bafc2-5ce1-4cb4-9502-d6d95c69fe08`),
+  );
+  assert.deepEqual(
+    row.components.slice(0, 3).map((button) => button.label),
+    ['whitelist', 'watchlist', 'skip'].map((key) => t(`dialogue.approval.artist.near.buttons.${key}`, 'en')),
+  );
+});
+
+test('a full-pass proposal keeps Approve and Reject', () => {
+  const row = buildListAddApprovalActionRow(autoPayload({ autoProposalTier: 'pass' }), 'en').toJSON();
+  assert.deepEqual(
+    row.components.map((button) => button.custom_id.split(':')[0]),
+    ['listadd_approve', 'listadd_reject', 'listadd_edit'],
+  );
+  assert.equal(row.components[0].label, t('common.actions.approve', 'en'));
 });
 
 test('Artist is the requester, with the log it came from, and the card has no Request ID', () => {

@@ -522,6 +522,30 @@ export default {
         ],
       },
       reasonSource: { public: 'public log', local: 'local log' },
+      near: {
+        title: '🟡 Near miss · {name}',
+        hero: {
+          variants: [
+            'Artist dug through the **{raid}** logs and found {name} a hair under the buff thresholds. Check the table below, then pick Whitelist or Watchlist.',
+            '{name} came within a whisker of every buff threshold in **{raid}**. Artist leaves the call to you: Whitelist, Watchlist or skip.',
+          ],
+        },
+        listChoice: '✅ Whitelist or ⚠️ Watchlist',
+        fields: { shortfall: 'Short of the thresholds' },
+        gatePassed: '{gate} met',
+        gateShort: '{gate} {misses} → short {total}',
+        footer: 'Pick Whitelist, Watchlist or Skip. After a skip, Artist sends no near-miss card for this name for {days} days.',
+        buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Skip' },
+      },
+      z2Warning: {
+        name: 'Z2 far below Z1',
+        line: '{gate} Z1 {z1}% · Z2 {z2}% ({gap} points lower)',
+        tail: 'Z1 and Z2 usually sit close together, so please take a second look.',
+      },
+      nearMissReason: {
+        template: 'Near the auto whitelist thresholds: {details} ({source})',
+        metrics: { brand: 'Brand', buffAtk: 'Atk', identity: 'Iden', identityZ2: 'Z2' },
+      },
     },
     bulk: {
       title: 'Bulk add approval · {count} rows',
