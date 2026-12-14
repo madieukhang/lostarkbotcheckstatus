@@ -160,6 +160,17 @@ export function startWhitelistSupAutoHttpServer({
       });
       return;
     }
+    const isValidOptionalCap = (value) => value === undefined
+      || value === null
+      || (Number.isInteger(value) && value >= 0);
+    if (!isValidOptionalCap(body.maxProposals)) {
+      sendJson(res, 400, { ok: false, error: 'maxProposals must be a non-negative integer' });
+      return;
+    }
+    if (!isValidOptionalCap(body.maxHistoricalProposals)) {
+      sendJson(res, 400, { ok: false, error: 'maxHistoricalProposals must be a non-negative integer' });
+      return;
+    }
     const outcome = await evaluateCandidates({
       source: body.source,
       weekKey: body.weekKey,

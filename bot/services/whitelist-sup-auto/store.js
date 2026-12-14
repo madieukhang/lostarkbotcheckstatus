@@ -364,8 +364,9 @@ export async function stampSupportAutoNearMissRejectionCooldown(
         name: trimmed,
         nearMissRejectedUntil,
         proposalInFlightUntil: null,
-        gateProgress: [],
       },
+      // Drop only near-miss gates so passing gates in other raids stay eligible for a full pass (D10).
+      $pull: { gateProgress: { tier: 'near' } },
       $setOnInsert: { nameKey },
     },
     { upsert: true, returnDocument: 'after' },

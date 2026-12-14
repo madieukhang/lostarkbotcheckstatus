@@ -90,6 +90,23 @@ test('enforces Bearer auth, serves health/config/evaluate, and rejects oversized
       body: JSON.stringify({ candidates: Array.from({ length: 65 }, () => ({})) }),
     });
     assert.equal(tooMany.status, 400);
+
+    for (const badBody of [
+      { candidates: [], maxProposals: -1 },
+      { candidates: [], maxProposals: '2' },
+      { candidates: [], isHistorical: true, maxHistoricalProposals: -1 },
+      { candidates: [], isHistorical: true, maxHistoricalProposals: '2' },
+    ]) {
+      const badCap = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${TEST_SECRET}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(badBody),
+      });
+      assert.equal(badCap.status, 400);
+    }
   } finally {
     await handle.stop();
   }

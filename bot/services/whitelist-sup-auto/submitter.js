@@ -401,6 +401,12 @@ export function createAutoWhitelistSubmitter({
 
     const autoGates = toAutoGates(raidGates);
     const proposalTier = autoGates.some((entry) => entry.tier === 'near') ? 'near' : 'pass';
+    if (proposalTier === 'near' && !(sharedConfig.nearMissMarginTenths > 0)) {
+      return recordLog(
+        { supportName, status: 'skipped', reason: 'near_miss_disabled', tier: 'near', raid: raidLabel, gate },
+        { raid: raidLabel, gate },
+      );
+    }
     if (proposalTier === 'near' && nearMissCooldownActive) {
       return recordLog(
         { supportName, status: 'skipped', reason: 'near_miss_cooldown', tier: 'near', raid: raidLabel, gate },
@@ -524,8 +530,9 @@ export function createAutoWhitelistSubmitter({
         );
       }
 
-      await persistDeliveredApprovalFn(PendingModel, payload, delivery);
+      // The card is already delivered to approvers; keep the slot spent even if persistence throws.
       reservedNearMissDayKey = null;
+      await persistDeliveredApprovalFn(PendingModel, payload, delivery);
       // Pull only this raid's gates for this week; gates from other raids or weeks stay.
       await StateModel.updateOne(
         { nameKey },
@@ -597,9 +604,10 @@ export function createAutoWhitelistSubmitter({
     const maxProposals = Number.isInteger(batch.maxProposals) && batch.maxProposals >= 0
       ? batch.maxProposals
       : null;
+    // Historical requests fail closed to 0 when maxHistoricalProposals is missing or invalid.
     const maxHistoricalProposals = Number.isInteger(batch.maxHistoricalProposals) && batch.maxHistoricalProposals >= 0
       ? batch.maxHistoricalProposals
-      : null;
+      : 0;
 
     let remainingPassProposals = maxProposals;
     let remainingHistoricalProposals = maxHistoricalProposals;
@@ -616,7 +624,7 @@ export function createAutoWhitelistSubmitter({
         reportedByDiscordId,
         now,
         canProposePass: remainingPassProposals === null || remainingPassProposals > 0,
-        canProposeHistorical: remainingHistoricalProposals === null || remainingHistoricalProposals > 0,
+        canProposeHistorical: remainingHistoricalProposals > 0,
         logItems,
       });
       if (outcome.status === 'proposed') {
@@ -628,7 +636,7 @@ export function createAutoWhitelistSubmitter({
             remainingPassProposals = Math.max(0, remainingPassProposals - 1);
           }
         }
-        if (candidateHistorical && remainingHistoricalProposals !== null) {
+        if (candidateHistorical) {
           remainingHistoricalProposals = Math.max(0, remainingHistoricalProposals - 1);
         }
       }

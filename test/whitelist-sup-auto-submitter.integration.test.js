@@ -916,3 +916,173 @@ test('R1 keeps current-week gates when older-week gates arrive, D10 blocks near-
   const afterBudget = await WhitelistSupAutoNearMissBudget.findOne({}).lean();
   assert.equal(afterBudget.count, countBefore, 'failed near-miss DM must refund the reserved daily slot');
 });
+
+test('review follow-ups: invalid historical cap fails closed, 7d skip keeps pass gates, 30d pruning works, concurrent near cap holds at 5, and throw refunds cleanly', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const now = new Date('2026-12-14T10:00:00Z');
+  const nearRows = [
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+  ];
+  const { submitter } = raceSubmitter({ nowFn: () => now });
+
+  // 1. Historical request with missing or negative cap fails closed (0 proposed).
+  for (const cap of [undefined, -1, '3']) {
+    const res = await submitter.evaluateCandidates({
+      source: 'public',
+      weekKey: '2026-11-25',
+      isHistorical: true,
+      ...(cap !== undefined ? { maxHistoricalProposals: cap } : {}),
+      candidates: [
+        goodCandidate({ gate: 'G1', support: { name: `FailClosed${cap ?? 'None'}`, className: 'Paladin', spec: 'Blessed Aura' } }),
+        goodCandidate({ gate: 'G2', support: { name: `FailClosed${cap ?? 'None'}`, className: 'Paladin', spec: 'Blessed Aura' } }),
+      ],
+    });
+    assert.equal(res.passProposedCount, 0);
+    assert.equal(res.results[1].status, 'deferred');
+    assert.equal(res.results[1].reason, 'historical_budget_exhausted');
+  }
+
+  // 2. 7-day near-miss Skip pulls near gates only, keeping passing gates from other raids intact.
+  await WhitelistSupAutoState.create({
+    nameKey: 'keeppasssup',
+    name: 'KeepPassSup',
+    className: 'Paladin',
+    gateProgress: [
+      { weekKey: '2026-12-09', raid: 'Serca Hard', gate: 'G1', tier: 'pass', brandTenths: 950, buffAtkTenths: 950, identityTenths: 700, seenAt: now },
+      { weekKey: '2026-12-09', raid: 'Kazeros Hard', gate: 'G2', tier: 'near', brandTenths: 950, buffAtkTenths: 894, identityTenths: 700, seenAt: now },
+    ],
+  });
+  await stampSupportAutoNearMissRejectionCooldown('KeepPassSup', { now, connectDBFn: noopConnect });
+  const afterSkipState = await WhitelistSupAutoState.findOne({ nameKey: 'keeppasssup' }).lean();
+  assert.deepEqual(
+    afterSkipState.gateProgress.map((g) => `${g.raid}:${g.gate}:${g.tier}`),
+    ['Serca Hard:G1:pass'],
+  );
+
+  // 3. 30-day seenAt pruning removes gates older than 30 days while keeping fresh ones.
+  const staleAt = new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000);
+  await WhitelistSupAutoState.create({
+    nameKey: 'prunesup',
+    name: 'PruneSup',
+    className: 'Paladin',
+    gateProgress: [
+      { weekKey: '2026-11-04', raid: 'Serca Hard', gate: 'G1', tier: 'pass', brandTenths: 950, buffAtkTenths: 950, identityTenths: 700, seenAt: staleAt },
+      { weekKey: '2026-12-02', raid: 'Serca Hard', gate: 'G2', tier: 'pass', brandTenths: 950, buffAtkTenths: 950, identityTenths: 700, seenAt: now },
+    ],
+  });
+  await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'PruneSup', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  const prunedState = await WhitelistSupAutoState.findOne({ nameKey: 'prunesup' }).lean();
+  assert.deepEqual(
+    prunedState.gateProgress.map((g) => `${g.weekKey}:${g.gate}`),
+    ['2026-12-02:G2', '2026-12-09:G1'],
+  );
+
+  // 4. Stale near G1 does not fire a near card after admin switches near-miss margin to Off (0).
+  await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'StaleNearOff', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+  });
+  await setWhitelistSupAutoNearMissMargin(0, {}, { connectDBFn: noopConnect });
+  const blockedByOff = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G2', support: { name: 'StaleNearOff', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  assert.equal(blockedByOff.results[0].status, 'skipped');
+  assert.equal(blockedByOff.results[0].reason, 'near_miss_disabled');
+  await setWhitelistSupAutoNearMissMargin(10, {}, { connectDBFn: noopConnect });
+
+  // 5. Thrown error during DM delivery refunds the reserved slot; thrown error AFTER delivery does not.
+  const throwSendSubmitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    logger: { log() {}, warn() {} },
+    nowFn: () => now,
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async () => { throw new Error('discord_down'); },
+  });
+  await throwSendSubmitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'ThrowSendSup', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  await assert.rejects(
+    () => throwSendSubmitter.evaluateCandidates({
+      source: 'local',
+      weekKey: '2026-12-09',
+      candidates: [goodCandidate({ gate: 'G2', support: { name: 'ThrowSendSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+    }),
+    /discord_down/,
+  );
+  assert.equal((await WhitelistSupAutoNearMissBudget.findOne({}).lean())?.count ?? 0, 0);
+
+  const throwPersistSubmitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    logger: { log() {}, warn() {} },
+    nowFn: () => now,
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async () => ({
+      success: true,
+      deliveredApproverIds: ['approver-1'],
+      deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: 'msg-tp' }],
+    }),
+    persistDeliveredApprovalFn: async () => { throw new Error('persist_boom'); },
+  });
+  await throwPersistSubmitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'ThrowPersistSup', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  await assert.rejects(
+    () => throwPersistSubmitter.evaluateCandidates({
+      source: 'local',
+      weekKey: '2026-12-09',
+      candidates: [goodCandidate({ gate: 'G2', support: { name: 'ThrowPersistSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+    }),
+    /persist_boom/,
+  );
+  assert.equal((await WhitelistSupAutoNearMissBudget.findOne({}).lean())?.count, 1, 'delivered DM keeps its daily slot even if persist throws');
+
+  // 6. 12 concurrent near-miss clears respect the 5/VN-day cap (4 slots left after step 5 -> 4 proposed, 8 deferred; total count 5).
+  await Promise.all(
+    Array.from({ length: 12 }, (_, idx) => submitter.evaluateCandidates({
+      source: 'local',
+      weekKey: '2026-12-09',
+      candidates: [goodCandidate({ gate: 'G1', support: { name: `RaceNear${idx}`, className: 'Paladin', spec: 'Blessed Aura' } })],
+    })),
+  );
+  const raceOutcomes = await Promise.all(
+    Array.from({ length: 12 }, (_, idx) => submitter.evaluateCandidates({
+      source: 'local',
+      weekKey: '2026-12-09',
+      candidates: [goodCandidate({ gate: 'G2', support: { name: `RaceNear${idx}`, className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+    })),
+  );
+  const proposedRace = raceOutcomes.filter((r) => r.results[0].status === 'proposed').length;
+  const deferredRace = raceOutcomes.filter((r) => r.results[0].reason === 'near_miss_budget_exhausted').length;
+  assert.equal(proposedRace, 4);
+  assert.equal(deferredRace, 8);
+  assert.equal((await WhitelistSupAutoNearMissBudget.findOne({}).lean())?.count, 5);
+
+  // 7. Historical near-miss is also blocked once the 5/VN-day budget is exhausted.
+  const histNearBlocked = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-11-25',
+    isHistorical: true,
+    maxHistoricalProposals: 2,
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'HistNearCap', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'HistNearCap', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows }),
+    ],
+  });
+  assert.equal(histNearBlocked.results[1].status, 'deferred');
+  assert.equal(histNearBlocked.results[1].reason, 'near_miss_budget_exhausted');
+});
