@@ -404,6 +404,7 @@ export default {
         public: 'Artist · [公開ログ]({url}) から送信',
         publicGates: 'Artist · 公開ログから送信（{links}）',
         publicNoLink: 'Artist · 公開ログから送信',
+        dateSuffix: '（{dates}）',
         local: 'Artist · Local Reader から送信',
       },
       footer: '下のボタンで承認または却下してくださいませ。却下された名前は {days} 日間、Artist から再提案されませんわ。',

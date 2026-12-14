@@ -506,6 +506,7 @@ export default {
         public: 'Artist · sent from a [public log]({url})',
         publicGates: 'Artist · sent from public logs: {links}',
         publicNoLink: 'Artist · sent from a public log',
+        dateSuffix: '({dates})',
         local: 'Artist · sent from Local Reader',
       },
       footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',

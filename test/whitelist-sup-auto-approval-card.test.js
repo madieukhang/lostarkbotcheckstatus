@@ -396,3 +396,48 @@ test('once approved, a near card names the list the approver chose; skipped near
   });
   assert.equal(fieldByName(passDecidedEmbeds[0], listLabel), undefined);
 });
+
+test('public auto-whitelist and near-miss cards append the VN calendar date after the gate links', () => {
+  const dec14Utc = new Date('2026-12-14T10:00:00Z'); // 17:00 VN on 14/12
+  const dec15VnUtc = new Date('2026-12-14T18:30:00Z'); // 01:30 VN on 15/12
+  const sameDay = nearPayload({
+    autoGates: [
+      { ...nearPayload().autoGates[0], logsUrl: 'https://lostark.bible/logs/g2', clearedAt: dec14Utc },
+      { ...nearPayload().autoGates[1], logsUrl: 'https://lostark.bible/logs/g1', clearedAt: dec14Utc },
+    ],
+  });
+
+  const requesterOf = (embed, lang) => fieldByName(embed, t('dialogue.approval.fields.requestedBy', lang)).value;
+  assert.equal(
+    requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, sameDay, { lang: 'vi' }), 'vi'),
+    'Artist · gửi qua từ log public: [G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2) (ngày 14/12)',
+  );
+  assert.equal(
+    requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, sameDay, { lang: 'en' }), 'en'),
+    'Artist · sent from public logs: [G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2) (Dec 14)',
+  );
+  assert.equal(
+    requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, sameDay, { lang: 'jp' }), 'jp'),
+    'Artist · 公開ログから送信（[G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2)）（12月14日）',
+  );
+
+  // Two gates cleared across midnight VN show both dates in gate order.
+  const splitDays = autoPayload({
+    autoGates: [
+      { ...autoPayload().autoGates[0], logsUrl: 'https://lostark.bible/logs/g2', clearedAt: dec15VnUtc },
+      { ...autoPayload().autoGates[1], logsUrl: 'https://lostark.bible/logs/g1', clearedAt: dec14Utc },
+    ],
+  });
+  assert.equal(
+    requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, splitDays, { lang: 'vi' }), 'vi'),
+    'Artist · gửi qua từ log public: [G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2) (ngày 14/12, 15/12)',
+  );
+  assert.equal(
+    requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, splitDays, { lang: 'en' }), 'en'),
+    'Artist · sent from public logs: [G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2) (Dec 14, Dec 15)',
+  );
+  assert.equal(
+    requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, splitDays, { lang: 'jp' }), 'jp'),
+    'Artist · 公開ログから送信（[G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2)）（12月14日、12月15日）',
+  );
+});

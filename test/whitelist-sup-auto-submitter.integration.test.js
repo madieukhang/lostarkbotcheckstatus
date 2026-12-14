@@ -1086,3 +1086,48 @@ test('review follow-ups: invalid historical cap fails closed, 7d skip keeps pass
   assert.equal(histNearBlocked.results[1].status, 'deferred');
   assert.equal(histNearBlocked.results[1].reason, 'near_miss_budget_exhausted');
 });
+
+test('public candidate clearedAtMs persists through WhitelistSupAutoState into PendingApproval.autoGates and approval cards', async () => {
+  await setWhitelistSupAutoEnabled(true, { userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  const clearMs = Date.UTC(2026, 11, 5, 11, 15, 0); // 18:15 VN on 05/12
+  const { submitter, sent } = raceSubmitter({
+    nowFn: () => new Date('2026-12-14T10:00:00Z'),
+    resolveReasonLanguageFn: async () => 'vi',
+  });
+
+  const outcome = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-02',
+    isHistorical: true,
+    maxHistoricalProposals: 2,
+    candidates: [
+      goodCandidate({
+        gate: 'G1',
+        logsUrl: 'https://lostark.bible/logs/g1-old',
+        clearedAtMs: clearMs,
+        support: { name: 'DatedSup', className: 'Paladin', spec: 'Blessed Aura' },
+      }),
+      goodCandidate({
+        gate: 'G2',
+        logsUrl: 'https://lostark.bible/logs/g2-old',
+        clearedAtMs: clearMs,
+        support: { name: 'DatedSup', className: 'Paladin', spec: 'Blessed Aura' },
+      }),
+    ],
+  });
+
+  assert.equal(outcome.results[1].status, 'proposed');
+  assert.equal(sent.length, 1);
+  assert.equal(new Date(sent[0].autoGates[0].clearedAt).getTime(), clearMs);
+  assert.equal(new Date(sent[0].autoGates[1].clearedAt).getTime(), clearMs);
+
+  const savedPending = await PendingApproval.findOne({ requestId: sent[0].requestId }).lean();
+  assert.equal(new Date(savedPending.autoGates[0].clearedAt).getTime(), clearMs);
+
+  const embed = buildListAddApprovalEmbed({ name: 'Owner' }, savedPending, { lang: 'vi' });
+  const reqField = embed.data.fields.find((f) => f.name.includes(t('dialogue.approval.fields.requestedBy', 'vi')));
+  assert.equal(
+    reqField.value,
+    'Artist · gửi qua từ log public: [G1](https://lostark.bible/logs/g1-old) · [G2](https://lostark.bible/logs/g2-old) (ngày 05/12)',
+  );
+});

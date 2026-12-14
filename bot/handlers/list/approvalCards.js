@@ -21,6 +21,7 @@ import {
 } from '../../utils/discordText.js';
 import { t, tPick } from '../../services/i18n/index.js';
 import { buffColumnWidths, buffTableHeader, buffTableRow } from '../../services/whitelist-sup-auto/buffTable.js';
+import { formatVnDayKey } from '../../models/WhitelistSupAutoNearMissBudget.js';
 import {
   DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS,
   DEFAULT_REJECTION_COOLDOWN_MS,
@@ -198,21 +199,54 @@ function autoGatesFields(context, { near = false } = {}) {
   ].filter(Boolean);
 }
 
-// Artist as the requester, with clickable links for every gate log when present.
+const EN_MONTH_ABBR = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+
+function formatShortPublicLogDate(dayKey, lang) {
+  const [, mm, dd] = dayKey.split('-');
+  if (lang === 'jp') return `${Number(mm)}月${Number(dd)}日`;
+  if (lang === 'en') return `${EN_MONTH_ABBR[Number(mm) - 1]} ${Number(dd)}`;
+  return `${dd}/${mm}`;
+}
+
+function publicLogDateSuffix(autoGates, lang) {
+  const dayKeys = [];
+  for (const gate of sortedGates(autoGates)) {
+    if (!gate?.clearedAt) continue;
+    const date = gate.clearedAt instanceof Date ? gate.clearedAt : new Date(gate.clearedAt);
+    if (Number.isNaN(date.getTime())) continue;
+    const dayKey = formatVnDayKey(date);
+    if (!dayKeys.includes(dayKey)) dayKeys.push(dayKey);
+  }
+  if (dayKeys.length === 0) return '';
+  const separator = lang === 'jp' ? '、' : ', ';
+  const dates = dayKeys.map((dayKey) => formatShortPublicLogDate(dayKey, lang)).join(separator);
+  return t('dialogue.approval.artist.requester.dateSuffix', lang, { dates });
+}
+
+function appendRequesterDate(base, autoGates, lang) {
+  const suffix = publicLogDateSuffix(autoGates, lang);
+  if (!suffix) return base;
+  return base.endsWith('）') && suffix.startsWith('（') ? `${base}${suffix}` : `${base} ${suffix}`;
+}
+
+// Artist as the requester, with clickable links for every gate log and its clear date when present.
 function artistRequesterValue({ payload, lang }) {
   if (payload.source !== 'auto-whitelist-public') return t('dialogue.approval.artist.requester.local', lang);
   const gateLinks = sortedGates(payload.autoGates).filter((gate) => isSafeLogsUrl(gate?.logsUrl));
   const distinctUrls = new Set(gateLinks.map((gate) => gate.logsUrl));
+  let base;
   if (distinctUrls.size >= 2) {
     const links = gateLinks
       .map((gate) => `[${escapeLinkBrackets(gate.gate)}](${gate.logsUrl})`)
       .join(' · ');
-    return t('dialogue.approval.artist.requester.publicGates', lang, { links });
+    base = t('dialogue.approval.artist.requester.publicGates', lang, { links });
+  } else {
+    const singleUrl = gateLinks[0]?.logsUrl || payload.logsUrl;
+    base = isSafeLogsUrl(singleUrl)
+      ? t('dialogue.approval.artist.requester.public', lang, { url: singleUrl })
+      : t('dialogue.approval.artist.requester.publicNoLink', lang);
   }
-  const singleUrl = gateLinks[0]?.logsUrl || payload.logsUrl;
-  return isSafeLogsUrl(singleUrl)
-    ? t('dialogue.approval.artist.requester.public', lang, { url: singleUrl })
-    : t('dialogue.approval.artist.requester.publicNoLink', lang);
+  return appendRequesterDate(base, payload.autoGates, lang);
 }
 
 const approverTitle = ({ isEdit, listIcon, payload, lang }) => t(`dialogue.approval.${isEdit ? 'titleEdit' : 'titleAdd'}`, lang, {

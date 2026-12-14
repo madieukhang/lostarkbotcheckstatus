@@ -68,6 +68,18 @@ function defaultWeekKey(now = new Date()) {
   return reset.toISOString().slice(0, 10);
 }
 
+function parseClearedAt(candidate) {
+  const raw = candidate?.clearedAtMs ?? candidate?.clearedAt;
+  if (raw == null || raw === '') return null;
+  const ms = raw instanceof Date ? raw.getTime() : Number(raw);
+  if (Number.isFinite(ms) && ms > 0) return new Date(ms);
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return new Date(parsed);
+  }
+  return null;
+}
+
 /**
  * The buff averages of each gate of a proposal, G1 first, as the approval
  * card's buff table reads them.
@@ -87,6 +99,7 @@ function toAutoGates(gates) {
       identityTenths: entry.identityTenths,
       identityZ2Tenths: entry.identityZ2Tenths ?? null,
       logsUrl: typeof entry.logsUrl === 'string' ? entry.logsUrl.trim() : '',
+      ...(entry.clearedAt ? { clearedAt: new Date(entry.clearedAt) } : {}),
       ...(entry.tier ? { tier: entry.tier } : {}),
       ...(entry.branch ? { branch: entry.branch } : {}),
       ...(entry.thresholdsTenths
@@ -374,6 +387,7 @@ export function createAutoWhitelistSubmitter({
       identityZ2Tenths: metrics.identityZ2Tenths ?? null,
       bardBreakdown: metrics.bardBreakdown || '',
       logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
+      clearedAt: parseClearedAt(candidate),
       seenAt: now,
     };
     const updatedState = await recordGateProgress(StateModel, {

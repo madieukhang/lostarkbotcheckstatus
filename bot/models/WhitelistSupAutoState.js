@@ -31,6 +31,7 @@ const gateProgressSchema = new mongoose.Schema({
   identityZ2Tenths: { type: Number, default: null },
   bardBreakdown: { type: String, default: '' },
   logsUrl: { type: String, default: '' },
+  clearedAt: { type: Date, default: null },
   seenAt: { type: Date, default: Date.now },
 }, { _id: false });
 

@@ -64,6 +64,7 @@ const pendingApprovalSchema = new mongoose.Schema({
       identityTenths: { type: Number, required: true },
       identityZ2Tenths: { type: Number, default: null },
       logsUrl: { type: String, default: '' },
+      clearedAt: { type: Date, default: undefined },
       tier: { type: String, enum: ['', 'pass', 'near'], default: undefined },
       branch: { type: String, enum: ['', 'primary', 'alt'], default: undefined },
       thresholdsTenths: {

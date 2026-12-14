@@ -428,6 +428,7 @@ export default {
         public: 'Artist · gửi qua từ [log public]({url})',
         publicGates: 'Artist · gửi qua từ log public: {links}',
         publicNoLink: 'Artist · gửi qua từ log public',
+        dateSuffix: '(ngày {dates})',
         local: 'Artist · gửi qua từ Local Reader',
       },
       footer: 'Duyệt hoặc từ chối ở bên dưới. Nếu từ chối, Artist sẽ không đề xuất lại tên này trong {days} ngày.',
