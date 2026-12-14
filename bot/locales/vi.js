@@ -208,7 +208,7 @@ const vi = {
           '`/la-remote action:evidencechannel channel:#...`: Đặt channel lưu ảnh bằng chứng (tớ lưu lại ảnh tại đây để link Discord không bị hết hạn)',
           '`/la-remote action:syncimages`: Chuyển ảnh từ link cũ sang kho lưu giữ. Xem chi tiết trong dropdown.',
           '`/la-remote action:leave guild:<server>`: Chủ bot, rút bot khỏi một server sau khi xác nhận; dữ liệu đã lưu vẫn giữ, server chủ được bảo vệ',
-          '`/la-whitelist-sup-auto`: Officer/Senior, bật/tắt và chỉnh ngưỡng Brand / Atk / Identity tự đề xuất whitelist cho support',
+          '`/la-whitelist-sup-auto`: Officer/Senior, bật/tắt, chỉnh ngưỡng Brand / Atk / Identity và mức gần đạt tự đề xuất whitelist cho support',
         ],
       },
     },
