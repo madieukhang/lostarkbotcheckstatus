@@ -425,7 +425,7 @@ export default {
         hero: {
           variants: [
             'Artist が **{raid}** のログを見たところ、{name} のバフは基準まであと少しでしたわ。下の表を見て Whitelist か Watchlist を選んでくださいませ。',
-            '**{raid}** の {name} は、どのバフ基準にもあと一歩でしたの。Whitelist、Watchlist、見送りのどれにするかお任せいたしますわ。',
+            '**{raid}** の {name} は、バフ基準まで本当にあと一歩でしたの。Whitelist、Watchlist、見送りのどれにするかお任せいたしますわ。',
           ],
         },
         listChoice: '✅ Whitelist または ⚠️ Watchlist',
@@ -436,12 +436,12 @@ export default {
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: '見送り' },
       },
       z2Warning: {
-        name: 'Z2 が Z1 より大きく低い',
-        line: '{gate} Z1 {z1}% · Z2 {z2}% ({gap} ポイント低い)',
+        name: 'Z2 が Z1 より大きく低下',
+        line: '{gate} Z1 {z1}% · Z2 {z2}%（{gap} ポイント低い）',
         tail: 'ふだん Z1 と Z2 は近い値なので、念のため確認してくださいませ。',
       },
       nearMissReason: {
-        template: 'auto whitelist の基準まであと一歩: {details} ({source})',
+        template: 'auto whitelist の基準まであと一歩: {details}（{source}）',
         metrics: { brand: 'Brand', buffAtk: 'Atk', identity: 'Iden', identityZ2: 'Z2' },
       },
     },

@@ -527,7 +527,7 @@ export default {
         hero: {
           variants: [
             'Artist dug through the **{raid}** logs and found {name} a hair under the buff thresholds. Check the table below, then pick Whitelist or Watchlist.',
-            '{name} came within a whisker of every buff threshold in **{raid}**. Artist leaves the call to you: Whitelist, Watchlist or skip.',
+            '{name} came within a whisker of the buff thresholds in **{raid}**. Artist leaves the call to you: Whitelist, Watchlist or skip.',
           ],
         },
         listChoice: '✅ Whitelist or ⚠️ Watchlist',
