@@ -429,6 +429,7 @@ export default {
           ],
         },
         gateShort: '（加重不足 {total}）',
+        thresholdLabels: { primary: '（基本基準）', alt: '（サブ条件）' },
         footer: 'Whitelist、Watchlist、見送りから選んでくださいませ。見送ると、この名前のあと一歩カードは {days} 日間お送りしませんわ。',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: '見送り' },
       },

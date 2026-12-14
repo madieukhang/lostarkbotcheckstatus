@@ -115,7 +115,7 @@ const gateTenthsOf = (gate) => ({
 const THRESHOLD_ROW_LABELS = Object.freeze({ primary: '📏', alt: '🔀' });
 
 // One threshold row per branch any gate used, class thresholds first.
-function thresholdRowsOf(gates) {
+function thresholdRowsOf(gates, lang) {
   const byBranch = new Map();
   for (const gate of gates) {
     const branch = gate.branch === 'alt' ? 'alt' : 'primary';
@@ -123,7 +123,11 @@ function thresholdRowsOf(gates) {
   }
   return Object.keys(THRESHOLD_ROW_LABELS)
     .filter((branch) => byBranch.has(branch))
-    .map((branch) => ({ label: THRESHOLD_ROW_LABELS[branch], values: tenthsRow(byBranch.get(branch)) }));
+    .map((branch) => ({
+      label: THRESHOLD_ROW_LABELS[branch],
+      values: tenthsRow(byBranch.get(branch)),
+      suffix: t(`dialogue.approval.artist.near.thresholdLabels.${branch}`, lang),
+    }));
 }
 
 // Parenthesized weighted shortfall appended to a near-miss gate row in the
@@ -155,7 +159,7 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en', { withThresholds
       values: tenthsRow(gateTenthsOf(gate)),
       suffix: withThresholds ? gateShortfallSuffix(gate, lang) : '',
     })),
-    ...(withThresholds ? thresholdRowsOf(gates) : []),
+    ...(withThresholds ? thresholdRowsOf(gates, lang) : []),
   ];
   const keys = ['brand', 'buffAtk', 'identity', ...(rows.some((row) => row.values.identityZ2) ? ['identityZ2'] : [])];
   const widths = buffColumnWidths(rows.map((row) => row.values), keys);

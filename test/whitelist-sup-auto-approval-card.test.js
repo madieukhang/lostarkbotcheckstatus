@@ -311,6 +311,7 @@ test('the near card adds a 📏 threshold row under the gates, and a 🔀 row fo
   assert.ok(lines[1].startsWith('`G1`'));
   assert.ok(lines[2].startsWith('`G2`'));
   assert.ok(lines[3].startsWith('📏'));
+  assert.ok(lines[3].endsWith(t('dialogue.approval.artist.near.thresholdLabels.primary', 'vi')), lines[3]);
   assert.deepEqual(percents(lines[3]), ['`95.0%`', '`95.0%`', '`60.0%`']);
 
   const alt = nearPayload();
@@ -318,8 +319,18 @@ test('the near card adds a 📏 threshold row under the gates, and a 🔀 row fo
   const altLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, alt, { lang: 'vi' }));
   assert.equal(altLines.length, 5);
   assert.ok(altLines[3].startsWith('📏'));
+  assert.ok(altLines[3].endsWith('(yêu cầu chính)'), altLines[3]);
   assert.ok(altLines[4].startsWith('🔀'));
+  assert.ok(altLines[4].endsWith('(nhánh phụ)'), altLines[4]);
   assert.deepEqual(percents(altLines[4]), ['`90.0%`', '`90.0%`', '`80.0%`']);
+
+  const enAlt = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, alt, { lang: 'en' }), 'en');
+  assert.ok(enAlt[3].endsWith('(primary threshold)'), enAlt[3]);
+  assert.ok(enAlt[4].endsWith('(alt branch)'), enAlt[4]);
+
+  const jpAlt = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, alt, { lang: 'jp' }), 'jp');
+  assert.ok(jpAlt[3].endsWith('（基本基準）'), jpAlt[3]);
+  assert.ok(jpAlt[4].endsWith('（サブ条件）'), jpAlt[4]);
 
   const passLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' }));
   assert.equal(passLines.length, 3, 'a full-pass card keeps its table without a threshold row');

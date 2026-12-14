@@ -531,6 +531,7 @@ export default {
           ],
         },
         gateShort: '(weighted short {total})',
+        thresholdLabels: { primary: '(primary threshold)', alt: '(alt branch)' },
         footer: 'Pick Whitelist, Watchlist or Skip. After a skip, Artist sends no near-miss card for this name for {days} days.',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Skip' },
       },

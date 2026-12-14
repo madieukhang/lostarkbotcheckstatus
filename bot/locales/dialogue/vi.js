@@ -453,6 +453,7 @@ export default {
           ],
         },
         gateShort: '(hụt trọng số {total})',
+        thresholdLabels: { primary: '(yêu cầu chính)', alt: '(nhánh phụ)' },
         footer: 'Chọn Whitelist, Watchlist hoặc Bỏ qua. Nếu bỏ qua, Artist sẽ không gửi thẻ gần đạt của tên này trong {days} ngày.',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Bỏ qua' },
       },
