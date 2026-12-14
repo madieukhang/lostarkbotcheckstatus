@@ -9,6 +9,7 @@ import TrustedUser from '../bot/models/TrustedUser.js';
 import Watchlist from '../bot/models/Watchlist.js';
 import Whitelist from '../bot/models/Whitelist.js';
 import WhitelistSupAutoConfig from '../bot/models/WhitelistSupAutoConfig.js';
+import WhitelistSupAutoNearMissBudget from '../bot/models/WhitelistSupAutoNearMissBudget.js';
 import WhitelistSupAutoState from '../bot/models/WhitelistSupAutoState.js';
 import {
   DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS,
@@ -43,6 +44,7 @@ test.before(async () => {
     Watchlist.init(),
     Whitelist.init(),
     WhitelistSupAutoConfig.init(),
+    WhitelistSupAutoNearMissBudget.init(),
     WhitelistSupAutoState.init(),
   ]);
 });
@@ -59,6 +61,7 @@ test.beforeEach(async () => {
     Watchlist.deleteMany({}),
     Whitelist.deleteMany({}),
     WhitelistSupAutoConfig.deleteMany({}),
+    WhitelistSupAutoNearMissBudget.deleteMany({}),
     WhitelistSupAutoState.deleteMany({}),
   ]);
 });
@@ -434,6 +437,7 @@ test('maxProposals caps proposals within a single batch while still recording ga
 
 test('evaluateCandidates logs one concise summary line per batch with per-gate outcomes and below_threshold tenths without Discord IDs', async () => {
   await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await setWhitelistSupAutoNearMissMargin(0, {}, { connectDBFn: noopConnect });
   const logs = [];
   const submitter = createAutoWhitelistSubmitter({
     connectDBFn: noopConnect,
@@ -698,4 +702,217 @@ test('store persists nearMissMarginTenths (0/10/15, default 10), stamps 7-day ne
     identity: 600,
     identityZ2: null,
   });
+});
+
+test('near-miss clear proposes tier near with factual reason, evidenceCapture, and independent 5/VN-day budget (G3/R2/R7/R8)', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await WhitelistSupAutoConfig.updateOne({ key: 'default' }, { $set: { captureEvidence: true } });
+
+  const nearGate = (name, gate, overrides = {}) => goodCandidate({
+    gate,
+    encounterId: `enc-${name}-${gate}`,
+    logsUrl: `https://lostark.bible/logs/${name}-${gate}`,
+    support: { name, className: 'Paladin', spec: 'Blessed Aura' },
+    dpsRows: [
+      { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+      { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+      { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    ],
+    ...overrides,
+  });
+
+  let clock = new Date('2026-12-14T16:30:00Z'); // 23:30 VN on 2026-12-14
+  const { submitter, sent } = raceSubmitter({ nowFn: () => clock });
+
+  // G1 pass + G2 near -> near-miss proposal even when maxProposals is 0 (pass budget exhausted).
+  const firstBatch = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    maxProposals: 0,
+    candidates: [
+      goodCandidate({ gate: 'G1', encounterId: 'enc-n1-g1', logsUrl: 'https://lostark.bible/logs/n1-g1', support: { name: 'NearOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      nearGate('NearOne', 'G2'),
+    ],
+  });
+  assert.equal(firstBatch.passProposedCount, 0);
+  assert.equal(firstBatch.nearProposedCount, 1);
+  assert.equal(firstBatch.results[1].status, 'proposed');
+  assert.equal(firstBatch.results[1].tier, 'near');
+  assert.ok(firstBatch.results[1].evidenceCapture, 'R8: evidenceCapture runs for near-miss public proposals');
+  assert.equal(sent[0].autoProposalTier, 'near');
+  assert.match(sent[0].reason, /G2 Atk 89\.4%\/90% \(-0\.6\)/);
+  assert.equal(sent[0].autoGates[0].tier, 'pass');
+  assert.equal(sent[0].autoGates[1].tier, 'near');
+  assert.equal(sent[0].autoGates[1].shortfallHundredths, 26);
+
+  // Fill remaining 4 near-miss slots for the same VN day (total 5).
+  for (let i = 2; i <= 5; i += 1) {
+    const res = await submitter.evaluateCandidates({
+      source: 'local',
+      weekKey: '2026-12-09',
+      maxProposals: 0,
+      candidates: [
+        goodCandidate({ gate: 'G1', support: { name: `Near${i}`, className: 'Paladin', spec: 'Blessed Aura' } }),
+        nearGate(`Near${i}`, 'G2'),
+      ],
+    });
+    assert.equal(res.results[1].status, 'proposed');
+    assert.equal(res.results[1].tier, 'near');
+  }
+
+  // 6th near-miss on the same VN day is deferred with near_miss_budget_exhausted.
+  const sixth = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    maxProposals: 5,
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'Near6', className: 'Paladin', spec: 'Blessed Aura' } }),
+      nearGate('Near6', 'G2'),
+    ],
+  });
+  assert.equal(sixth.results[1].status, 'deferred');
+  assert.equal(sixth.results[1].reason, 'near_miss_budget_exhausted');
+  assert.equal(sixth.nearProposedCount, 0);
+
+  // A full pass still succeeds even while the 5/day near-miss cap is exhausted.
+  const passStillWorks = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    maxProposals: 5,
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'PassAfterCap', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'PassAfterCap', className: 'Paladin', spec: 'Blessed Aura' } }),
+    ],
+  });
+  assert.equal(passStillWorks.passProposedCount, 1);
+  assert.equal(passStillWorks.nearProposedCount, 0);
+  assert.equal(passStillWorks.results[1].tier, 'pass');
+
+  // After VN midnight (17:00 UTC -> 00:00 VN on 2026-12-15), near-miss budget resets.
+  clock = new Date('2026-12-14T17:05:00Z');
+  const nextVnDay = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    maxProposals: 0,
+    candidates: [nearGate('Near6', 'G2')],
+  });
+  assert.equal(nextVnDay.results[0].status, 'proposed');
+  assert.equal(nextVnDay.results[0].tier, 'near');
+});
+
+test('R1 keeps current-week gates when older-week gates arrive, D10 blocks near-miss only during 7d cooldown, and R2 historical cap covers pass + near', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const now = new Date('2026-12-14T10:00:00Z');
+  const { submitter } = raceSubmitter({ nowFn: () => now });
+
+  // R1: record current week G1, then historical week G1 -> current week G1 must survive!
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'MultiWeek', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-11-25',
+    isHistorical: true,
+    maxHistoricalProposals: 2,
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'MultiWeek', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  const finishCurrent = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G2', support: { name: 'MultiWeek', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  assert.equal(finishCurrent.results[0].status, 'proposed', 'R1: older-week lookback must not wipe current-week G1');
+
+  // D10: 7-day near-miss cooldown blocks near-miss only, while full pass goes through.
+  await stampSupportAutoNearMissRejectionCooldown('SkipCooldownSup', { now, connectDBFn: noopConnect });
+  const nearBlocked = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({
+      gate: 'G1',
+      support: { name: 'SkipCooldownSup', className: 'Paladin', spec: 'Blessed Aura' },
+      dpsRows: [
+        { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+        { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+        { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+      ],
+    })],
+  });
+  assert.equal(nearBlocked.results[0].status, 'skipped');
+  assert.equal(nearBlocked.results[0].reason, 'near_miss_cooldown');
+
+  const fullPassAllowed = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'SkipCooldownSup', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'SkipCooldownSup', className: 'Paladin', spec: 'Blessed Aura' } }),
+    ],
+  });
+  assert.equal(fullPassAllowed.results[1].status, 'proposed');
+  assert.equal(fullPassAllowed.results[1].tier, 'pass');
+
+  // R2: historical maxHistoricalProposals caps pass + near combined.
+  const histBatch = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-11-25',
+    isHistorical: true,
+    maxHistoricalProposals: 2,
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'HistOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'HistOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G1', support: { name: 'HistTwo', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({
+        gate: 'G2',
+        support: { name: 'HistTwo', className: 'Paladin', spec: 'Blessed Aura' },
+        dpsRows: [
+          { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+          { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+          { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+        ],
+      }),
+      goodCandidate({ gate: 'G1', support: { name: 'HistThree', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', support: { name: 'HistThree', className: 'Paladin', spec: 'Blessed Aura' } }),
+    ],
+  });
+  assert.equal(histBatch.passProposedCount, 1);
+  assert.equal(histBatch.nearProposedCount, 1);
+  assert.equal(histBatch.results[1].status, 'proposed');
+  assert.equal(histBatch.results[3].status, 'proposed');
+  assert.equal(histBatch.results[3].tier, 'near');
+  assert.equal(histBatch.results[5].status, 'deferred');
+  assert.equal(histBatch.results[5].reason, 'historical_budget_exhausted');
+
+  // Failed DM delivery refunds the reserved near-miss daily budget slot.
+  const beforeBudget = await WhitelistSupAutoNearMissBudget.findOne({}).lean();
+  const countBefore = beforeBudget?.count ?? 0;
+  const failSubmitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    logger: { log() {}, warn() {} },
+    nowFn: () => now,
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async () => ({ success: false, reason: 'dm_blocked' }),
+  });
+  const failRes = await failSubmitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'RefundSup', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({
+        gate: 'G2',
+        support: { name: 'RefundSup', className: 'Paladin', spec: 'Blessed Aura' },
+        dpsRows: [
+          { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+          { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+          { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+        ],
+      }),
+    ],
+  });
+  assert.equal(failRes.results[1].status, 'delivery_failed');
+  const afterBudget = await WhitelistSupAutoNearMissBudget.findOne({}).lean();
+  assert.equal(afterBudget.count, countBefore, 'failed near-miss DM must refund the reserved daily slot');
 });

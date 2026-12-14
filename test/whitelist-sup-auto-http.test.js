@@ -66,12 +66,20 @@ test('enforces Bearer auth, serves health/config/evaluate, and rejects oversized
         Authorization: `Bearer ${TEST_SECRET}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ source: 'local', weekKey: '2026-12-02', candidates: [{ gate: 'G1' }] }),
+      body: JSON.stringify({
+        source: 'public',
+        weekKey: '2026-12-02',
+        isHistorical: true,
+        maxHistoricalProposals: 2,
+        candidates: [{ gate: 'G1' }],
+      }),
     });
     assert.equal(evalRes.status, 200);
     const evalJson = await evalRes.json();
     assert.equal(evalJson.ok, true);
     assert.equal(received.length, 1);
+    assert.equal(received[0].isHistorical, true);
+    assert.equal(received[0].maxHistoricalProposals, 2);
 
     const tooMany = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, {
       method: 'POST',

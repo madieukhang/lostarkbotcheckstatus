@@ -15,6 +15,10 @@ import PendingApproval from '../../models/PendingApproval.js';
 import TrustedUser from '../../models/TrustedUser.js';
 import Watchlist from '../../models/Watchlist.js';
 import Whitelist from '../../models/Whitelist.js';
+import WhitelistSupAutoNearMissBudget, {
+  DEFAULT_NEAR_MISS_DAILY_CAP,
+  formatVnDayKey,
+} from '../../models/WhitelistSupAutoNearMissBudget.js';
 import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import { buildNameRosterQuery } from '../../utils/listEntryMap.js';
@@ -28,6 +32,7 @@ import {
   DEFAULT_AGGREGATION_MODE,
   evaluateSupportCandidate,
   formatAutoWhitelistReason,
+  formatNearMissReason,
   formatTenthsPercent,
   resolveEligibleRaid,
 } from './evaluator.js';
@@ -36,6 +41,7 @@ import { getGuildLanguage } from '../i18n/index.js';
 
 const PROPOSAL_LEASE_MS = 60_000;
 const MAX_STORED_GATE_ENTRIES = 24;
+const GATE_PROGRESS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -81,31 +87,46 @@ function toAutoGates(gates) {
       identityTenths: entry.identityTenths,
       identityZ2Tenths: entry.identityZ2Tenths ?? null,
       logsUrl: typeof entry.logsUrl === 'string' ? entry.logsUrl.trim() : '',
+      ...(entry.tier ? { tier: entry.tier } : {}),
+      ...(entry.branch ? { branch: entry.branch } : {}),
+      ...(entry.thresholdsTenths
+        ? {
+            thresholdsTenths: {
+              brand: entry.thresholdsTenths.brand,
+              buffAtk: entry.thresholdsTenths.buffAtk,
+              identity: entry.thresholdsTenths.identity,
+              identityZ2: entry.thresholdsTenths.identityZ2 ?? null,
+            },
+          }
+        : {}),
+      ...(entry.shortfallHundredths != null ? { shortfallHundredths: entry.shortfallHundredths } : {}),
     }));
 }
 
 /**
- * Record one passed gate with two atomic updates, so syncs that report gates
- * of the same support at once never overwrite each other's entries. The pull
- * drops prior raid weeks (a stale clear cannot complete Option A with a new
- * week's gate) and an older copy of this gate; the push keeps the newest
- * MAX_STORED_GATE_ENTRIES.
+ * Record one qualifying gate with two atomic updates, so syncs that report
+ * gates of the same support at once never overwrite each other's entries. The
+ * pull drops entries older than the 30-day retention window and any prior copy
+ * of the same week + raid + gate, preserving current-week gates when an
+ * older-week lookback gate arrives; the push keeps the newest MAX_STORED_GATE_ENTRIES.
  * @param {import('mongoose').Model} StateModel - WhitelistSupAutoState model
  * @param {object} options
  * @param {string} options.nameKey - normalized support name
  * @param {object} options.fields - name and class to keep current
  * @param {object} options.incoming - the gate entry to record
+ * @param {Date} [options.now] - clock for 30-day pruning cutoff
  * @returns {Promise<object|null>} the state after the push
  */
-async function recordGateProgress(StateModel, { nameKey, fields, incoming }) {
+async function recordGateProgress(StateModel, { nameKey, fields, incoming, now = new Date() }) {
+  const cutoffDate = new Date(now.getTime() - GATE_PROGRESS_RETENTION_MS);
   const pullStale = () => StateModel.updateOne(
     { nameKey },
     {
       $set: fields,
       $setOnInsert: { nameKey },
       $pull: { gateProgress: { $or: [
-        { weekKey: { $ne: incoming.weekKey } },
-        { raid: incoming.raid, gate: incoming.gate },
+        { seenAt: { $lt: cutoffDate } },
+        { weekKey: incoming.weekKey, raid: incoming.raid, gate: incoming.gate },
       ] } },
     },
     { upsert: true },
@@ -123,6 +144,34 @@ async function recordGateProgress(StateModel, { nameKey, fields, incoming }) {
     { $push: { gateProgress: { $each: [incoming], $slice: -MAX_STORED_GATE_ENTRIES } } },
     { returnDocument: 'after' },
   ).lean();
+}
+
+async function reserveNearMissDailySlot(BudgetModel, { now, cap = DEFAULT_NEAR_MISS_DAILY_CAP }) {
+  const dayKey = formatVnDayKey(now);
+  const ensureDoc = () => BudgetModel.updateOne(
+    { dayKey },
+    { $setOnInsert: { dayKey, count: 0, createdAt: now } },
+    { upsert: true },
+  );
+  try {
+    await ensureDoc();
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+  }
+  const claimed = await BudgetModel.findOneAndUpdate(
+    { dayKey, count: { $lt: cap } },
+    { $inc: { count: 1 } },
+    { returnDocument: 'after' },
+  ).lean();
+  return claimed ? dayKey : null;
+}
+
+async function refundNearMissDailySlot(BudgetModel, dayKey) {
+  if (!dayKey) return;
+  await BudgetModel.updateOne(
+    { dayKey, count: { $gt: 0 } },
+    { $inc: { count: -1 } },
+  );
 }
 
 function formatBelowThresholdMetrics(metrics) {
@@ -190,6 +239,7 @@ export function createAutoWhitelistSubmitter({
   const WhitelistModel = models.Whitelist || Whitelist;
   const PendingModel = models.PendingApproval || PendingApproval;
   const StateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
+  const NearMissBudgetModel = models.WhitelistSupAutoNearMissBudget || WhitelistSupAutoNearMissBudget;
 
   const collisionSources = [
     { model: TrustedModel, reason: 'trusted' },
@@ -229,7 +279,18 @@ export function createAutoWhitelistSubmitter({
   }
 
   async function processSingleCandidate(candidate, sharedConfig, batchContext) {
-    const { source, weekKey, reportedByDiscordId, now, canPropose = true, logItems = null } = batchContext;
+    const {
+      source,
+      weekKey: batchWeekKey,
+      isHistorical: batchIsHistorical = false,
+      reportedByDiscordId,
+      now,
+      canProposePass = true,
+      canProposeHistorical = true,
+      logItems = null,
+    } = batchContext;
+    const candidateWeekKey = String(candidate?.weekKey || '').trim() || batchWeekKey;
+    const isHistorical = batchIsHistorical || candidate?.isHistorical === true;
     const recordLog = (outcome, meta = {}) => {
       logItems?.push({
         supportName: outcome.supportName,
@@ -244,7 +305,7 @@ export function createAutoWhitelistSubmitter({
     };
 
     const evaluation = evaluateSupportCandidate(candidate, sharedConfig, { aggregationMode });
-    if (!evaluation.ok || !evaluation.passed) {
+    if (!evaluation.ok) {
       const resolvedRaid = resolveEligibleRaid(candidate?.raidKey, candidate?.difficulty)?.label
         || [candidate?.raidKey, candidate?.difficulty].filter(Boolean).join(':');
       const rawGate = String(candidate?.gate || '').trim().toUpperCase();
@@ -252,13 +313,24 @@ export function createAutoWhitelistSubmitter({
         {
           supportName: String(candidate?.support?.name || '').trim(),
           status: 'skipped',
-          reason: evaluation.reason || 'below_threshold',
+          reason: evaluation.reason,
         },
         { raid: resolvedRaid, gate: rawGate, metrics: evaluation.metrics || null },
       );
     }
 
-    const { supportName, className, raidLabel, requiredGates, gate, metrics } = evaluation;
+    const {
+      supportName,
+      className,
+      raidLabel,
+      requiredGates,
+      gate,
+      metrics,
+      tier: gateTier,
+      matchedBranch,
+      thresholdsTenths,
+      shortfallHundredths,
+    } = evaluation;
     const nameKey = normalizeNameKey(supportName);
 
     const collision = await findExistingListCollision(supportName);
@@ -274,13 +346,28 @@ export function createAutoWhitelistSubmitter({
     if (currentState?.rejectedUntil && new Date(currentState.rejectedUntil).getTime() > now.getTime()) {
       return recordLog({ supportName, status: 'skipped', reason: 'rejection_cooldown' }, { raid: raidLabel, gate });
     }
+    const nearMissCooldownActive = Boolean(
+      currentState?.nearMissRejectedUntil && new Date(currentState.nearMissRejectedUntil).getTime() > now.getTime(),
+    );
+    if (gateTier === 'near' && nearMissCooldownActive) {
+      return recordLog({ supportName, status: 'skipped', reason: 'near_miss_cooldown' }, { raid: raidLabel, gate });
+    }
 
     const incomingGate = {
-      weekKey,
+      weekKey: candidateWeekKey,
       raid: raidLabel,
       gate,
       encounterId: String(candidate?.encounterId || ''),
       source,
+      tier: gateTier,
+      branch: matchedBranch,
+      thresholdsTenths: {
+        brand: thresholdsTenths.brand,
+        buffAtk: thresholdsTenths.buffAtk,
+        identity: thresholdsTenths.identity,
+        identityZ2: thresholdsTenths.identityZ2 ?? null,
+      },
+      shortfallHundredths,
       brandTenths: metrics.brandTenths,
       buffAtkTenths: metrics.buffAtkTenths,
       identityTenths: metrics.identityTenths,
@@ -293,10 +380,11 @@ export function createAutoWhitelistSubmitter({
       nameKey,
       fields: { name: supportName, className },
       incoming: incomingGate,
+      now,
     });
 
     const raidGates = (updatedState?.gateProgress || []).filter(
-      (entry) => entry.weekKey === weekKey && entry.raid === raidLabel,
+      (entry) => entry.weekKey === candidateWeekKey && entry.raid === raidLabel,
     );
     const passedGateSet = new Set(raidGates.map((entry) => entry.gate));
     const remainingGates = requiredGates.filter((required) => !passedGateSet.has(required));
@@ -304,17 +392,37 @@ export function createAutoWhitelistSubmitter({
       return recordLog({
         supportName,
         status: 'gate_recorded',
+        tier: gateTier,
         raid: raidLabel,
         gate,
         remainingGates,
       });
     }
 
-    if (!canPropose) {
+    const autoGates = toAutoGates(raidGates);
+    const proposalTier = autoGates.some((entry) => entry.tier === 'near') ? 'near' : 'pass';
+    if (proposalTier === 'near' && nearMissCooldownActive) {
+      return recordLog(
+        { supportName, status: 'skipped', reason: 'near_miss_cooldown', tier: 'near', raid: raidLabel, gate },
+        { raid: raidLabel, gate },
+      );
+    }
+    if (isHistorical && !canProposeHistorical) {
+      return recordLog({
+        supportName,
+        status: 'deferred',
+        reason: 'historical_budget_exhausted',
+        tier: proposalTier,
+        raid: raidLabel,
+        gate,
+      });
+    }
+    if (!isHistorical && proposalTier === 'pass' && !canProposePass) {
       return recordLog({
         supportName,
         status: 'deferred',
         reason: 'proposal_budget_exhausted',
+        tier: 'pass',
         raid: raidLabel,
         gate,
       });
@@ -344,25 +452,44 @@ export function createAutoWhitelistSubmitter({
       { $set: { proposalInFlightUntil: null } },
     );
 
+    let reservedNearMissDayKey = null;
     try {
       if (await hasPendingWhitelistProposal(supportName)) {
         await releaseLease();
         return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
       }
 
-      const autoGates = toAutoGates(raidGates);
+      if (proposalTier === 'near') {
+        reservedNearMissDayKey = await reserveNearMissDailySlot(NearMissBudgetModel, { now });
+        if (!reservedNearMissDayKey) {
+          await releaseLease();
+          return recordLog({
+            supportName,
+            status: 'deferred',
+            reason: 'near_miss_budget_exhausted',
+            tier: 'near',
+            raid: raidLabel,
+            gate,
+          });
+        }
+      }
+
       const logsUrl = autoGates.map((entry) => entry.logsUrl).find(Boolean) || '';
       const requestId = randomUUID();
       const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
       const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
       const requesterId = /^\d{15,22}$/.test(reportedByDiscordId) ? reportedByDiscordId : 'auto-whitelist';
+      const reason = proposalTier === 'near'
+        ? formatNearMissReason({ gates: autoGates, source, lang: reasonLang })
+        : formatAutoWhitelistReason({ source, lang: reasonLang });
       const payload = {
         requestId,
         guildId: ownerGuildId || '',
         channelId: '',
         type: 'white',
         name: supportName,
-        reason: formatAutoWhitelistReason({ source, lang: reasonLang }),
+        reason,
+        autoProposalTier: proposalTier,
         autoGates,
         raid: raidLabel,
         logsUrl,
@@ -382,6 +509,10 @@ export function createAutoWhitelistSubmitter({
       const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
       const delivery = await sendListAddApprovalToApprovers(ownerGuild, payload);
       if (!delivery?.success) {
+        if (reservedNearMissDayKey) {
+          await refundNearMissDailySlot(NearMissBudgetModel, reservedNearMissDayKey);
+          reservedNearMissDayKey = null;
+        }
         await releaseLease();
         return recordLog(
           {
@@ -394,11 +525,12 @@ export function createAutoWhitelistSubmitter({
       }
 
       await persistDeliveredApprovalFn(PendingModel, payload, delivery);
-      // Pull only this raid's gates; a gate another sync recorded meanwhile stays.
+      reservedNearMissDayKey = null;
+      // Pull only this raid's gates for this week; gates from other raids or weeks stay.
       await StateModel.updateOne(
         { nameKey },
         {
-          $pull: { gateProgress: { weekKey, raid: raidLabel } },
+          $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
           $set: { lastProposalRequestId: requestId, lastProposalAt: now },
         },
       );
@@ -413,6 +545,7 @@ export function createAutoWhitelistSubmitter({
         {
           supportName,
           status: 'proposed',
+          tier: proposalTier,
           requestId,
           raid: raidLabel,
           ...(captureGates.length > 0
@@ -429,6 +562,11 @@ export function createAutoWhitelistSubmitter({
         { gate },
       );
     } catch (err) {
+      if (reservedNearMissDayKey) {
+        await refundNearMissDailySlot(NearMissBudgetModel, reservedNearMissDayKey).catch((refundErr) => {
+          logger?.warn?.('[whitelist-sup-auto] Near-miss budget refund failed after proposal error:', refundErr?.message || refundErr);
+        });
+      }
       await releaseLease().catch((releaseErr) => {
         logger?.warn?.('[whitelist-sup-auto] Lease cleanup failed after proposal error:', releaseErr?.message || releaseErr);
       });
@@ -438,47 +576,67 @@ export function createAutoWhitelistSubmitter({
 
   /**
    * Evaluate a batch of support candidates from Local Reader or Public logs.
-   * @param {{ source?: 'local'|'public', weekKey?: string, candidates: object[] }} batch
-   * @returns {Promise<{ enabled: boolean, results: object[] }>}
+   * @param {{ source?: 'local'|'public', weekKey?: string, isHistorical?: boolean, maxProposals?: number, maxHistoricalProposals?: number, candidates: object[] }} batch
+   * @returns {Promise<{ enabled: boolean, results: object[], passProposedCount: number, nearProposedCount: number }>}
    */
   async function evaluateCandidates(batch = {}) {
     await connectDBFn();
     const now = nowFn();
     const source = batch.source === 'public' ? 'public' : 'local';
     const weekKey = String(batch.weekKey || '').trim() || defaultWeekKey(now);
+    const isHistorical = batch.isHistorical === true;
     const candidates = Array.isArray(batch.candidates) ? batch.candidates : [];
 
     const sharedConfig = await getConfigFn();
     if (!sharedConfig.enabled) {
       logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} enabled=false count=${candidates.length}`);
-      return { enabled: false, results: [] };
+      return { enabled: false, results: [], passProposedCount: 0, nearProposedCount: 0 };
     }
 
     const reportedByDiscordId = String(batch.reportedByDiscordId || '').trim();
     const maxProposals = Number.isInteger(batch.maxProposals) && batch.maxProposals >= 0
       ? batch.maxProposals
       : null;
+    const maxHistoricalProposals = Number.isInteger(batch.maxHistoricalProposals) && batch.maxHistoricalProposals >= 0
+      ? batch.maxHistoricalProposals
+      : null;
 
-    let remainingProposals = maxProposals;
+    let remainingPassProposals = maxProposals;
+    let remainingHistoricalProposals = maxHistoricalProposals;
+    let passProposedCount = 0;
+    let nearProposedCount = 0;
     const results = [];
     const logItems = [];
     for (const candidate of candidates) {
+      const candidateHistorical = isHistorical || candidate?.isHistorical === true;
       const outcome = await processSingleCandidate(candidate, sharedConfig, {
         source,
         weekKey,
+        isHistorical: candidateHistorical,
         reportedByDiscordId,
         now,
-        canPropose: remainingProposals === null || remainingProposals > 0,
+        canProposePass: remainingPassProposals === null || remainingPassProposals > 0,
+        canProposeHistorical: remainingHistoricalProposals === null || remainingHistoricalProposals > 0,
         logItems,
       });
-      if (outcome.status === 'proposed' && remainingProposals !== null) {
-        remainingProposals = Math.max(0, remainingProposals - 1);
+      if (outcome.status === 'proposed') {
+        if (outcome.tier === 'near') {
+          nearProposedCount += 1;
+        } else {
+          passProposedCount += 1;
+          if (!candidateHistorical && remainingPassProposals !== null) {
+            remainingPassProposals = Math.max(0, remainingPassProposals - 1);
+          }
+        }
+        if (candidateHistorical && remainingHistoricalProposals !== null) {
+          remainingHistoricalProposals = Math.max(0, remainingHistoricalProposals - 1);
+        }
       }
       results.push(outcome);
     }
     const itemsText = logItems.map(formatEvaluateLogItem).join('; ');
     logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} count=${results.length} items=[${itemsText}]`);
-    return { enabled: true, results };
+    return { enabled: true, results, passProposedCount, nearProposedCount };
   }
 
   const AUTO_SOURCES = ['auto-whitelist-public', 'auto-whitelist-local'];

@@ -206,7 +206,7 @@ export function createButtonRoutes(listHandlers) {
       handle: (interaction) => listHandlers.handleListAddOverwriteButton(interaction),
     },
     {
-      prefixes: ['listadd_approve:', 'listadd_reject:'],
+      prefixes: ['listadd_approve:', 'listadd_approvewatch:', 'listadd_reject:'],
       label: '[list] Unhandled button approval error:',
       handle: (interaction) => listHandlers.handleListAddApprovalButton(interaction),
     },

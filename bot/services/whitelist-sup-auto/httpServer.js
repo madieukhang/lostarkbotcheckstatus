@@ -163,8 +163,10 @@ export function startWhitelistSupAutoHttpServer({
     const outcome = await evaluateCandidates({
       source: body.source,
       weekKey: body.weekKey,
+      isHistorical: body.isHistorical === true,
       reportedByDiscordId: body.reportedByDiscordId,
       maxProposals: body.maxProposals,
+      maxHistoricalProposals: body.maxHistoricalProposals,
       candidates: body.candidates,
     });
     sendJson(res, 200, { ok: true, ...outcome });

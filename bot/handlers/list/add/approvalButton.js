@@ -21,7 +21,10 @@ import { createApprovalMessageUpdater } from '../services/approvals.js';
 import { buildDuplicateApprovalEmbed } from '../duplicate-ui.js';
 import { buildNoteHistoryButton } from '../notes/entryNotes.js';
 import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
-import { stampSupportAutoRejectionCooldown } from '../../../services/whitelist-sup-auto/store.js';
+import {
+  stampSupportAutoNearMissRejectionCooldown,
+  stampSupportAutoRejectionCooldown,
+} from '../../../services/whitelist-sup-auto/store.js';
 
 /**
  * Build the Approve / Reject handler for single add and edit requests.
@@ -46,11 +49,14 @@ export function createListAddApprovalButtonHandler({
   notifyRequesterAboutDecision,
   findRosterSnapshot = async () => null,
   onAutoWhitelistRejected = stampSupportAutoRejectionCooldown,
+  onAutoWhitelistNearMissRejected = stampSupportAutoNearMissRejectionCooldown,
 }) {
   return createApprovalDecisionHandler(async ({ interaction, action, requestId, lang, payload, claim }) => {
-    const isApproveAction = action === 'listadd_approve';
+    const isWatchlistApprove = action === 'listadd_approvewatch';
+    const isApproveAction = action === 'listadd_approve' || isWatchlistApprove;
+    const decisionPayload = isWatchlistApprove ? { ...payload, type: 'watch' } : payload;
     const updateApprovers = createApprovalMessageUpdater({
-      interaction, payload, lang, syncApproverDmMessages,
+      interaction, payload: decisionPayload, lang, syncApproverDmMessages,
     });
 
     const buildProcessingPayload = (targetLang) => ({
@@ -86,7 +92,10 @@ export function createListAddApprovalButtonHandler({
     if (!isApproveAction) {
       await claim.complete();
       if (String(payload.source || '').startsWith('auto-whitelist-')) {
-        await Promise.resolve(onAutoWhitelistRejected(payload.name)).catch((err) => {
+        const stampCooldown = payload.autoProposalTier === 'near'
+          ? onAutoWhitelistNearMissRejected
+          : onAutoWhitelistRejected;
+        await Promise.resolve(stampCooldown(payload.name)).catch((err) => {
           console.warn('[whitelist-sup-auto] Failed to stamp rejection cooldown:', err?.message || err);
         });
       }
@@ -118,13 +127,13 @@ export function createListAddApprovalButtonHandler({
         return;
       }
 
-      const result = await executeListAddToDatabase(payload, { beforeWrite: () => claim.assertOwned() });
+      const result = await executeListAddToDatabase(decisionPayload, { beforeWrite: () => claim.assertOwned() });
 
       // Duplicate found · show the comparison with the Add to history option
       if (!result.ok && result.isDuplicate) {
         const existing = result.existingEntry;
         const statMap = statMapFromRosterCharacters(await Promise.all([
-          findRosterSnapshot(payload.name),
+          findRosterSnapshot(decisionPayload.name),
           findRosterSnapshot(existing.name),
         ]));
         const buildDuplicatePayload = (targetLang) => {
@@ -133,11 +142,11 @@ export function createListAddApprovalButtonHandler({
           const overwriteRow = new ActionRowBuilder().addComponents([
             new ButtonBuilder().setCustomId(`listadd_overwrite:${requestId}`).setLabel(t('common.actions.addToHistory', targetLang)).setEmoji('📝').setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`listadd_keep:${requestId}`).setLabel(t('common.actions.keepExisting', targetLang)).setStyle(ButtonStyle.Secondary),
-            buildNoteHistoryButton(payload.type, existing, targetLang),
+            buildNoteHistoryButton(decisionPayload.type, existing, targetLang),
           ].filter(Boolean));
           return {
             content: null,
-            embeds: [buildDuplicateApprovalEmbed(existing, payload, targetLang, statMap)],
+            embeds: [buildDuplicateApprovalEmbed(existing, decisionPayload, targetLang, statMap)],
             components: [overwriteRow],
           };
         };
@@ -145,7 +154,13 @@ export function createListAddApprovalButtonHandler({
         await updateApprovers(buildDuplicatePayload);
         // Publish the next controls while still holding the current decision;
         // only then release the request for the keep/overwrite phase.
-        await claim.release({ duplicateEntryId: String(existing._id) }, { clearDecision: true });
+        await claim.release(
+          {
+            duplicateEntryId: String(existing._id),
+            ...(isWatchlistApprove ? { type: 'watch' } : {}),
+          },
+          { clearDecision: true },
+        );
         // Don't delete PendingApproval · needed for overwrite flow
         return;
       }
@@ -160,10 +175,10 @@ export function createListAddApprovalButtonHandler({
       await claim.complete();
 
       // Read after the executor, which saves the roster it fetched.
-      const snapshot = await findRosterSnapshot(payload.name);
+      const snapshot = await findRosterSnapshot(decisionPayload.name);
       const buildCompletedPayload = (targetLang) => buildDecidedApprovalPayload({
         client: interaction.client,
-        payload,
+        payload: decisionPayload,
         outcome: result.ok ? 'approved' : 'returned',
         approver: interaction.user.tag,
         result: result.content,
@@ -171,7 +186,7 @@ export function createListAddApprovalButtonHandler({
         lang: targetLang,
       });
       await updateApprovers(buildCompletedPayload, {
-        alongside: () => notifyRequesterAboutDecision(payload, result, false, { snapshot }),
+        alongside: () => notifyRequesterAboutDecision(decisionPayload, result, false, { snapshot }),
       });
     } catch (err) {
       if (await handleApprovalClaimError({ claim, interaction, error: err, lang, label: 'Decision' })) return;
