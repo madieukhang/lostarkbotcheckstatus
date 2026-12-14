@@ -1,5 +1,7 @@
 # Changelog
 
+- Support auto-whitelist and near-miss approval cards: removed the redundant `List` field on pending cards (decided near-miss approvals still show which list was saved), and gave near-miss default reasons 7 playful Artist-voice variants across `en`, `vi`, and `jp` while keeping the missed-metric details.
+
 - `/la-whitelist-sup-auto`: the near-miss options now name the allowed gap in points (off, up to 1.0 pt gap, up to 1.5 pt gap) instead of Tight and Loose.
 
 - Support auto-whitelist near misses: a support who comes close now reaches the approvers too. A near-miss level on `/la-whitelist-sup-auto` (Off, Tight 1.0 by default, Loose 1.5) sets how far each gate's weighted buff score (Brand 25%, Atk 42.5%, Identity 32.5%) may fall short. The yellow near-miss card shows the thresholds and what each gate missed and offers Whitelist, Watchlist or Skip; Skip holds back only that support's near-miss cards for 7 days. Up to 5 near-miss cards go out a day.

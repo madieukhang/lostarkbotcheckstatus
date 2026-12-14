@@ -243,6 +243,7 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     color: (listColor) => listColor,
     reasonFields: (context) => [reasonField(context)],
     requester: ({ payload }) => formatRequesterValue(payload.requestedByDisplayName, payload.requestedByUserId),
+    showsList: true,
     showsRequestId: true,
   },
   requester: {
@@ -259,10 +260,11 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     color: () => COLORS.info,
     reasonFields: (context) => [reasonField(context)],
     requester: null,
+    showsList: true,
     showsRequestId: true,
   },
   // No member asked and nobody waits in a channel, so the card names Artist
-  // and the log instead of a requester mention and a request id.
+  // and the log instead of a List field, requester mention and request id.
   artist: {
     title: approverTitle,
     hero: ({ payload, snapshot, listLabel, lang }) => tPick('dialogue.approval.artist.hero', lang, {
@@ -274,10 +276,11 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     color: (listColor) => listColor,
     reasonFields: autoGatesFields,
     requester: artistRequesterValue,
+    showsList: false,
     showsRequestId: false,
   },
-  // A proposal that came within the near-miss level: the approver picks
-  // Whitelist, Watchlist or Skip, so the List field names that choice.
+  // A proposal that came within the near-miss max gap: the buttons below offer
+  // Whitelist, Watchlist or Skip, so the pending card omits the List field.
   artistNear: {
     title: ({ payload, lang }) => t('dialogue.approval.artist.near.title', lang, { name: escapeLinkBrackets(payload.name) }),
     hero: ({ payload, snapshot, lang }) => tPick('dialogue.approval.artist.near.hero', lang, {
@@ -286,9 +289,9 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     }, { index: seedOf(payload.requestId) }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.near.footer', lang, { days: NEAR_MISS_COOLDOWN_DAYS })}`,
     color: () => COLORS.warning,
-    listValue: ({ lang }) => t('dialogue.approval.artist.near.listChoice', lang),
     reasonFields: (context) => autoGatesFields(context, { near: true }),
     requester: artistRequesterValue,
+    showsList: false,
     showsRequestId: false,
   },
 });
@@ -379,10 +382,12 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
   const heroLine = `${view.hero(context)}${editedByLine}`;
 
   // The Scope field carries the scope, so the hero line does not repeat it.
+  const showListField = view.showsList || options.showDecidedList === true;
   const fields = [
     ...padInlineRow([
-      // A decided card names the list that was written, not the choice.
-      { name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: view.listValue && !options.decided ? view.listValue(context) : `${listIcon} ${listLabel}`, inline: true },
+      ...(showListField
+        ? [{ name: `📒 ${t('dialogue.approval.fields.list', lang)}`, value: `${listIcon} ${listLabel}`, inline: true }]
+        : []),
       { name: `🗡️ ${t('dialogue.approval.fields.raid', lang)}`, value: payload.raid ? `\`${codeSpanText(payload.raid)}\`` : t('dialogue.broadcast.notAvailable', lang), inline: true },
       { name: `🌐 ${t('dialogue.approval.fields.scope', lang)}`, value: t(`dialogue.approval.scopeTag.${payload.scope === 'server' ? 'local' : 'global'}`, lang), inline: true },
       ...approvalStatFields(snapshot, lang),
@@ -486,7 +491,15 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
     title: t(`dialogue.approval.${payload.action === 'edit' ? 'titleEdit' : 'titleAdd'}`, lang, { icon, name: escapeLinkBrackets(payload.name) }),
     outcome: t(`dialogue.approval.decided.outcomes.${outcome}`, lang),
   });
-  const embed = buildListAddApprovalEmbed(guild, payload, { lang, title, snapshot, timestamp: false, decided: true });
+  const showDecidedList = payload.autoProposalTier === 'near' && outcome !== 'rejected' && outcome !== 'kept';
+  const embed = buildListAddApprovalEmbed(guild, payload, {
+    lang,
+    title,
+    snapshot,
+    timestamp: false,
+    decided: true,
+    showDecidedList,
+  });
   const evidenceHeading = t('listView.evidence.attached', lang);
   return embed
     .setColor(color)

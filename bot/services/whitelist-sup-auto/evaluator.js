@@ -621,13 +621,14 @@ function formatThresholdTenthsPercent(tenths) {
 }
 
 /**
- * Format a factual default reason for a near-miss proposal, listing each gate's
- * missed metrics and gap against its evaluated threshold. Used as the initial
- * reason for both Whitelist and Watchlist picks unless an approver edits it.
- * @param {{ gates?: Array<object>, source?: 'local'|'public', lang?: string }} [args]
+ * Pick one playful Artist-voice default reason for a near-miss proposal while
+ * keeping each gate's missed metrics and gap against its evaluated threshold.
+ * Used as the initial reason for both Whitelist and Watchlist picks unless an
+ * approver edits it.
+ * @param {{ gates?: Array<object>, source?: 'local'|'public', lang?: string, index?: number }} [args]
  * @returns {string}
  */
-export function formatNearMissReason({ gates = [], source = 'local', lang = 'en' } = {}) {
+export function formatNearMissReason({ gates = [], source = 'local', lang = 'en', index } = {}) {
   const sourceKey = source === 'public' ? 'public' : 'local';
   const sorted = Array.isArray(gates)
     ? [...gates].sort((a, b) => String(a?.gate || '').localeCompare(String(b?.gate || '')))
@@ -653,10 +654,11 @@ export function formatNearMissReason({ gates = [], source = 'local', lang = 'en'
   const details = gateDetails.length > 0
     ? gateDetails.join('; ')
     : sorted.map((gate) => gate?.gate).filter(Boolean).join(' + ');
-  return t('dialogue.approval.artist.nearMissReason.template', lang, {
+  const opts = Number.isInteger(index) ? { index } : {};
+  return tPick('dialogue.approval.artist.nearMissReason', lang, {
     details,
     source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
-  });
+  }, opts);
 }
 
 /**

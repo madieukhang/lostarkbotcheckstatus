@@ -137,13 +137,14 @@ test('a full-pass proposal keeps Approve and Reject', () => {
   assert.equal(row.components[0].label, t('common.actions.approve', 'en'));
 });
 
-test('Artist is the requester, with the log it came from, and the card has no Request ID', () => {
+test('Artist is the requester, with the log it came from, and the card has no List or Request ID', () => {
   const embed = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
   const requester = fieldByName(embed, t('dialogue.approval.fields.requestedBy', 'vi'));
 
   assert.match(requester.value, /Artist/);
   assert.ok(requester.value.includes(LOG_URL));
   assert.doesNotMatch(requester.value, /<@/);
+  assert.equal(fieldByName(embed, t('dialogue.approval.fields.list', 'vi')), undefined);
   assert.equal(fieldByName(embed, t('dialogue.approval.fields.requestId', 'vi')), undefined);
   // A rejected name rests for the 14-day rejection cooldown before Artist proposes it again.
   assert.equal(embed.data.footer.text, `🛡️ ${t('dialogue.approval.artist.footer', 'vi', { days: 14 })}`);
@@ -219,6 +220,15 @@ test('all three locales define six dash-free Artist hero variants and Notify Art
     for (const line of reasonVariants) {
       assert.doesNotMatch(line, /[—–]| - /, `${lang} defaultReason must not use dashes`);
     }
+    const nearReasonVariants = t('dialogue.approval.artist.nearMissReason.variants', lang, {
+      details: 'G2 Atk 94.9%/95% (-0.1)',
+      source: t('dialogue.approval.artist.reasonSource.public', lang),
+    });
+    assert.equal(nearReasonVariants.length, 7, `${lang} should have 7 nearMissReason variants`);
+    for (const line of nearReasonVariants) {
+      assert.doesNotMatch(line, /[—–]| - /, `${lang} nearMissReason must not use dashes`);
+      assert.ok(line.includes('G2 Atk 94.9%/95% (-0.1)'), `${lang} nearMissReason must include details`);
+    }
   }
 });
 
@@ -283,14 +293,14 @@ function nearPayload(overrides = {}) {
 const buffLines = (embed) => fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')).value.split('\n');
 const percents = (line) => line.match(/`[\d. ]+%`/g);
 
-test('a near-miss proposal renders as a near card: its title, a near hero, the list choice, the 7-day footer and yellow', () => {
+test('a near-miss proposal renders as a near card: its title, a near hero, no List field, the 7-day footer and yellow', () => {
   const embed = buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'vi' });
   const heroStarts = [0, 1].map((index) => t(`dialogue.approval.artist.near.hero.variants.${index}`, 'vi').split('{')[0]);
 
   assert.equal(embed.data.title, t('dialogue.approval.artist.near.title', 'vi', { name: 'Protectionavi' }));
   assert.ok(heroStarts.some((start) => embed.data.description.startsWith(start)), embed.data.description);
   assert.match(embed.data.description, /Serca Nightmare/);
-  assert.equal(fieldByName(embed, t('dialogue.approval.fields.list', 'vi')).value, t('dialogue.approval.artist.near.listChoice', 'vi'));
+  assert.equal(fieldByName(embed, t('dialogue.approval.fields.list', 'vi')), undefined);
   assert.ok(embed.data.footer.text.endsWith(t('dialogue.approval.artist.near.footer', 'vi', { days: 7 })), embed.data.footer.text);
   assert.equal(embed.data.color, COLORS.warning);
 });
@@ -327,7 +337,7 @@ test('the near card names what each gate missed and its weighted shortfall, or t
   assert.equal(fieldByName(passCard, t('dialogue.approval.artist.near.fields.shortfall', 'vi')), undefined);
 });
 
-test('once decided, a near card names the list the approver chose instead of the choice', () => {
+test('once approved, a near card names the list the approver chose; skipped near cards and full-pass cards omit List', () => {
   const { embeds } = buildDecidedApprovalPayload({
     client: { guilds: { cache: new Map() } },
     payload: nearPayload({ type: 'watch' }),
@@ -335,7 +345,29 @@ test('once decided, a near card names the list the approver chose instead of the
     approver: 'officer#0001',
     lang: 'vi',
   });
-  const watchCard = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload({ type: 'watch' }), { lang: 'vi' });
+  const memberWatchCard = buildListAddApprovalEmbed(
+    OWNER_GUILD,
+    autoPayload({ source: '', autoGates: undefined, type: 'watch' }),
+    { lang: 'vi' },
+  );
   const listLabel = t('dialogue.approval.fields.list', 'vi');
-  assert.equal(fieldByName(embeds[0], listLabel).value, fieldByName(watchCard, listLabel).value);
+  assert.equal(fieldByName(embeds[0], listLabel).value, fieldByName(memberWatchCard, listLabel).value);
+
+  const { embeds: skippedEmbeds } = buildDecidedApprovalPayload({
+    client: { guilds: { cache: new Map() } },
+    payload: nearPayload(),
+    outcome: 'rejected',
+    approver: 'officer#0001',
+    lang: 'vi',
+  });
+  assert.equal(fieldByName(skippedEmbeds[0], listLabel), undefined);
+
+  const { embeds: passDecidedEmbeds } = buildDecidedApprovalPayload({
+    client: { guilds: { cache: new Map() } },
+    payload: autoPayload(),
+    outcome: 'approved',
+    approver: 'officer#0001',
+    lang: 'vi',
+  });
+  assert.equal(fieldByName(passDecidedEmbeds[0], listLabel), undefined);
 });

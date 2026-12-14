@@ -635,7 +635,7 @@ test('near-miss compares primary and enabled altBranch, and Bard Z2 below thresh
   assert.deepEqual(z2PassesPrimaryOnly.thresholdsTenths, { brand: 950, buffAtk: 950, identity: 600, identityZ2: 600 });
 });
 
-test('formatNearMissReason lists only missed metrics per gate in en, vi and jp', () => {
+test('formatNearMissReason picks playful Artist-voice variants with missed metrics in en, vi and jp', () => {
   const gates = [
     {
       gate: 'G2',
@@ -654,16 +654,17 @@ test('formatNearMissReason lists only missed metrics per gate in en, vi and jp',
       thresholdsTenths: { brand: 950, buffAtk: 950, identity: 600 },
     },
   ];
-  assert.equal(
-    formatNearMissReason({ gates, source: 'public', lang: 'en' }),
-    'Near the auto whitelist thresholds: G2 Atk 94.9%/95% (-0.1) (public log)',
-  );
-  assert.equal(
-    formatNearMissReason({ gates, source: 'public', lang: 'vi' }),
-    'Gần đạt ngưỡng auto whitelist: G2 Atk 94.9%/95% (-0.1) (log public)',
-  );
-  assert.equal(
-    formatNearMissReason({ gates, source: 'local', lang: 'jp' }),
-    'auto whitelist の基準まであと一歩: G2 Atk 94.9%/95% (-0.1)（ローカルログ）',
-  );
+  const expectedDetails = 'G2 Atk 94.9%/95% (-0.1)';
+  for (const [lang, source] of [['en', 'public'], ['vi', 'public'], ['jp', 'local']]) {
+    const sourceText = t(`dialogue.approval.artist.reasonSource.${source}`, lang);
+    const pool = t('dialogue.approval.artist.nearMissReason.variants', lang, {
+      details: expectedDetails,
+      source: sourceText,
+    });
+    assert.equal(pool.length, 7);
+    const picked = formatNearMissReason({ gates, source, lang });
+    assert.ok(pool.includes(picked), `unexpected ${lang} near-miss reason: ${picked}`);
+    assert.equal(formatNearMissReason({ gates, source, lang, index: 0 }), pool[0]);
+    assert.ok(picked.includes(expectedDetails));
+  }
 });
