@@ -751,11 +751,11 @@ export default {
   },
   whitelistSupAuto: {
     margin: {
-      placeholder: 'Mức gần đạt...',
+      placeholder: 'Độ chênh lệch gần đạt...',
       levels: {
-        off: { label: 'Tắt gần đạt', description: 'Không gửi thẻ gần đạt' },
-        tight: { label: 'Chặt (1.0)', description: 'Điểm buff tổng được hụt tối đa 1.0' },
-        loose: { label: 'Nới (1.5)', description: 'Điểm buff tổng được hụt tối đa 1.5' },
+        off: { label: 'Tắt thẻ gần đạt', description: 'Chỉ gửi đề xuất khi đạt đủ ngưỡng buff' },
+        tight: { label: 'Gần đạt: chênh tối đa 1.0 điểm', description: 'Cho phép điểm buff có trọng số thấp hơn ngưỡng tối đa 1.0 điểm' },
+        loose: { label: 'Gần đạt: chênh tối đa 1.5 điểm', description: 'Cho phép điểm buff có trọng số thấp hơn ngưỡng tối đa 1.5 điểm' },
       },
     },
     ownerServerOnly: { title: 'Chỉ dùng ở owner server', description: 'Bảng cài đặt này chỉ mở được trong owner server thôi nhé.' },

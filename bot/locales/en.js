@@ -362,7 +362,7 @@ const en = {
           '`/la-remote action:evidencechannel channel:#...`: Set the evidence archive channel (I store screenshots here so links do not expire)',
           '`/la-remote action:syncimages`: Move old direct-link screenshots into the evidence archive. See the dropdown for details.',
           '`/la-remote action:leave guild:<server>`: Bot owner, remove the bot from a server after a confirmation; saved data stays and the owner server is protected',
-          '`/la-whitelist-sup-auto`: Officer/Senior, configure support auto-whitelist switch, Brand / Atk / Identity thresholds and near-miss level',
+          '`/la-whitelist-sup-auto`: Officer/Senior, configure support auto-whitelist switch, Brand / Atk / Identity thresholds and near-miss max gap',
         ],
       },
     },

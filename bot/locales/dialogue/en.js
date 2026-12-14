@@ -949,11 +949,11 @@ export default {
   },
   whitelistSupAuto: {
     margin: {
-      placeholder: 'Near-miss level...',
+      placeholder: 'Near-miss max gap...',
       levels: {
-        off: { label: 'Near miss off', description: 'No near-miss cards' },
-        tight: { label: 'Tight (1.0)', description: 'The weighted buff score may fall short by up to 1.0' },
-        loose: { label: 'Loose (1.5)', description: 'The weighted buff score may fall short by up to 1.5' },
+        off: { label: 'Near-miss cards off', description: 'Only propose supports that meet every buff threshold' },
+        tight: { label: 'Near miss: up to 1.0 pt gap', description: 'Allow weighted buff score up to 1.0 point below thresholds' },
+        loose: { label: 'Near miss: up to 1.5 pt gap', description: 'Allow weighted buff score up to 1.5 points below thresholds' },
       },
     },
     ownerServerOnly: { title: 'Owner server only', description: 'This panel is only available in the owner server.' },

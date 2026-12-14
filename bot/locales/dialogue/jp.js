@@ -722,11 +722,11 @@ export default {
   },
   whitelistSupAuto: {
     margin: {
-      placeholder: 'あと一歩の基準...',
+      placeholder: 'あと一歩の許容差...',
       levels: {
-        off: { label: 'あと一歩オフ', description: 'あと一歩カードを送りません' },
-        tight: { label: '厳しめ (1.0)', description: '加重バフスコアの不足は 1.0 まで' },
-        loose: { label: 'ゆるめ (1.5)', description: '加重バフスコアの不足は 1.5 まで' },
+        off: { label: 'あと一歩カード: オフ', description: 'すべてのバフ基準を満たしたときだけ提案します' },
+        tight: { label: 'あと一歩: 差 1.0 ポイントまで', description: '加重バフスコアが基準より 1.0 ポイント低い範囲まで許容します' },
+        loose: { label: 'あと一歩: 差 1.5 ポイントまで', description: '加重バフスコアが基準より 1.5 ポイント低い範囲まで許容します' },
       },
     },
     ownerServerOnly: { title: 'オーナーサーバー限定ですの', description: 'この設定パネルはオーナーサーバーでのみ開けますわ。' },
