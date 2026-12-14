@@ -948,6 +948,14 @@ export default {
     moreErrors: '…and {count} more',
   },
   whitelistSupAuto: {
+    margin: {
+      placeholder: 'Near-miss level...',
+      levels: {
+        off: { label: 'Near miss off', description: 'No near-miss cards' },
+        tight: { label: 'Tight (1.0)', description: 'The weighted buff score may fall short by up to 1.0' },
+        loose: { label: 'Loose (1.5)', description: 'The weighted buff score may fall short by up to 1.5' },
+      },
+    },
     ownerServerOnly: { title: 'Owner server only', description: 'This panel is only available in the owner server.' },
     approverOnly: { title: 'Officers & Seniors only', description: 'Only Officers and Seniors can change auto-whitelist settings.' },
     invalidInput: { title: 'Enter whole numbers from 0 to 100', description: 'Invalid value for **{fields}** (whole numbers 0-100 only). Nothing was saved.' },

@@ -28,6 +28,7 @@ function makeConfig(overrides = {}) {
   return {
     enabled: false,
     captureEvidence: false,
+    nearMissMarginTenths: 10,
     thresholds: {
       Bard: { ...DEFAULT_ROW, identityZ2: 60 },
       Paladin: { ...DEFAULT_ROW },
@@ -56,6 +57,11 @@ function makeStore(initial = makeConfig()) {
     setCaptureEvidence: async (captureEvidence, audit) => {
       state.writes.push(['captureEvidence', captureEvidence, audit]);
       state.config = { ...state.config, captureEvidence };
+      return state.config;
+    },
+    setNearMissMargin: async (marginTenths, audit) => {
+      state.writes.push(['nearMissMargin', marginTenths, audit]);
+      state.config = { ...state.config, nearMissMarginTenths: marginTenths };
       return state.config;
     },
     setThresholds: async (className, thresholds, audit) => {
@@ -95,12 +101,13 @@ function makeHandlers(store, { canEdit = (userId) => userId === OFFICER } = {}) 
 }
 
 // An interaction double that records which acknowledgement each handler used.
-function makeInteraction({ customId = '', userId = OFFICER, guildId = OWNER_GUILD, inputs = {} } = {}) {
+function makeInteraction({ customId = '', userId = OFFICER, guildId = OWNER_GUILD, inputs = {}, values = [] } = {}) {
   const calls = [];
   const record = (name) => async (payload) => { calls.push([name, payload]); };
   return {
     calls,
     customId,
+    values,
     guildId,
     user: { id: userId, tag: `${userId}#0` },
     fields: { getTextInputValue: (id) => inputs[id] ?? '' },
@@ -155,6 +162,7 @@ test('the panel offers one edit button per class, a switch naming its target sta
   assert.deepEqual(idsOf(off), [
     ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie', 'wlsupauto:edit:alt'],
     ['wlsupauto:toggle:on', 'wlsupauto:evidence:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh'],
+    ['wlsupauto-select:margin'],
   ]);
   assert.equal(idsOf(on)[1][0], 'wlsupauto:toggle:off');
   assert.equal(idsOf(on)[1][1], 'wlsupauto:evidence:on');
@@ -321,7 +329,7 @@ test('reset asks first, restores the defaults on confirm, and keeps them on canc
   const cancel = makeInteraction({ customId: 'wlsupauto:reset-cancel' });
   await handlers.handleButton(cancel);
   assert.deepEqual(cancel.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.equal(idsOf(lastCall(cancel)[1]).length, 2);
+  assert.equal(idsOf(lastCall(cancel)[1]).length, 3, 'class buttons, switches and the near-miss level');
   assert.deepEqual(store.state.writes, []);
 
   const confirm = makeInteraction({ customId: 'wlsupauto:reset-confirm' });
@@ -641,4 +649,43 @@ test('the reset question names the alt branch defaults too', () => {
     const resetField = embedOf(buildWhitelistSupAutoPanel(makeConfig(), lang, { confirmReset: true })).fields.at(-1).value;
     assert.ok(resetField.includes('`80%`'), `${lang}: ${resetField}`);
   }
+});
+
+// ─── Near-miss level ───
+
+const MARGIN_SELECT = 'wlsupauto-select:margin';
+const marginSelectOf = (payload) => rowsOf(payload).flat().find(({ custom_id }) => custom_id === MARGIN_SELECT);
+
+test('the panel offers the near-miss level as a dropdown of Off, Tight and Loose with the saved level picked', () => {
+  const payload = buildWhitelistSupAutoPanel(makeConfig({ nearMissMarginTenths: 15 }), 'en');
+  const select = marginSelectOf(payload);
+  assert.ok(select, 'the level dropdown is on the panel');
+  assert.deepEqual(select.options.map(({ value }) => value), ['0', '10', '15']);
+  assert.deepEqual(select.options.filter((option) => option.default).map(({ value }) => value), ['15']);
+});
+
+test('picking a level saves it as tenths and redraws the panel', async () => {
+  const store = makeStore();
+  const interaction = makeInteraction({ customId: MARGIN_SELECT, values: ['15'] });
+  await makeHandlers(store).handleSelect(interaction);
+  assert.deepEqual(store.state.writes, [['nearMissMargin', 15, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
+  assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
+  const picked = marginSelectOf(lastCall(interaction)[1]).options.filter((option) => option.default);
+  assert.deepEqual(picked.map(({ value }) => value), ['15']);
+});
+
+test('a level outside Off, Tight and Loose is ignored, since the value comes from the client', async () => {
+  const store = makeStore();
+  const interaction = makeInteraction({ customId: MARGIN_SELECT, values: ['7'] });
+  await makeHandlers(store).handleSelect(interaction);
+  assert.deepEqual(store.state.writes, []);
+  assert.deepEqual(interaction.calls, []);
+});
+
+test('only an approver may change the near-miss level', async () => {
+  const store = makeStore();
+  const interaction = makeInteraction({ customId: MARGIN_SELECT, values: ['0'], userId: 'member-1' });
+  await makeHandlers(store).handleSelect(interaction);
+  assert.deepEqual(store.state.writes, []);
+  assert.deepEqual(interaction.calls.map(([name]) => name), ['reply']);
 });

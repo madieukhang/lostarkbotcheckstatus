@@ -721,6 +721,14 @@ export default {
     startingFooter: '1件ずつ: リンク更新 -> ダウンロード -> 保管 · 約1-2秒', moreErrors: '…ほか {count} 件',
   },
   whitelistSupAuto: {
+    margin: {
+      placeholder: 'あと一歩の基準...',
+      levels: {
+        off: { label: 'あと一歩オフ', description: 'あと一歩カードを送りません' },
+        tight: { label: '厳しめ (1.0)', description: '加重バフスコアの不足は 1.0 まで' },
+        loose: { label: 'ゆるめ (1.5)', description: '加重バフスコアの不足は 1.5 まで' },
+      },
+    },
     ownerServerOnly: { title: 'オーナーサーバー限定ですの', description: 'この設定パネルはオーナーサーバーでのみ開けますわ。' },
     approverOnly: { title: 'Officer / Senior 限定ですの', description: 'サポート自動ホワイトリストの設定を変えられるのは Officer と Senior だけですわ。' },
     invalidInput: { title: '0-100 の整数で入力してくださいませ', description: '**{fields}** の値が無効ですの（0-100 の整数のみ）。変更は保存しておりませんわ。' },

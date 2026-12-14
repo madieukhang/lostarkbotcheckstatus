@@ -13,6 +13,7 @@ import {
   ButtonStyle,
   LabelBuilder,
   ModalBuilder,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
@@ -28,6 +29,7 @@ import {
   buffTableRow,
 } from '../../services/whitelist-sup-auto/buffTable.js';
 import {
+  ALLOWED_NEAR_MISS_MARGIN_TENTHS,
   DEFAULT_ALT_BRANCH,
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
@@ -43,6 +45,7 @@ import {
   setWhitelistSupAutoAltThresholds,
   setWhitelistSupAutoCaptureEvidence,
   setWhitelistSupAutoEnabled,
+  setWhitelistSupAutoNearMissMargin,
 } from '../../services/whitelist-sup-auto/store.js';
 import { NoticeKind } from '../../utils/alertEmbed.js';
 import { isOfficerOrSenior } from '../../utils/approverRoles.js';
@@ -58,10 +61,16 @@ import { COLORS, relativeTime } from '../../utils/ui.js';
 
 const BUTTON_PREFIX = 'wlsupauto:';
 const MODAL_PREFIX = 'wlsupauto-modal:';
+const MARGIN_SELECT_ID = 'wlsupauto-select:margin';
+
+// The near-miss levels by stored margin in tenths: the dropdown names each one.
+const MARGIN_LEVEL_KEYS = Object.freeze({ 0: 'off', 10: 'tight', 15: 'loose' });
+const MARGIN_ICON = '🎯';
 
 export const WHITELIST_SUP_AUTO_IDS = Object.freeze({
   buttonPrefix: BUTTON_PREFIX,
   modalPrefix: MODAL_PREFIX,
+  marginSelect: MARGIN_SELECT_ID,
   inputs: Object.freeze({
     brand: 'wlsupauto_brand',
     buffAtk: 'wlsupauto_atk',
@@ -236,7 +245,24 @@ function panelRows(panelConfig, lang) {
       actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
       actionButton('refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
     ),
+    marginRow(panelConfig.nearMissMarginTenths, lang),
   ];
+}
+
+// The near-miss level dropdown, with the saved level picked.
+function marginRow(marginTenths, lang) {
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(MARGIN_SELECT_ID)
+      .setPlaceholder(text('margin.placeholder', lang))
+      .addOptions(ALLOWED_NEAR_MISS_MARGIN_TENTHS.map((tenths) => ({
+        label: text(`margin.levels.${MARGIN_LEVEL_KEYS[tenths]}.label`, lang),
+        description: text(`margin.levels.${MARGIN_LEVEL_KEYS[tenths]}.description`, lang),
+        emoji: MARGIN_ICON,
+        value: String(tenths),
+        default: tenths === marginTenths,
+      }))),
+  );
 }
 
 function resetConfirmRows(lang) {
@@ -376,6 +402,7 @@ export function createWhitelistSupAutoHandlers({
   setThresholds = setSupportClassThresholds,
   setAltEnabled = setWhitelistSupAutoAltEnabled,
   setAltThresholds = setWhitelistSupAutoAltThresholds,
+  setNearMissMargin = setWhitelistSupAutoNearMissMargin,
   resetThresholds = resetWhitelistSupAutoThresholds,
   canEdit = isOfficerOrSenior,
   getLang = (userId) => getUserLanguage(userId, { UserPreferenceModel: UserPreference }),
@@ -473,11 +500,24 @@ export function createWhitelistSupAutoHandlers({
     await saveAndRedraw(interaction, lang, (audit) => saveForm(target, thresholds, audit));
   }
 
-  return { handleCommand, handleButton, handleModal };
+  /** Save the near-miss level picked in the dropdown after the access check. */
+  async function handleSelect(interaction) {
+    if (interaction.customId !== MARGIN_SELECT_ID) return;
+    // The value comes from the client, so only a listed level is saved.
+    const picked = String(interaction.values?.[0] ?? '');
+    const marginTenths = ALLOWED_NEAR_MISS_MARGIN_TENTHS.find((tenths) => String(tenths) === picked);
+    if (marginTenths === undefined) return;
+    const lang = await admit(interaction, replyAlert);
+    if (!lang) return;
+    await saveAndRedraw(interaction, lang, (audit) => setNearMissMargin(marginTenths, audit));
+  }
+
+  return { handleCommand, handleButton, handleModal, handleSelect };
 }
 
 export const {
   handleCommand: handleWhitelistSupAutoCommand,
   handleButton: handleWhitelistSupAutoButton,
   handleModal: handleWhitelistSupAutoModal,
+  handleSelect: handleWhitelistSupAutoSelect,
 } = createWhitelistSupAutoHandlers();

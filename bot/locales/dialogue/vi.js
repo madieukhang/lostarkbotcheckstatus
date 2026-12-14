@@ -750,6 +750,14 @@ export default {
     startingFooter: 'Mỗi mục: làm mới link -> tải về -> lưu vào kho · khoảng 1-2 giây', moreErrors: '…và thêm {count} lỗi',
   },
   whitelistSupAuto: {
+    margin: {
+      placeholder: 'Mức gần đạt...',
+      levels: {
+        off: { label: 'Tắt gần đạt', description: 'Không gửi thẻ gần đạt' },
+        tight: { label: 'Chặt (1.0)', description: 'Điểm buff tổng được hụt tối đa 1.0' },
+        loose: { label: 'Nới (1.5)', description: 'Điểm buff tổng được hụt tối đa 1.5' },
+      },
+    },
     ownerServerOnly: { title: 'Chỉ dùng ở owner server', description: 'Bảng cài đặt này chỉ mở được trong owner server thôi nhé.' },
     approverOnly: { title: 'Chỉ Officer hoặc Senior', description: 'Chỉ Officer và Senior mới chỉnh được cấu hình tự đề xuất whitelist cho support.' },
     invalidInput: { title: 'Nhập số nguyên từ 0 đến 100 nhé', description: 'Giá trị ở **{fields}** chưa hợp lệ (chỉ nhận số nguyên 0-100). Tớ chưa lưu thay đổi nào.' },
