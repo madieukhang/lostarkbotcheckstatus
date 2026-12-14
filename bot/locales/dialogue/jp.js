@@ -431,7 +431,7 @@ export default {
         listChoice: '✅ Whitelist または ⚠️ Watchlist',
         fields: { shortfall: '基準との差' },
         gatePassed: '{gate} 達成',
-        gateShort: '{gate} {misses} → 不足 {total}',
+        gateShort: '{gate} {misses} → 加重不足 {total}',
         footer: 'Whitelist、Watchlist、見送りから選んでくださいませ。見送ると、この名前のあと一歩カードは {days} 日間お送りしませんわ。',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: '見送り' },
       },

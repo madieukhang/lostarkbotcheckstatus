@@ -455,7 +455,7 @@ export default {
         listChoice: '✅ Whitelist hoặc ⚠️ Watchlist',
         fields: { shortfall: 'Hụt so với ngưỡng' },
         gatePassed: '{gate} đạt',
-        gateShort: '{gate} {misses} → hụt {total}',
+        gateShort: '{gate} {misses} → hụt trọng số {total}',
         footer: 'Chọn Whitelist, Watchlist hoặc Bỏ qua. Nếu bỏ qua, Artist sẽ không gửi thẻ gần đạt của tên này trong {days} ngày.',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Bỏ qua' },
       },

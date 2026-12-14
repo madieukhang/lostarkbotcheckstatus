@@ -533,7 +533,7 @@ export default {
         listChoice: '✅ Whitelist or ⚠️ Watchlist',
         fields: { shortfall: 'Short of the thresholds' },
         gatePassed: '{gate} met',
-        gateShort: '{gate} {misses} → short {total}',
+        gateShort: '{gate} {misses} → weighted {total}',
         footer: 'Pick Whitelist, Watchlist or Skip. After a skip, Artist sends no near-miss card for this name for {days} days.',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Skip' },
       },
