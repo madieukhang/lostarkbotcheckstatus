@@ -424,8 +424,8 @@ export default {
         title: '🟡 あと一歩 · {name}',
         hero: {
           variants: [
-            'Artist が **{raid}** のログを見たところ、{name} のバフは基準まであと少しでしたわ。下の表を見て Whitelist か Watchlist を選んでくださいませ。',
-            '**{raid}** の {name} は、バフ基準まで本当にあと一歩でしたの。Whitelist、Watchlist、見送りのどれにするかお任せいたしますわ。',
+            'Artist が **{raid}** のログを見たところ、{name} のバフは基準まであと少しでしたわ。下の表を見て判断してくださいませ。',
+            '**{raid}** の {name} は、バフ基準まで本当にあと一歩でしたの。判断はお任せいたしますわ。',
           ],
         },
         gateShort: '（加重不足 {total}）',

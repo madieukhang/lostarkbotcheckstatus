@@ -526,8 +526,8 @@ export default {
         title: '🟡 Near miss · {name}',
         hero: {
           variants: [
-            'Artist dug through the **{raid}** logs and found {name} a hair under the buff thresholds. Check the table below, then pick Whitelist or Watchlist.',
-            '{name} came within a whisker of the buff thresholds in **{raid}**. Artist leaves the call to you: Whitelist, Watchlist or skip.',
+            'Artist dug through the **{raid}** logs and found {name} a hair under the buff thresholds. Check the table below and make the call.',
+            '{name} came within a whisker of the buff thresholds in **{raid}**. Artist leaves the call to you.',
           ],
         },
         gateShort: '(weighted short {total})',

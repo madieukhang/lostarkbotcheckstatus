@@ -300,6 +300,12 @@ test('a near-miss proposal renders as a near card: its title, a near hero, no Li
   assert.equal(embed.data.title, t('dialogue.approval.artist.near.title', 'vi', { name: 'Protectionavi' }));
   assert.ok(heroStarts.some((start) => embed.data.description.startsWith(start)), embed.data.description);
   assert.match(embed.data.description, /Serca Nightmare/);
+  for (const lang of ['en', 'vi', 'jp']) {
+    for (const index of [0, 1]) {
+      const line = t(`dialogue.approval.artist.near.hero.variants.${index}`, lang, { raid: 'Horizon Lv3', name: 'Bard' });
+      assert.doesNotMatch(line, /Whitelist|Watchlist/, `${lang}[${index}] should not repeat button list choices: ${line}`);
+    }
+  }
   assert.equal(fieldByName(embed, t('dialogue.approval.fields.list', 'vi')), undefined);
   assert.ok(embed.data.footer.text.endsWith(t('dialogue.approval.artist.near.footer', 'vi', { days: 7 })), embed.data.footer.text);
   assert.equal(embed.data.color, COLORS.warning);

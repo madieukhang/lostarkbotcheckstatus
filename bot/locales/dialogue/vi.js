@@ -448,8 +448,8 @@ export default {
         title: '🟡 Gần đạt · {name}',
         hero: {
           variants: [
-            'Artist lục log **{raid}** thấy {name} giữ buff suýt chạm ngưỡng, chỉ hụt một chút xíu. Cậu xem bảng bên dưới rồi chọn Whitelist hay Watchlist nhé.',
-            'Trong log **{raid}**, {name} chỉ thiếu chút xíu là qua hết ngưỡng buff. Artist gửi lên để cậu tự quyết: Whitelist, Watchlist hay bỏ qua.',
+            'Artist lục log **{raid}** thấy {name} giữ buff suýt chạm ngưỡng, chỉ hụt một chút xíu. Cậu xem bảng bên dưới rồi tự quyết nhé.',
+            'Trong log **{raid}**, {name} chỉ thiếu chút xíu là qua hết ngưỡng buff. Artist gửi lên để cậu tự quyết.',
           ],
         },
         gateShort: '(hụt trọng số {total})',

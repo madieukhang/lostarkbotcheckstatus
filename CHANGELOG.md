@@ -1,6 +1,6 @@
 # Changelog
 
-- Near-miss approval cards: removed the separate shortfall field below the buff table, moved the weighted shortfall into parentheses on the short gate row (for example `(hụt trọng số 0.76)` / `(weighted short 0.76)`), and labelled the `📏` (`(yêu cầu chính)` / `(primary threshold)`) and `🔀` (`(nhánh phụ)` / `(alt branch)`) threshold rows in parentheses.
+- Near-miss approval cards: removed the separate shortfall field below the buff table, moved the weighted shortfall into parentheses on the short gate row (for example `(hụt trọng số 0.76)` / `(weighted short 0.76)`), labelled the `📏` (`(yêu cầu chính)` / `(primary threshold)`) and `🔀` (`(nhánh phụ)` / `(alt branch)`) threshold rows in parentheses, and dropped the redundant list-choice tail from the near-miss intro lines.
 
 - Support auto-whitelist and near-miss approval cards: removed the redundant `List` field on pending cards (decided near-miss approvals still show which list was saved), and gave near-miss default reasons 7 playful Artist-voice variants across `en`, `vi`, and `jp` while keeping the missed-metric details.
 
