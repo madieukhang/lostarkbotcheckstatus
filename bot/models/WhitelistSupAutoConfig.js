@@ -41,6 +41,11 @@ export const DEFAULT_ALT_BRANCH = Object.freeze({
 
 export const CONFIG_SINGLETON_KEY = 'default';
 
+// Allowed weighted shortfall margins for near-miss proposals, in tenths of a
+// percentage point: 0 (Off), 10 (Tight, 1.0 pt, default), 15 (Loose, 1.5 pt).
+export const DEFAULT_NEAR_MISS_MARGIN_TENTHS = 10;
+export const ALLOWED_NEAR_MISS_MARGIN_TENTHS = Object.freeze([0, 10, 15]);
+
 /**
  * Build a fresh default threshold map keyed by support class name.
  * @returns {Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>}
@@ -102,6 +107,11 @@ const whitelistSupAutoConfigSchema = new mongoose.Schema({
   altBranch: {
     type: altBranchSchema,
     default: () => ({ ...DEFAULT_ALT_BRANCH }),
+  },
+  nearMissMarginTenths: {
+    type: Number,
+    enum: ALLOWED_NEAR_MISS_MARGIN_TENTHS,
+    default: DEFAULT_NEAR_MISS_MARGIN_TENTHS,
   },
   updatedByUserId: { type: String, default: '' },
   updatedByTag: { type: String, default: '' },

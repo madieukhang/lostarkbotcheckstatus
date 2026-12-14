@@ -7,6 +7,7 @@ import {
   evaluateSupportBuffs,
   evaluateSupportCandidate,
   formatAutoWhitelistReason,
+  formatNearMissReason,
   formatTenthsPercent,
   isRealCharacterName,
   resolveEligibleRaid,
@@ -470,4 +471,199 @@ test('shared altBranch passes high-identity supports across all four classes whe
   }, { ...strictConfig, altBranch: { ...strictConfig.altBranch, enabled: false } });
   assert.equal(disabledAlt.ok, false);
   assert.equal(disabledAlt.reason, 'below_threshold');
+});
+
+test('near-miss weighted shortfall uses exact integer tenths, honors Tight/Loose/Off margins, and never rounds 94.99% into pass', () => {
+  const baseThresholds = {
+    Bard: { brand: 95, buffAtk: 95, identity: 60, identityZ2: 60 },
+    Paladin: { brand: 95, buffAtk: 95, identity: 60 },
+    Artist: { brand: 95, buffAtk: 95, identity: 60 },
+    Valkyrie: { brand: 95, buffAtk: 95, identity: 60 },
+  };
+  const tightConfig = {
+    enabled: true,
+    nearMissMarginTenths: 10,
+    thresholds: baseThresholds,
+    altBranch: { enabled: false, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 },
+  };
+  const looseConfig = { ...tightConfig, nearMissMarginTenths: 15 };
+  const offConfig = { ...tightConfig, nearMissMarginTenths: 0 };
+
+  const paladinCandidate = (dpsRows) => ({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G2',
+    support: { name: 'HairUnder', className: 'Paladin', spec: 'Blessed Aura' },
+    dpsRows,
+  });
+
+  // 12-08 case: Atk 94.9% against 95% -> hA = 1 tenth, weighted = 17 <= 400 -> near (0.04 pts).
+  const hairUnder = evaluateSupportCandidate(
+    paladinCandidate(makeDpsRows({ brand: [96, 96, 96], buffAtk: [94.9, 94.9, 94.9], identity: [70, 70, 70] })),
+    tightConfig,
+  );
+  assert.equal(hairUnder.ok, true);
+  assert.equal(hairUnder.passed, false);
+  assert.equal(hairUnder.tier, 'near');
+  assert.equal(hairUnder.matchedBranch, 'primary');
+  assert.equal(hairUnder.shortfallHundredths, 4);
+  assert.deepEqual(hairUnder.thresholdsTenths, { brand: 950, buffAtk: 950, identity: 600 });
+  assert.deepEqual(hairUnder.metricShortfallsTenths, { brand: 0, buffAtk: 1, identity: 0 });
+
+  // Off (margin 0) rejects the same candidate strictly.
+  const offRes = evaluateSupportCandidate(
+    paladinCandidate(makeDpsRows({ brand: [96, 96, 96], buffAtk: [94.9, 94.9, 94.9], identity: [70, 70, 70] })),
+    offConfig,
+  );
+  assert.equal(offRes.ok, false);
+  assert.equal(offRes.reason, 'below_threshold');
+  assert.equal(offRes.tier, 'fail');
+
+  // 94.99% never passes 95%; under Tight it becomes near, never pass.
+  const ninetyFourNineNine = evaluateSupportCandidate(
+    paladinCandidate([0, 1, 2].map(() => ({
+      totalDmg: 10_000,
+      brandDmg: 9_600,
+      buffAtkDmg: 9_499,
+      identityDmg: 7_000,
+    }))),
+    tightConfig,
+  );
+  assert.equal(ninetyFourNineNine.ok, true);
+  assert.equal(ninetyFourNineNine.passed, false);
+  assert.equal(ninetyFourNineNine.tier, 'near');
+
+  // Exact boundary: Brand 91.0% vs 95% -> hB = 40 tenths -> 10*40 = 400 === 40*10 -> near on Tight.
+  const exactTight = evaluateSupportCandidate(
+    paladinCandidate(makeDpsRows({ brand: [91, 91, 91], buffAtk: [95, 95, 95], identity: [60, 60, 60] })),
+    tightConfig,
+  );
+  assert.equal(exactTight.ok, true);
+  assert.equal(exactTight.tier, 'near');
+  assert.equal(exactTight.shortfallHundredths, 100);
+
+  // One tenth below boundary: Brand 90.9% -> 10*41 = 410 > 400 -> fail on Tight, near on Loose (<= 600).
+  const pastTight = evaluateSupportCandidate(
+    paladinCandidate(makeDpsRows({ brand: [90.9, 90.9, 90.9], buffAtk: [95, 95, 95], identity: [60, 60, 60] })),
+    tightConfig,
+  );
+  assert.equal(pastTight.ok, false);
+  assert.equal(pastTight.tier, 'fail');
+
+  const looseHit = evaluateSupportCandidate(
+    paladinCandidate(makeDpsRows({ brand: [90.9, 90.9, 90.9], buffAtk: [95, 95, 95], identity: [60, 60, 60] })),
+    looseConfig,
+  );
+  assert.equal(looseHit.ok, true);
+  assert.equal(looseHit.tier, 'near');
+  assert.equal(looseHit.shortfallHundredths, 103);
+
+  // Full pass returns tier 'pass', shortfallHundredths 0, and thresholdsTenths.
+  const fullPass = evaluateSupportCandidate(
+    paladinCandidate(makeDpsRows({ brand: [96, 96, 96], buffAtk: [96, 96, 96], identity: [70, 70, 70] })),
+    tightConfig,
+  );
+  assert.equal(fullPass.ok, true);
+  assert.equal(fullPass.passed, true);
+  assert.equal(fullPass.tier, 'pass');
+  assert.equal(fullPass.shortfallHundredths, 0);
+  assert.deepEqual(fullPass.thresholdsTenths, { brand: 950, buffAtk: 950, identity: 600 });
+});
+
+test('near-miss compares primary and enabled altBranch, and Bard Z2 below threshold always fails that branch', () => {
+  const config = {
+    enabled: true,
+    nearMissMarginTenths: 10,
+    thresholds: {
+      Bard: { brand: 95, buffAtk: 95, identity: 60, identityZ2: 60 },
+      Paladin: { brand: 95, buffAtk: 95, identity: 60 },
+      Artist: { brand: 95, buffAtk: 95, identity: 60 },
+      Valkyrie: { brand: 95, buffAtk: 95, identity: 60 },
+    },
+    altBranch: { enabled: true, brand: 90, buffAtk: 90, identity: 80, identityZ2: 80 },
+  };
+
+  // Non-Bard: 90/89.5/80 -> primary misses Brand by 5 + Atk by 5.5 (huge); alt misses Atk by 0.5 -> picks alt!
+  const altCloser = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'AltNear', className: 'Artist', spec: 'Full Bloom' },
+    dpsRows: makeDpsRows({ brand: [90, 90, 90], buffAtk: [89.5, 89.5, 89.5], identity: [80, 80, 80] }),
+  }, config);
+  assert.equal(altCloser.ok, true);
+  assert.equal(altCloser.tier, 'near');
+  assert.equal(altCloser.matchedBranch, 'alt');
+  assert.deepEqual(altCloser.thresholdsTenths, { brand: 900, buffAtk: 900, identity: 800 });
+  assert.equal(altCloser.shortfallHundredths, 21);
+
+  const bardRows = (brand, atk, z1b3, z2b3) => [0, 1, 2].map(() => ({
+    dps: 120_000_000,
+    brandFraction: brand,
+    buffAtkFraction: atk,
+    identityFraction: z1b3 / 1000,
+    bardZ: {
+      effectiveDenom: 1000,
+      z1: { b1: 0, b2: 0, b3: z1b3 },
+      z2: { b1: 0, b2: 0, b3: z2b3 },
+    },
+  }));
+
+  // Bard with Z2 59.9% (< 60 primary and < 80 alt) MUST fail even though Brand/Atk/Z1 are 99%.
+  const lowZ2Both = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'BardZ2Fail', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: bardRows(0.99, 0.99, 900, 599),
+  }, config);
+  assert.equal(lowZ2Both.ok, false);
+  assert.equal(lowZ2Both.reason, 'below_threshold');
+  assert.equal(lowZ2Both.tier, 'fail');
+
+  // Bard with Z2 79.9% fails alt (80) but passes primary (60); Brand/Atk 94.5% is near on primary!
+  const z2PassesPrimaryOnly = evaluateSupportCandidate({
+    raidKey: 'kazeros',
+    difficulty: 'Hard',
+    gate: 'G1',
+    support: { name: 'BardPrimaryNear', className: 'Bard', spec: 'Desperate Salvation' },
+    dpsRows: bardRows(0.945, 0.945, 850, 799),
+  }, config);
+  assert.equal(z2PassesPrimaryOnly.ok, true);
+  assert.equal(z2PassesPrimaryOnly.tier, 'near');
+  assert.equal(z2PassesPrimaryOnly.matchedBranch, 'primary');
+  assert.deepEqual(z2PassesPrimaryOnly.thresholdsTenths, { brand: 950, buffAtk: 950, identity: 600, identityZ2: 600 });
+});
+
+test('formatNearMissReason lists only missed metrics per gate in en, vi and jp', () => {
+  const gates = [
+    {
+      gate: 'G2',
+      tier: 'near',
+      brandTenths: 955,
+      buffAtkTenths: 949,
+      identityTenths: 700,
+      thresholdsTenths: { brand: 950, buffAtk: 950, identity: 600 },
+    },
+    {
+      gate: 'G1',
+      tier: 'pass',
+      brandTenths: 960,
+      buffAtkTenths: 960,
+      identityTenths: 700,
+      thresholdsTenths: { brand: 950, buffAtk: 950, identity: 600 },
+    },
+  ];
+  assert.equal(
+    formatNearMissReason({ gates, source: 'public', lang: 'en' }),
+    'Near the auto whitelist thresholds: G2 Atk 94.9%/95% (-0.1) (public log)',
+  );
+  assert.equal(
+    formatNearMissReason({ gates, source: 'public', lang: 'vi' }),
+    'Gần đạt ngưỡng auto whitelist: G2 Atk 94.9%/95% (-0.1) (log public)',
+  );
+  assert.equal(
+    formatNearMissReason({ gates, source: 'local', lang: 'jp' }),
+    'auto whitelist の基準まであと一歩: G2 Atk 94.9%/95% (-0.1)（ローカルログ）',
+  );
 });

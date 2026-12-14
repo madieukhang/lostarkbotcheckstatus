@@ -49,6 +49,12 @@ const pendingApprovalSchema = new mongoose.Schema({
   editedByDisplayName: { type: String, default: '' },
   raid: { type: String, default: '' },
   logsUrl: { type: String, default: '' },
+  /** Auto-whitelist proposal tier: empty/pass for full pass, 'near' for near-miss */
+  autoProposalTier: {
+    type: String,
+    enum: ['', 'pass', 'near'],
+    default: '',
+  },
   /** Auto-whitelist proposals only: each gate's 3-DPS buff averages, in tenths of a percent, for the card's buff table */
   autoGates: {
     type: [new mongoose.Schema({
@@ -58,6 +64,18 @@ const pendingApprovalSchema = new mongoose.Schema({
       identityTenths: { type: Number, required: true },
       identityZ2Tenths: { type: Number, default: null },
       logsUrl: { type: String, default: '' },
+      tier: { type: String, enum: ['', 'pass', 'near'], default: undefined },
+      branch: { type: String, enum: ['', 'primary', 'alt'], default: undefined },
+      thresholdsTenths: {
+        type: new mongoose.Schema({
+          brand: { type: Number, required: true },
+          buffAtk: { type: Number, required: true },
+          identity: { type: Number, required: true },
+          identityZ2: { type: Number, default: null },
+        }, { _id: false }),
+        default: undefined,
+      },
+      shortfallHundredths: { type: Number, default: undefined },
     }, { _id: false })],
     default: undefined,
   },

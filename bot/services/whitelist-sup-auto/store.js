@@ -6,9 +6,11 @@
 
 import { connectDB } from '../../db.js';
 import WhitelistSupAutoConfig, {
+  ALLOWED_NEAR_MISS_MARGIN_TENTHS,
   CONFIG_SINGLETON_KEY,
   DEFAULT_ALT_BRANCH,
   DEFAULT_BARD_IDENTITY_Z2,
+  DEFAULT_NEAR_MISS_MARGIN_TENTHS,
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
   buildDefaultSupportThresholds,
@@ -18,6 +20,7 @@ import { normalizeNameKey } from '../../utils/names.js';
 import { isValidThresholdValue, normalizeSupportClassName } from './evaluator.js';
 
 export const DEFAULT_REJECTION_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+export const DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 function normalizeThresholdRow(row, className) {
   const base = {
@@ -43,10 +46,16 @@ function normalizeAltBranch(branch) {
   };
 }
 
+function normalizeNearMissMarginTenths(value) {
+  return typeof value === 'number' && ALLOWED_NEAR_MISS_MARGIN_TENTHS.includes(value)
+    ? value
+    : DEFAULT_NEAR_MISS_MARGIN_TENTHS;
+}
+
 /**
  * Normalize a persisted or missing config document into a complete plain object.
  * @param {object | null | undefined} doc
- * @returns {{ enabled: boolean, captureEvidence: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch: { enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number }, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
+ * @returns {{ enabled: boolean, captureEvidence: boolean, nearMissMarginTenths: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch: { enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number }, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
  */
 function normalizeWhitelistSupAutoConfig(doc) {
   const thresholds = {};
@@ -56,6 +65,7 @@ function normalizeWhitelistSupAutoConfig(doc) {
   return {
     enabled: doc?.enabled === true,
     captureEvidence: doc?.captureEvidence === true,
+    nearMissMarginTenths: normalizeNearMissMarginTenths(doc?.nearMissMarginTenths),
     thresholds,
     altBranch: normalizeAltBranch(doc?.altBranch),
     updatedByUserId: String(doc?.updatedByUserId || ''),
@@ -241,6 +251,30 @@ export async function setWhitelistSupAutoAltThresholds(
 }
 
 /**
+ * Update the near-miss weighted shortfall margin (0 = Off, 10 = Tight, 15 = Loose).
+ * Keeps the main enabled switch and thresholds unchanged.
+ * @param {number} marginTenths
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
+ */
+export async function setWhitelistSupAutoNearMissMargin(
+  marginTenths,
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  if (typeof marginTenths !== 'number' || !ALLOWED_NEAR_MISS_MARGIN_TENTHS.includes(marginTenths)) {
+    throw new Error(`Near-miss margin must be one of ${ALLOWED_NEAR_MISS_MARGIN_TENTHS.join(', ')}.`);
+  }
+  return updateConfig(
+    { nearMissMarginTenths: marginTenths },
+    audit,
+    { enabled: false, thresholds: buildDefaultSupportThresholds() },
+    { ConfigModel, connectDBFn },
+  );
+}
+
+/**
  * Reset all four support classes and the shared alternate branch back to their
  * default numeric thresholds while keeping all on/off toggles unchanged.
  * @param {{ userId?: string, userTag?: string }} [audit]
@@ -300,4 +334,41 @@ export async function stampSupportAutoRejectionCooldown(
     { upsert: true, returnDocument: 'after' },
   );
   return rejectedUntil;
+}
+
+/**
+ * Record a near-miss-only cooldown after an approver skips a near-miss card.
+ * Blocks further near-miss cards for 7 days while leaving full passes eligible.
+ * @param {string} name
+ * @param {{ now?: Date, cooldownMs?: number, StateModel?: object, connectDBFn?: Function }} [options]
+ * @returns {Promise<Date | null>}
+ */
+export async function stampSupportAutoNearMissRejectionCooldown(
+  name,
+  {
+    now = new Date(),
+    cooldownMs = DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS,
+    StateModel = WhitelistSupAutoState,
+    connectDBFn = connectDB,
+  } = {},
+) {
+  const trimmed = String(name || '').trim();
+  const nameKey = normalizeNameKey(trimmed);
+  if (!nameKey) return null;
+  await connectDBFn();
+  const nearMissRejectedUntil = new Date(now.getTime() + cooldownMs);
+  await StateModel.findOneAndUpdate(
+    { nameKey },
+    {
+      $set: {
+        name: trimmed,
+        nearMissRejectedUntil,
+        proposalInFlightUntil: null,
+        gateProgress: [],
+      },
+      $setOnInsert: { nameKey },
+    },
+    { upsert: true, returnDocument: 'after' },
+  );
+  return nearMissRejectedUntil;
 }

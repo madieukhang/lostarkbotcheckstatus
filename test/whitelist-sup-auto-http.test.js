@@ -25,7 +25,11 @@ test('enforces Bearer auth, serves health/config/evaluate, and rejects oversized
     port: 0,
     host: '127.0.0.1',
     log: { log() {}, error() {} },
-    getConfig: async () => ({ enabled: true, thresholds: { Paladin: { brand: 90, buffAtk: 90, identity: 60 } } }),
+    getConfig: async () => ({
+      enabled: true,
+      nearMissMarginTenths: 10,
+      thresholds: { Paladin: { brand: 90, buffAtk: 90, identity: 60 } },
+    }),
     evaluateCandidates: async (batch) => {
       received.push(batch);
       return { enabled: true, results: [{ status: 'gate_recorded' }] };
@@ -53,6 +57,7 @@ test('enforces Bearer auth, serves health/config/evaluate, and rejects oversized
     assert.equal(cfgRes.status, 200);
     const cfg = await cfgRes.json();
     assert.equal(cfg.enabled, true);
+    assert.equal(cfg.nearMissMarginTenths, 10);
     assert.equal(cfg.thresholds.Paladin.identity, 60);
 
     const evalRes = await fetch(`${base}/internal/whitelist-sup-auto/evaluate`, {

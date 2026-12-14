@@ -244,7 +244,7 @@ export function createAutoWhitelistSubmitter({
     };
 
     const evaluation = evaluateSupportCandidate(candidate, sharedConfig, { aggregationMode });
-    if (!evaluation.ok) {
+    if (!evaluation.ok || !evaluation.passed) {
       const resolvedRaid = resolveEligibleRaid(candidate?.raidKey, candidate?.difficulty)?.label
         || [candidate?.raidKey, candidate?.difficulty].filter(Boolean).join(':');
       const rawGate = String(candidate?.gate || '').trim().toUpperCase();
@@ -252,7 +252,7 @@ export function createAutoWhitelistSubmitter({
         {
           supportName: String(candidate?.support?.name || '').trim(),
           status: 'skipped',
-          reason: evaluation.reason,
+          reason: evaluation.reason || 'below_threshold',
         },
         { raid: resolvedRaid, gate: rawGate, metrics: evaluation.metrics || null },
       );

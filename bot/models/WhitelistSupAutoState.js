@@ -8,12 +8,23 @@
 
 import mongoose from 'mongoose';
 
+const thresholdsTenthsSchema = new mongoose.Schema({
+  brand: { type: Number, required: true },
+  buffAtk: { type: Number, required: true },
+  identity: { type: Number, required: true },
+  identityZ2: { type: Number, default: null },
+}, { _id: false });
+
 const gateProgressSchema = new mongoose.Schema({
   weekKey: { type: String, required: true },
   raid: { type: String, required: true },
   gate: { type: String, required: true },
   encounterId: { type: String, default: '' },
   source: { type: String, default: 'local' },
+  tier: { type: String, enum: ['', 'pass', 'near'], default: '' },
+  branch: { type: String, enum: ['', 'primary', 'alt'], default: '' },
+  thresholdsTenths: { type: thresholdsTenthsSchema, default: undefined },
+  shortfallHundredths: { type: Number, default: null },
   brandTenths: { type: Number, required: true },
   buffAtkTenths: { type: Number, required: true },
   identityTenths: { type: Number, required: true },
@@ -59,6 +70,11 @@ const whitelistSupAutoStateSchema = new mongoose.Schema({
   },
   /** Rejecting a proposal suppresses new proposals until this timestamp */
   rejectedUntil: {
+    type: Date,
+    default: null,
+  },
+  /** Skipping a near-miss card suppresses further near-miss cards until this timestamp (full passes still propose) */
+  nearMissRejectedUntil: {
     type: Date,
     default: null,
   },

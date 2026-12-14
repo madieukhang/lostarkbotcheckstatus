@@ -56,6 +56,21 @@ const FRACTION_SCALE = 1_000_000_000;
 const FRACTION_SCALE_BIG = 1_000_000_000n;
 const MAX_FRACTION_TOLERANCE = 1.000001;
 
+// Weighted shortfall weights scaled by 40: Brand 25% (10), AP buff 42.5% (17),
+// Identity 32.5% (13). With metric gaps in tenths of a percentage point,
+// 10*hB + 17*hA + 13*hI equals 400 * shortfall, compared against 40 * marginTenths.
+const SHORTFALL_WEIGHT_BRAND = 10;
+const SHORTFALL_WEIGHT_ATK = 17;
+const SHORTFALL_WEIGHT_IDENTITY = 13;
+const SHORTFALL_SCALE_PER_TENTH = 40;
+
+const NEAR_MISS_METRIC_FIELDS = Object.freeze([
+  ['brand', 'brandTenths'],
+  ['buffAtk', 'buffAtkTenths'],
+  ['identity', 'identityTenths'],
+  ['identityZ2', 'identityZ2Tenths'],
+]);
+
 // Eligible endgame raids and their canonical LoaLogs labels + required gates:
 // Hard/NM, plus Belgardin Normal. Act 4, other Normal modes, Solo, Guardian
 // Raid, and Horizon Lv1/Lv2 are deliberately excluded.
@@ -424,6 +439,7 @@ function evaluateClassSupportBuffs(className, dpsRows, classThresholds, options)
   return {
     ok: true,
     passed: buffResult.passed && bardIdentity.passed,
+    z2Passed: bardIdentity.z2.passed,
     metrics: {
       brandTenths: buffResult.metrics.brandTenths,
       buffAtkTenths: buffResult.metrics.buffAtkTenths,
@@ -440,23 +456,62 @@ function evaluateClassSupportBuffs(className, dpsRows, classThresholds, options)
   };
 }
 
-function evaluateAltBranchBuffs(className, dpsRows, altBranch, options) {
+function resolveAltThresholds(className, altBranch) {
   if (altBranch?.enabled !== true) return null;
-  const altThresholds = {
+  return {
     brand: altBranch.brand,
     buffAtk: altBranch.buffAtk,
     identity: altBranch.identity,
     ...(className === 'Bard' ? { identityZ2: altBranch.identityZ2 } : {}),
   };
-  return evaluateClassSupportBuffs(className, dpsRows, altThresholds, options);
+}
+
+function buildThresholdsTenths(className, thresholds) {
+  return {
+    brand: thresholds.brand * 10,
+    buffAtk: thresholds.buffAtk * 10,
+    identity: thresholds.identity * 10,
+    ...(className === 'Bard'
+      ? { identityZ2: (thresholds.identityZ2 ?? DEFAULT_BARD_IDENTITY_Z2) * 10 }
+      : {}),
+  };
+}
+
+function evaluateBranchShortfall(className, branchResult, thresholds, branch) {
+  // Bard Z2 stays outside the weighted shortfall and must pass its own threshold.
+  if (className === 'Bard' && branchResult.z2Passed !== true) return null;
+  const thresholdsTenths = buildThresholdsTenths(className, thresholds);
+  const hBrand = Math.max(0, thresholdsTenths.brand - branchResult.metrics.brandTenths);
+  const hAtk = Math.max(0, thresholdsTenths.buffAtk - branchResult.metrics.buffAtkTenths);
+  const hIdentity = Math.max(0, thresholdsTenths.identity - branchResult.metrics.identityTenths);
+  const weightedScaled = (SHORTFALL_WEIGHT_BRAND * hBrand)
+    + (SHORTFALL_WEIGHT_ATK * hAtk)
+    + (SHORTFALL_WEIGHT_IDENTITY * hIdentity);
+  return {
+    branch,
+    weightedScaled,
+    shortfallHundredths: Math.round(weightedScaled / 4),
+    thresholdsTenths,
+    metricShortfallsTenths: { brand: hBrand, buffAtk: hAtk, identity: hIdentity },
+  };
+}
+
+function pickCloserShortfall(primaryShortfall, altShortfall) {
+  if (!primaryShortfall) return altShortfall;
+  if (!altShortfall) return primaryShortfall;
+  return altShortfall.weightedScaled < primaryShortfall.weightedScaled
+    ? altShortfall
+    : primaryShortfall;
 }
 
 /**
  * Evaluate a full support encounter candidate against the shared config.
  * Passes when a gate satisfies either the class primary thresholds or (when
- * enabled) the shared high-identity alternate branch.
+ * enabled) the shared high-identity alternate branch. When neither passes and
+ * `config.nearMissMarginTenths > 0`, returns `tier: 'near'` if the smaller
+ * weighted shortfall across eligible branches stays within the margin.
  * @param {object} candidate
- * @param {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch?: { enabled?: boolean, brand: number, buffAtk: number, identity: number, identityZ2?: number } }} config
+ * @param {{ enabled: boolean, nearMissMarginTenths?: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch?: { enabled?: boolean, brand: number, buffAtk: number, identity: number, identityZ2?: number } }} config
  * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
  * @returns {object}
  */
@@ -486,31 +541,122 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   if (!buffResult.ok) return buffResult;
 
   // The alternate branch is read only when the class thresholds miss.
-  const altResult = buffResult.passed
+  const altThresholds = buffResult.passed
     ? null
-    : evaluateAltBranchBuffs(specCheck.className, candidate?.dpsRows, config.altBranch, options);
+    : resolveAltThresholds(specCheck.className, config.altBranch);
+  const altResult = altThresholds
+    ? evaluateClassSupportBuffs(specCheck.className, candidate?.dpsRows, altThresholds, options)
+    : null;
   if (altResult && !altResult.ok) return altResult;
-  if (!buffResult.passed && !altResult?.passed) {
+
+  if (buffResult.passed || altResult?.passed) {
+    const matchedBranch = buffResult.passed ? 'primary' : 'alt';
+    const matchedThresholds = buffResult.passed ? classThresholds : altThresholds;
     return {
-      ok: false,
-      reason: 'below_threshold',
+      ok: true,
+      passed: true,
+      tier: 'pass',
+      matchedBranch,
+      thresholdsTenths: buildThresholdsTenths(specCheck.className, matchedThresholds),
+      shortfallHundredths: 0,
+      metricShortfallsTenths: { brand: 0, buffAtk: 0, identity: 0 },
+      raidLabel: raid.label,
+      requiredGates: raid.gates,
+      gate,
+      supportName,
+      className: specCheck.className,
       metrics: buffResult.metrics,
       formatted: buffResult.formatted,
     };
   }
 
+  const marginTenths = typeof config?.nearMissMarginTenths === 'number'
+    && Number.isInteger(config.nearMissMarginTenths)
+    && config.nearMissMarginTenths > 0
+    ? config.nearMissMarginTenths
+    : 0;
+  if (marginTenths > 0) {
+    const primaryShortfall = evaluateBranchShortfall(specCheck.className, buffResult, classThresholds, 'primary');
+    const altShortfall = altResult
+      ? evaluateBranchShortfall(specCheck.className, altResult, altThresholds, 'alt')
+      : null;
+    const best = pickCloserShortfall(primaryShortfall, altShortfall);
+    if (best && best.weightedScaled > 0 && best.weightedScaled <= SHORTFALL_SCALE_PER_TENTH * marginTenths) {
+      return {
+        ok: true,
+        passed: false,
+        tier: 'near',
+        matchedBranch: best.branch,
+        thresholdsTenths: best.thresholdsTenths,
+        shortfallHundredths: best.shortfallHundredths,
+        metricShortfallsTenths: best.metricShortfallsTenths,
+        raidLabel: raid.label,
+        requiredGates: raid.gates,
+        gate,
+        supportName,
+        className: specCheck.className,
+        metrics: buffResult.metrics,
+        formatted: buffResult.formatted,
+      };
+    }
+  }
+
   return {
-    ok: true,
-    passed: true,
-    matchedBranch: buffResult.passed ? 'primary' : 'alt',
-    raidLabel: raid.label,
-    requiredGates: raid.gates,
-    gate,
-    supportName,
-    className: specCheck.className,
+    ok: false,
+    reason: 'below_threshold',
+    tier: 'fail',
     metrics: buffResult.metrics,
     formatted: buffResult.formatted,
   };
+}
+
+function formatTenthsNumber(tenths) {
+  const safe = Math.max(0, Math.trunc(Number(tenths) || 0));
+  return `${Math.floor(safe / 10)}.${safe % 10}`;
+}
+
+function formatThresholdTenthsPercent(tenths) {
+  const safe = Math.max(0, Math.trunc(Number(tenths) || 0));
+  return safe % 10 === 0 ? `${Math.floor(safe / 10)}%` : `${formatTenthsNumber(safe)}%`;
+}
+
+/**
+ * Format a factual default reason for a near-miss proposal, listing each gate's
+ * missed metrics and gap against its evaluated threshold. Used as the initial
+ * reason for both Whitelist and Watchlist picks unless an approver edits it.
+ * @param {{ gates?: Array<object>, source?: 'local'|'public', lang?: string }} [args]
+ * @returns {string}
+ */
+export function formatNearMissReason({ gates = [], source = 'local', lang = 'en' } = {}) {
+  const sourceKey = source === 'public' ? 'public' : 'local';
+  const sorted = Array.isArray(gates)
+    ? [...gates].sort((a, b) => String(a?.gate || '').localeCompare(String(b?.gate || '')))
+    : [];
+  const gateDetails = [];
+  for (const gate of sorted) {
+    const thresholds = gate?.thresholdsTenths;
+    if (!thresholds) continue;
+    const misses = [];
+    for (const [metricKey, tenthsKey] of NEAR_MISS_METRIC_FIELDS) {
+      const value = gate?.[tenthsKey];
+      const threshold = thresholds?.[metricKey];
+      if (value == null || threshold == null || value >= threshold) continue;
+      const label = t(`dialogue.approval.artist.nearMissReason.metrics.${metricKey}`, lang);
+      misses.push(
+        `${label} ${formatTenthsPercent(value)}/${formatThresholdTenthsPercent(threshold)} (-${formatTenthsNumber(threshold - value)})`,
+      );
+    }
+    if (misses.length > 0) {
+      gateDetails.push(`${gate.gate} ${misses.join(', ')}`);
+    }
+  }
+  const details = gateDetails.length > 0
+    ? gateDetails.join('; ')
+    : sorted.map((gate) => gate?.gate).filter(Boolean).join(' + ');
+  return t('dialogue.approval.artist.nearMissReason.template', lang, {
+    details,
+    source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
+  });
 }
 
 /**

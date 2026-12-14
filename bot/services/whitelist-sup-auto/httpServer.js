@@ -139,6 +139,7 @@ export function startWhitelistSupAutoHttpServer({
       ok: true,
       enabled: cfg.enabled,
       captureEvidence: cfg.captureEvidence === true,
+      nearMissMarginTenths: cfg.nearMissMarginTenths,
       thresholds: cfg.thresholds,
       altBranch: cfg.altBranch,
     });

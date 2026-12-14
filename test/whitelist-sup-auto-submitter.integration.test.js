@@ -11,12 +11,15 @@ import Whitelist from '../bot/models/Whitelist.js';
 import WhitelistSupAutoConfig from '../bot/models/WhitelistSupAutoConfig.js';
 import WhitelistSupAutoState from '../bot/models/WhitelistSupAutoState.js';
 import {
+  DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS,
   getWhitelistSupAutoConfig,
   resetWhitelistSupAutoThresholds,
   setSupportClassThresholds,
   setWhitelistSupAutoAltEnabled,
   setWhitelistSupAutoAltThresholds,
   setWhitelistSupAutoEnabled,
+  setWhitelistSupAutoNearMissMargin,
+  stampSupportAutoNearMissRejectionCooldown,
   stampSupportAutoRejectionCooldown,
 } from '../bot/services/whitelist-sup-auto/store.js';
 import {
@@ -628,4 +631,71 @@ test('the default reason is written in the owner server language', async () => {
   assert.deepEqual(asked, ['owner-guild-1']);
   const viPublicVariants = t('dialogue.approval.artist.defaultReason.variants', 'vi', { source: 'log public' });
   assert.ok(viPublicVariants.includes(sent[0].reason), `unexpected vi reason: ${sent[0].reason}`);
+});
+
+test('store persists nearMissMarginTenths (0/10/15, default 10), stamps 7-day near-miss cooldown, and PendingApproval stores G4 fields', async () => {
+  const initial = await getWhitelistSupAutoConfig({ connectDBFn: noopConnect });
+  assert.equal(initial.nearMissMarginTenths, 10);
+
+  const loose = await setWhitelistSupAutoNearMissMargin(15, { userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  assert.equal(loose.nearMissMarginTenths, 15);
+
+  const off = await setWhitelistSupAutoNearMissMargin(0, { userId: '1', userTag: 'admin' }, { connectDBFn: noopConnect });
+  assert.equal(off.nearMissMarginTenths, 0);
+
+  await assert.rejects(
+    () => setWhitelistSupAutoNearMissMargin(5, {}, { connectDBFn: noopConnect }),
+    /margin/i,
+  );
+  await assert.rejects(
+    () => setWhitelistSupAutoNearMissMargin('10', {}, { connectDBFn: noopConnect }),
+    /margin/i,
+  );
+
+  // Threshold reset leaves nearMissMarginTenths untouched.
+  const afterReset = await resetWhitelistSupAutoThresholds({}, { connectDBFn: noopConnect });
+  assert.equal(afterReset.nearMissMarginTenths, 0);
+
+  // Near-miss cooldown is 7 days and leaves normal rejectedUntil untouched.
+  const now = new Date('2026-12-14T08:00:00Z');
+  assert.equal(DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS, 7 * 24 * 60 * 60 * 1000);
+  const until = await stampSupportAutoNearMissRejectionCooldown('NearSup', { now, connectDBFn: noopConnect });
+  assert.equal(until.getTime(), now.getTime() + DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS);
+  const stateDoc = await WhitelistSupAutoState.findOne({ nameKey: 'nearsup' }).lean();
+  assert.equal(stateDoc.nearMissRejectedUntil.getTime(), until.getTime());
+  assert.equal(stateDoc.rejectedUntil, null);
+
+  // PendingApproval persists G4 near-miss metadata cleanly.
+  await PendingApproval.create({
+    requestId: 'req-g4-test-1',
+    source: 'auto-whitelist-public',
+    type: 'white',
+    name: 'NearSup',
+    raid: 'Kazeros Hard',
+    autoProposalTier: 'near',
+    autoGates: [{
+      gate: 'G2',
+      brandTenths: 955,
+      buffAtkTenths: 949,
+      identityTenths: 700,
+      identityZ2Tenths: null,
+      logsUrl: 'https://lostark.bible/logs/1',
+      tier: 'near',
+      branch: 'primary',
+      thresholdsTenths: { brand: 950, buffAtk: 950, identity: 600, identityZ2: null },
+      shortfallHundredths: 4,
+    }],
+    requestedByUserId: 'auto-whitelist',
+  });
+  const saved = await PendingApproval.findOne({ requestId: 'req-g4-test-1' }).lean();
+  assert.equal(saved.autoProposalTier, 'near');
+  assert.equal(saved.autoGates[0].tier, 'near');
+  assert.equal(saved.autoGates[0].branch, 'primary');
+  assert.equal(saved.autoGates[0].shortfallHundredths, 4);
+  assert.deepEqual(saved.autoGates[0].thresholdsTenths, {
+    brand: 950,
+    buffAtk: 950,
+    identity: 600,
+    identityZ2: null,
+  });
 });
