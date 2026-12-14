@@ -290,7 +290,7 @@ function nearPayload(overrides = {}) {
     ...overrides,
   });
 }
-const buffLines = (embed) => fieldByName(embed, t('dialogue.approval.artist.fields.buffs', 'vi')).value.split('\n');
+const buffLines = (embed, lang = 'vi') => fieldByName(embed, t('dialogue.approval.artist.fields.buffs', lang)).value.split('\n');
 const percents = (line) => line.match(/`[\d. ]+%`/g);
 
 test('a near-miss proposal renders as a near card: its title, a near hero, no List field, the 7-day footer and yellow', () => {
@@ -325,16 +325,24 @@ test('the near card adds a 📏 threshold row under the gates, and a 🔀 row fo
   assert.equal(passLines.length, 3, 'a full-pass card keeps its table without a threshold row');
 });
 
-test('the near card names what each gate missed and its weighted shortfall, or that the gate passed', () => {
+test('the near card puts the weighted shortfall in parentheses on the short gate row and omits the separate shortfall field', () => {
   const embed = buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'vi' });
-  const field = fieldByName(embed, t('dialogue.approval.artist.near.fields.shortfall', 'vi'));
-  assert.ok(field, 'the shortfall field is present');
-  assert.deepEqual(field.value.split('\n'), [
-    t('dialogue.approval.artist.near.gateShort', 'vi', { gate: '`G1`', misses: 'Atk -0.1 · Iden -0.5', total: '0.21' }),
-    t('dialogue.approval.artist.near.gatePassed', 'vi', { gate: '`G2`' }),
-  ]);
-  const passCard = buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' });
-  assert.equal(fieldByName(passCard, t('dialogue.approval.artist.near.fields.shortfall', 'vi')), undefined);
+  const lines = buffLines(embed);
+  assert.ok(
+    lines[1].endsWith(t('dialogue.approval.artist.near.gateShort', 'vi', { total: '0.21' })),
+    `expected G1 line to end with parenthesized shortfall, got: ${lines[1]}`,
+  );
+  assert.ok(lines[2].endsWith('`66.0%`'), `expected passing G2 line to stay clean, got: ${lines[2]}`);
+  assert.equal(embed.data.fields.find((f) => f.name.startsWith('📉')), undefined);
+
+  const enLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'en' }), 'en');
+  assert.ok(enLines[1].endsWith('(weighted short 0.21)'), enLines[1]);
+
+  const jpLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, nearPayload(), { lang: 'jp' }), 'jp');
+  assert.ok(jpLines[1].endsWith('（加重不足 0.21）'), jpLines[1]);
+
+  const passLines = buffLines(buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(), { lang: 'vi' }));
+  assert.ok(!passLines[1].includes('(') && !passLines[2].includes('('));
 });
 
 test('once approved, a near card names the list the approver chose; skipped near cards and full-pass cards omit List', () => {

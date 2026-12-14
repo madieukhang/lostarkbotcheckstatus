@@ -1,5 +1,7 @@
 # Changelog
 
+- Near-miss approval cards: removed the separate shortfall field below the buff table and moved the weighted shortfall into parentheses on the short gate row (for example `(hụt trọng số 0.76)` / `(weighted short 0.76)`).
+
 - Support auto-whitelist and near-miss approval cards: removed the redundant `List` field on pending cards (decided near-miss approvals still show which list was saved), and gave near-miss default reasons 7 playful Artist-voice variants across `en`, `vi`, and `jp` while keeping the missed-metric details.
 
 - `/la-whitelist-sup-auto`: the near-miss options now name the allowed gap in points (off, up to 1.0 pt gap, up to 1.5 pt gap) instead of Tight and Loose.

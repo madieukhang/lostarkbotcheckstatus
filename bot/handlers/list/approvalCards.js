@@ -126,32 +126,14 @@ function thresholdRowsOf(gates) {
     .map((branch) => ({ label: THRESHOLD_ROW_LABELS[branch], values: tenthsRow(byBranch.get(branch)) }));
 }
 
-// The metrics a near-miss gate can fall short on, with the stored value field.
-const SHORTFALL_METRICS = Object.freeze([
-  ['brand', 'brandTenths'],
-  ['buffAtk', 'buffAtkTenths'],
-  ['identity', 'identityTenths'],
-  ['identityZ2', 'identityZ2Tenths'],
-]);
-
-// What each gate missed against its own thresholds, and the weighted total
-// the near-miss level is compared with; a gate that missed nothing passed.
-function buildShortfallField(autoGates, lang) {
-  const lines = sortedGates(autoGates).filter((gate) => gate.thresholdsTenths).map((gate) => {
-    const label = `\`${codeSpanText(gate.gate)}\``;
-    const misses = SHORTFALL_METRICS
-      .filter(([key, field]) => gate[field] != null && gate.thresholdsTenths[key] != null && gate[field] < gate.thresholdsTenths[key])
-      .map(([key, field]) => `${t(`dialogue.approval.artist.nearMissReason.metrics.${key}`, lang)} -${tenthsText(gate.thresholdsTenths[key] - gate[field])}`);
-    return misses.length === 0
-      ? t('dialogue.approval.artist.near.gatePassed', lang, { gate: label })
-      : t('dialogue.approval.artist.near.gateShort', lang, {
-        gate: label,
-        misses: misses.join(' · '),
-        total: (Math.max(0, Number(gate.shortfallHundredths) || 0) / 100).toFixed(2),
-      });
+// Parenthesized weighted shortfall appended to a near-miss gate row in the
+// buff table; passing gates and legacy rows without shortfallHundredths stay bare.
+function gateShortfallSuffix(gate, lang) {
+  const hundredths = Number(gate?.shortfallHundredths);
+  if (!Number.isFinite(hundredths) || hundredths <= 0) return '';
+  return t('dialogue.approval.artist.near.gateShort', lang, {
+    total: (hundredths / 100).toFixed(2),
   });
-  if (lines.length === 0) return null;
-  return { name: `📉 ${t('dialogue.approval.artist.near.fields.shortfall', lang)}`, value: lines.join('\n'), inline: false };
 }
 
 /**
@@ -161,24 +143,31 @@ function buildShortfallField(autoGates, lang) {
  * @param {Array<object>|null|undefined} autoGates - stored gate buff averages
  * @param {string} [lang='en'] - locale for the field title
  * @param {{ withThresholds?: boolean }} [options] - add the near-miss
- *   threshold rows under the gate rows
+ *   threshold rows under the gate rows and inline weighted shortfalls on short gates
  * @returns {{name: string, value: string, inline: boolean}|null}
  */
 export function buildAutoGatesBuffField(autoGates, lang = 'en', { withThresholds = false } = {}) {
   const gates = sortedGates(autoGates);
   if (gates.length === 0) return null;
   const rows = [
-    ...gates.map((gate) => ({ label: `\`${codeSpanText(gate.gate)}\``, values: tenthsRow(gateTenthsOf(gate)) })),
+    ...gates.map((gate) => ({
+      label: `\`${codeSpanText(gate.gate)}\``,
+      values: tenthsRow(gateTenthsOf(gate)),
+      suffix: withThresholds ? gateShortfallSuffix(gate, lang) : '',
+    })),
     ...(withThresholds ? thresholdRowsOf(gates) : []),
   ];
   const keys = ['brand', 'buffAtk', 'identity', ...(rows.some((row) => row.values.identityZ2) ? ['identityZ2'] : [])];
   const widths = buffColumnWidths(rows.map((row) => row.values), keys);
-  const lines = rows.map(({ label, values }) => buffTableRow(
-    label,
-    values,
-    keys.filter((key) => values[key] !== undefined),
-    widths,
-  ));
+  const lines = rows.map(({ label, values, suffix }) => {
+    const base = buffTableRow(
+      label,
+      values,
+      keys.filter((key) => values[key] !== undefined),
+      widths,
+    );
+    return suffix ? `${base} ${suffix}` : base;
+  });
   return {
     name: `📊 ${t('dialogue.approval.artist.fields.buffs', lang)}`,
     value: [buffTableHeader(keys, widths), ...lines].join('\n'),
@@ -191,14 +180,13 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en', { withThresholds
 // Approve would save sits right below it: the short default, or the
 // approver's note once edited. Proposals saved before the gates were stored
 // fall back to their reason text.
-// A near-miss proposal adds the threshold rows and what each gate missed.
+// A near-miss proposal adds the threshold rows and inline weighted shortfall per short gate.
 function autoGatesFields(context, { near = false } = {}) {
   const gates = context.payload?.autoGates;
   const buffField = buildAutoGatesBuffField(gates, context.lang, { withThresholds: near });
   if (!buffField) return [reasonField(context)];
   return [
     buffField,
-    near ? buildShortfallField(gates, context.lang) : null,
     buildBardZ2WarningField(gates, context.lang),
     context.payload?.reasonEdited
       ? reasonField(context, 'dialogue.approval.artist.fields.note')
