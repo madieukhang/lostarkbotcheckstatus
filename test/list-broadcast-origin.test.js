@@ -74,7 +74,10 @@ async function serverScopeChangeFrom(t, originGuildId, ownerConfig, { onSnapshot
   t.after(() => invalidateGuildConfig('owner-guild'));
   t.mock.method(RosterSnapshot, 'find', () => {
     onSnapshotRead?.();
-    return { collation() { return this; }, lean: async () => [] };
+    return {
+      collation() { return this; },
+      lean: async () => [{ name: 'Someone', classId: 'bard', itemLevel: 1700 }],
+    };
   });
   t.mock.method(GuildConfig, 'find', () => ({ lean: async () => GUILD_CONFIGS }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ownerConfig }));
