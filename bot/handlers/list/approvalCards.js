@@ -383,7 +383,7 @@ const approvalViewOf = (payload, forRequester) => {
  * @param {object|null} [options.snapshot] - the character's roster snapshot,
  *   for the class icon in front of its name
  * @param {boolean} [options.timestamp=true] - include an embed footer timestamp
- * @param {boolean} [options.decided=false] - render for a decided card
+ * @param {boolean} [options.showDecidedList=false] - show the List field on decided near-miss approvals
  * @returns {import('discord.js').EmbedBuilder} the approval card
  */
 export function buildListAddApprovalEmbed(guild, payload, options = {}) {
@@ -523,7 +523,6 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
     title,
     snapshot,
     timestamp: false,
-    decided: true,
     showDecidedList,
   });
   const evidenceHeading = t('listView.evidence.attached', lang);

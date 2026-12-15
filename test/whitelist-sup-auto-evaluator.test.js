@@ -316,7 +316,8 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
   assert.equal(good.ok, true);
   assert.equal(good.formatted.identity, '74.1%');
   assert.equal(good.formatted.identityZ2, '74.5%');
-  assert.ok(good.metrics.bardBreakdown.includes('1b 0.0% · 2b 18.5% · 3b 61.8%'));
+  assert.equal(good.metrics.identityTenths, 741);
+  assert.equal(good.metrics.identityZ2Tenths, 745);
 
   // 1-bar spammer: 80.0% raw Z1 (all 1-bar) -> only 26.6% effective 3-bar -> fails 60%.
   const spammerRows = [0, 1, 2].map(() => ({

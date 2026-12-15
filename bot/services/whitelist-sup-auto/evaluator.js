@@ -188,8 +188,7 @@ function parseNonNegativeBigInt(value) {
  * @returns {string}
  */
 export function formatTenthsPercent(tenths) {
-  const safe = Math.max(0, Math.trunc(Number(tenths) || 0));
-  return `${Math.floor(safe / 10)}.${safe % 10}%`;
+  return `${formatTenthsNumber(tenths)}%`;
 }
 
 function parseFractionToScaledBigInt(value) {
@@ -340,22 +339,6 @@ function parseBardZRow(row) {
   return { denom, z1, z2 };
 }
 
-function evaluateBardTierTenths(rows, groupKey, tierKey, aggregationMode) {
-  let num;
-  let den;
-  if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
-    num = rows[0][groupKey][tierKey] + rows[1][groupKey][tierKey] + rows[2][groupKey][tierKey];
-    den = rows[0].denom + rows[1].denom + rows[2].denom;
-  } else {
-    const [r0, r1, r2] = rows;
-    num = (r0[groupKey][tierKey] * r1.denom * r2.denom)
-      + (r1[groupKey][tierKey] * r0.denom * r2.denom)
-      + (r2[groupKey][tierKey] * r0.denom * r1.denom);
-    den = 3n * r0.denom * r1.denom * r2.denom;
-  }
-  return Number((1000n * num) / den);
-}
-
 function evaluateBardGroupEffective(rows, groupKey, threshold, aggregationMode) {
   let effNum;
   let effDen;
@@ -371,10 +354,7 @@ function evaluateBardGroupEffective(rows, groupKey, threshold, aggregationMode) 
   }
   const passed = 100n * effNum >= BigInt(threshold) * effDen;
   const effTenths = Number((1000n * effNum) / effDen);
-  const b1Tenths = evaluateBardTierTenths(rows, groupKey, 'b1', aggregationMode);
-  const b2Tenths = evaluateBardTierTenths(rows, groupKey, 'b2', aggregationMode);
-  const b3Tenths = evaluateBardTierTenths(rows, groupKey, 'b3', aggregationMode);
-  return { passed, effTenths, b1Tenths, b2Tenths, b3Tenths };
+  return { passed, effTenths };
 }
 
 /**
@@ -406,16 +386,12 @@ export function evaluateBardIdentityEffective(
 
   const z1 = evaluateBardGroupEffective(parsed, 'z1', z1Threshold, aggregationMode);
   const z2 = evaluateBardGroupEffective(parsed, 'z2', z2Threshold, aggregationMode);
-  const formatBreakdown = (g) => (
-    `${formatTenthsPercent(g.effTenths)} [1b ${formatTenthsPercent(g.b1Tenths)} · 2b ${formatTenthsPercent(g.b2Tenths)} · 3b ${formatTenthsPercent(g.b3Tenths)}]`
-  );
 
   return {
     ok: true,
     passed: z1.passed && z2.passed,
     z1,
     z2,
-    bardBreakdown: `Z1 ${formatBreakdown(z1)} / Z2 ${formatBreakdown(z2)}`,
   };
 }
 
@@ -445,7 +421,6 @@ function evaluateClassSupportBuffs(className, dpsRows, classThresholds, options)
       buffAtkTenths: buffResult.metrics.buffAtkTenths,
       identityTenths: bardIdentity.z1.effTenths,
       identityZ2Tenths: bardIdentity.z2.effTenths,
-      bardBreakdown: bardIdentity.bardBreakdown,
     },
     formatted: {
       brand: buffResult.formatted.brand,
@@ -549,24 +524,28 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
     : null;
   if (altResult && !altResult.ok) return altResult;
 
+  const baseResult = {
+    ok: true,
+    raidLabel: raid.label,
+    requiredGates: raid.gates,
+    gate,
+    supportName,
+    className: specCheck.className,
+    metrics: buffResult.metrics,
+    formatted: buffResult.formatted,
+  };
+
   if (buffResult.passed || altResult?.passed) {
     const matchedBranch = buffResult.passed ? 'primary' : 'alt';
     const matchedThresholds = buffResult.passed ? classThresholds : altThresholds;
     return {
-      ok: true,
+      ...baseResult,
       passed: true,
       tier: 'pass',
       matchedBranch,
       thresholdsTenths: buildThresholdsTenths(specCheck.className, matchedThresholds),
       shortfallHundredths: 0,
       metricShortfallsTenths: { brand: 0, buffAtk: 0, identity: 0 },
-      raidLabel: raid.label,
-      requiredGates: raid.gates,
-      gate,
-      supportName,
-      className: specCheck.className,
-      metrics: buffResult.metrics,
-      formatted: buffResult.formatted,
     };
   }
 
@@ -583,20 +562,13 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
     const best = pickCloserShortfall(primaryShortfall, altShortfall);
     if (best && best.weightedScaled > 0 && best.weightedScaled <= SHORTFALL_SCALE_PER_TENTH * marginTenths) {
       return {
-        ok: true,
+        ...baseResult,
         passed: false,
         tier: 'near',
         matchedBranch: best.branch,
         thresholdsTenths: best.thresholdsTenths,
         shortfallHundredths: best.shortfallHundredths,
         metricShortfallsTenths: best.metricShortfallsTenths,
-        raidLabel: raid.label,
-        requiredGates: raid.gates,
-        gate,
-        supportName,
-        className: specCheck.className,
-        metrics: buffResult.metrics,
-        formatted: buffResult.formatted,
       };
     }
   }

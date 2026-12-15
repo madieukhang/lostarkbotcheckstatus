@@ -13,8 +13,8 @@ const MIN_SECRET_LENGTH = 16;
 const MAX_BODY_BYTES = 64 * 1024;
 // Read-only monitor state for RaidManage, behind the same Bearer secret.
 const SERVER_STATUS_PATH = '/internal/server-status';
-// An oversized body is read and dropped up to this many times the limit, so
-// the 413 answer reaches the client; past it the socket is cut (chosen).
+// An oversized body is read and dropped up to this many times the limit so the
+// 413 answer still reaches the client before the socket is cut.
 const DRAIN_LIMIT_FACTOR = 16;
 const MAX_CANDIDATES_PER_BATCH = 64;
 const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
@@ -101,7 +101,7 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
  * Returns null if `secret` is missing or shorter than 16 characters.
  * @param {object} options
  * @param {string} options.secret - shared Bearer secret (min 16 chars)
- * @param {number} [options.port=0] - port to bind (0 selects ephemeral port in tests)
+ * @param {number} [options.port=3000] - port to bind (pass 0 for an ephemeral port in tests)
  * @param {string} [options.host='0.0.0.0']
  * @param {Function} options.getConfig - returns current shared config
  * @param {Function} options.evaluateCandidates - processes candidate batch
@@ -181,17 +181,17 @@ export function startWhitelistSupAutoHttpServer({
   const internalRoutes = [
     ...(typeof getServerStatus === 'function' ? [{
       method: 'GET',
-      match: (pathname) => (pathname === SERVER_STATUS_PATH ? true : null),
+      path: SERVER_STATUS_PATH,
       handle: async (_req, res) => sendJson(res, 200, await getServerStatus()),
     }] : []),
     {
       method: 'GET',
-      match: (pathname) => (pathname === '/internal/whitelist-sup-auto/config' ? true : null),
+      path: '/internal/whitelist-sup-auto/config',
       handle: handleConfig,
     },
     {
       method: 'POST',
-      match: (pathname) => (pathname === '/internal/whitelist-sup-auto/evaluate' ? true : null),
+      path: '/internal/whitelist-sup-auto/evaluate',
       handle: handleEvaluate,
     },
   ];
@@ -218,12 +218,10 @@ export function startWhitelistSupAutoHttpServer({
         return;
       }
 
-      const pathRoutes = internalRoutes
-        .map((route) => ({ route, matched: route.match(pathname) }))
-        .filter((entry) => entry.matched);
-      const hit = pathRoutes.find((entry) => entry.route.method === req.method);
+      const pathRoutes = internalRoutes.filter((route) => route.path === pathname);
+      const hit = pathRoutes.find((route) => route.method === req.method);
       if (hit) {
-        await hit.route.handle(req, res, hit.matched);
+        await hit.handle(req, res);
         return;
       }
 

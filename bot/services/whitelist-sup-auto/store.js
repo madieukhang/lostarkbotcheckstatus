@@ -151,9 +151,9 @@ export async function setWhitelistSupAutoEnabled(
 }
 
 /**
- * Update the three integer thresholds for one support class.
+ * Update the integer thresholds for one support class (including optional identityZ2 for Bard).
  * @param {string} className
- * @param {{ brand: number, buffAtk: number, identity: number }} thresholds
+ * @param {{ brand: number, buffAtk: number, identity: number, identityZ2?: number }} thresholds
  * @param {{ userId?: string, userTag?: string }} [audit]
  * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
  * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
@@ -277,6 +277,27 @@ export async function resetWhitelistSupAutoThresholds(
   );
 }
 
+async function stampCooldown(
+  name,
+  { now = new Date(), cooldownMs, StateModel = WhitelistSupAutoState, connectDBFn = connectDB },
+  buildUpdate,
+) {
+  const trimmed = String(name || '').trim();
+  const nameKey = normalizeNameKey(trimmed);
+  if (!nameKey) return null;
+  await connectDBFn();
+  const until = new Date(now.getTime() + cooldownMs);
+  await StateModel.findOneAndUpdate(
+    { nameKey },
+    {
+      ...buildUpdate(trimmed, until),
+      $setOnInsert: { nameKey },
+    },
+    { upsert: true, returnDocument: 'after' },
+  );
+  return until;
+}
+
 /**
  * Record a rejection cooldown for a support after an approver rejects an
  * auto-whitelist proposal, preventing immediate re-proposals on the next sync.
@@ -293,25 +314,18 @@ export async function stampSupportAutoRejectionCooldown(
     connectDBFn = connectDB,
   } = {},
 ) {
-  const trimmed = String(name || '').trim();
-  const nameKey = normalizeNameKey(trimmed);
-  if (!nameKey) return null;
-  await connectDBFn();
-  const rejectedUntil = new Date(now.getTime() + cooldownMs);
-  await StateModel.findOneAndUpdate(
-    { nameKey },
-    {
+  return stampCooldown(
+    name,
+    { now, cooldownMs, StateModel, connectDBFn },
+    (trimmed, rejectedUntil) => ({
       $set: {
         name: trimmed,
         rejectedUntil,
         proposalInFlightUntil: null,
         gateProgress: [],
       },
-      $setOnInsert: { nameKey },
-    },
-    { upsert: true, returnDocument: 'after' },
+    }),
   );
-  return rejectedUntil;
 }
 
 /**
@@ -330,24 +344,17 @@ export async function stampSupportAutoNearMissRejectionCooldown(
     connectDBFn = connectDB,
   } = {},
 ) {
-  const trimmed = String(name || '').trim();
-  const nameKey = normalizeNameKey(trimmed);
-  if (!nameKey) return null;
-  await connectDBFn();
-  const nearMissRejectedUntil = new Date(now.getTime() + cooldownMs);
-  await StateModel.findOneAndUpdate(
-    { nameKey },
-    {
+  return stampCooldown(
+    name,
+    { now, cooldownMs, StateModel, connectDBFn },
+    (trimmed, nearMissRejectedUntil) => ({
       $set: {
         name: trimmed,
         nearMissRejectedUntil,
         proposalInFlightUntil: null,
       },
-      // Drop only near-miss gates so passing gates in other raids stay eligible for a full pass (D10).
+      // Drop only near-miss gates so passing gates in other raids stay eligible for a full pass.
       $pull: { gateProgress: { tier: 'near' } },
-      $setOnInsert: { nameKey },
-    },
-    { upsert: true, returnDocument: 'after' },
+    }),
   );
-  return nearMissRejectedUntil;
 }

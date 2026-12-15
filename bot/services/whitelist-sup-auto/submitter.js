@@ -2,8 +2,8 @@
  * services/whitelist-sup-auto/submitter.js
  * Evaluates support buff candidates against the shared config, enforces
  * collision/cooldown/pending-approval guards, tracks per-raid gate progress
- * (Option A: every gate of one eligible clear must pass), and raises a
- * race-safe PendingApproval DM to approvers.
+ * (every gate of one eligible clear must qualify), and raises a race-safe
+ * PendingApproval DM to approvers.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -38,6 +38,31 @@ import { getGuildLanguage } from '../i18n/index.js';
 const PROPOSAL_LEASE_MS = 60_000;
 const MAX_STORED_GATE_ENTRIES = 24;
 const GATE_PROGRESS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Ordered proposal gates checked once every required gate of a raid is recorded.
+// First match wins: disabled/cooldown skips outrank budget deferrals.
+const PROPOSAL_GATE_RULES = Object.freeze([
+  {
+    matches: (ctx) => ctx.proposalTier === 'near' && !(ctx.nearMissMarginTenths > 0),
+    status: 'skipped',
+    reason: 'near_miss_disabled',
+  },
+  {
+    matches: (ctx) => ctx.proposalTier === 'near' && ctx.nearMissCooldownActive,
+    status: 'skipped',
+    reason: 'near_miss_cooldown',
+  },
+  {
+    matches: (ctx) => ctx.isHistorical && !ctx.canProposeHistorical,
+    status: 'deferred',
+    reason: 'historical_budget_exhausted',
+  },
+  {
+    matches: (ctx) => !ctx.isHistorical && ctx.proposalTier === 'pass' && !ctx.canProposePass,
+    status: 'deferred',
+    reason: 'proposal_budget_exhausted',
+  },
+]);
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -378,7 +403,6 @@ export function createAutoWhitelistSubmitter({
       buffAtkTenths: metrics.buffAtkTenths,
       identityTenths: metrics.identityTenths,
       identityZ2Tenths: metrics.identityZ2Tenths ?? null,
-      bardBreakdown: metrics.bardBreakdown || '',
       logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
       clearedAt: parseClearedAt(candidate),
       seenAt: now,
@@ -408,34 +432,20 @@ export function createAutoWhitelistSubmitter({
 
     const autoGates = toAutoGates(raidGates);
     const proposalTier = autoGates.some((entry) => entry.tier === 'near') ? 'near' : 'pass';
-    if (proposalTier === 'near' && !(sharedConfig.nearMissMarginTenths > 0)) {
-      return recordLog(
-        { supportName, status: 'skipped', reason: 'near_miss_disabled', tier: 'near', raid: raidLabel, gate },
-        { raid: raidLabel, gate },
-      );
-    }
-    if (proposalTier === 'near' && nearMissCooldownActive) {
-      return recordLog(
-        { supportName, status: 'skipped', reason: 'near_miss_cooldown', tier: 'near', raid: raidLabel, gate },
-        { raid: raidLabel, gate },
-      );
-    }
-    if (isHistorical && !canProposeHistorical) {
+    const gateBlock = PROPOSAL_GATE_RULES.find((rule) => rule.matches({
+      proposalTier,
+      nearMissMarginTenths: sharedConfig.nearMissMarginTenths,
+      nearMissCooldownActive,
+      isHistorical,
+      canProposeHistorical,
+      canProposePass,
+    }));
+    if (gateBlock) {
       return recordLog({
         supportName,
-        status: 'deferred',
-        reason: 'historical_budget_exhausted',
+        status: gateBlock.status,
+        reason: gateBlock.reason,
         tier: proposalTier,
-        raid: raidLabel,
-        gate,
-      });
-    }
-    if (!isHistorical && proposalTier === 'pass' && !canProposePass) {
-      return recordLog({
-        supportName,
-        status: 'deferred',
-        reason: 'proposal_budget_exhausted',
-        tier: 'pass',
         raid: raidLabel,
         gate,
       });

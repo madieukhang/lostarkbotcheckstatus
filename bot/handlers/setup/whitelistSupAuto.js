@@ -224,7 +224,8 @@ function switchButton(action, enabled, styles, lang) {
 }
 
 // Row 1 edits thresholds (each class, then the alt branch); row 2 holds the
-// switches and the panel actions. Each row stays within Discord's five.
+// switches and the panel actions; row 3 picks the near-miss max gap. Each row
+// stays within Discord's five-component limit.
 function panelRows(panelConfig, lang) {
   return [
     new ActionRowBuilder().addComponents(
@@ -270,7 +271,7 @@ const stateOf = (enabled) => (enabled ? 'on' : 'off');
 
 /**
  * The panel card and its buttons for one read of the shared config.
- * @param {{enabled: boolean, thresholds: Record<string, {brand: number, buffAtk: number, identity: number}>, altBranch: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
+ * @param {{enabled: boolean, nearMissMarginTenths: number, thresholds: Record<string, {brand: number, buffAtk: number, identity: number, identityZ2?: number}>, altBranch: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
  * @param {string} lang - viewer language
  * @param {{confirmReset?: boolean}} [options] - show the reset question in place of the controls
  * @returns {{embeds: import('discord.js').EmbedBuilder[], components: ActionRowBuilder[]}}
@@ -316,7 +317,7 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
     .setTitle(`✅ ${text('panel.title', lang)}`)
-    // The three switch states are short, so they share one line.
+    // Both switch states are short, so they share one line.
     .setDescription([statusParts.join(' · '), text('panel.summary', lang)].join('\n'))
     .addFields(fields)
     .setColor(confirmReset ? COLORS.warning : color);
@@ -379,11 +380,12 @@ export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
  * @param {Function} [deps.setThresholds] - saves one class's thresholds
  * @param {Function} [deps.setAltEnabled] - saves the alt branch switch
  * @param {Function} [deps.setAltThresholds] - saves the alt branch thresholds
+ * @param {Function} [deps.setNearMissMargin] - saves the near-miss max gap in tenths
  * @param {Function} [deps.resetThresholds] - restores every class's and the alt branch's defaults
  * @param {(userId: string) => boolean} [deps.canEdit] - whether the user may change the config
  * @param {(userId: string) => Promise<string>} [deps.getLang] - the user's language
  * @param {string} [deps.ownerGuildId] - the only server the panel answers in
- * @returns {{handleCommand: Function, handleButton: Function, handleModal: Function}}
+ * @returns {{handleCommand: Function, handleButton: Function, handleModal: Function, handleSelect: Function}}
  */
 export function createWhitelistSupAutoHandlers({
   getConfig = getWhitelistSupAutoConfig,

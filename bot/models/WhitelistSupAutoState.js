@@ -2,8 +2,8 @@
  * models/WhitelistSupAutoState.js
  * Per-support progress and rejection-cooldown tracking for auto-whitelist
  * proposals. Records qualifying gates within a raid week so a proposal is
- * raised only after every gate of one Hard/NM raid clear passes, and pauses
- * re-proposals after an approver rejects a candidate.
+ * raised only after every gate of an eligible raid clear qualifies, and pauses
+ * re-proposals after an approver rejects or skips a candidate.
  */
 
 import mongoose from 'mongoose';
@@ -29,7 +29,6 @@ const gateProgressSchema = new mongoose.Schema({
   buffAtkTenths: { type: Number, required: true },
   identityTenths: { type: Number, required: true },
   identityZ2Tenths: { type: Number, default: null },
-  bardBreakdown: { type: String, default: '' },
   logsUrl: { type: String, default: '' },
   clearedAt: { type: Date, default: null },
   seenAt: { type: Date, default: Date.now },

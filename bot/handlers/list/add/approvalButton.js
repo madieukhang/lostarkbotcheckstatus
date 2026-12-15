@@ -14,6 +14,7 @@ import { t } from '../../../services/i18n/index.js';
 import {
   buildApprovalRetryRow,
   buildDecidedApprovalPayload,
+  isAutoWhitelistRequest,
 } from '../helpers.js';
 import { createApprovalDecisionHandler, handleApprovalClaimError } from '../services/approvalInteraction.js';
 import { handleApprovedEditRequest } from './editApproval.js';
@@ -40,6 +41,8 @@ import {
  *   have none
  * @param {Function} [deps.onAutoWhitelistRejected] - stamps rejection cooldown
  *   when an approver rejects an auto-whitelist support proposal
+ * @param {Function} [deps.onAutoWhitelistNearMissRejected] - stamps near-miss
+ *   cooldown when an approver skips a near-miss proposal
  * @returns {Function} handleListAddApprovalButton(interaction)
  */
 export function createListAddApprovalButtonHandler({
@@ -91,7 +94,7 @@ export function createListAddApprovalButtonHandler({
 
     if (!isApproveAction) {
       await claim.complete();
-      if (String(payload.source || '').startsWith('auto-whitelist-')) {
+      if (isAutoWhitelistRequest(payload)) {
         const stampCooldown = payload.autoProposalTier === 'near'
           ? onAutoWhitelistNearMissRejected
           : onAutoWhitelistRejected;

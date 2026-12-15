@@ -1130,3 +1130,33 @@ test('public candidate clearedAtMs persists through WhitelistSupAutoState into P
     'Artist · gửi qua từ log public: [G1](https://lostark.bible/logs/g1-old) · [G2](https://lostark.bible/logs/g2-old) (ngày 05/12)',
   );
 });
+
+test('PROPOSAL_GATE_RULES precedence: near_miss_disabled outranks historical_budget_exhausted', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const nearRows = [
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+  ];
+  const { submitter } = raceSubmitter({ nowFn: () => new Date('2026-12-14T10:00:00Z') });
+
+  // Record a near G1 while near-miss is still enabled, then turn near-miss off before G2 arrives
+  // with historical budget exhausted (maxHistoricalProposals: 0): near_miss_disabled must win.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-11-25',
+    isHistorical: true,
+    maxHistoricalProposals: 0,
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'OrderSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+  });
+  await setWhitelistSupAutoNearMissMargin(0, {}, { connectDBFn: noopConnect });
+  const outcome = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-11-25',
+    isHistorical: true,
+    maxHistoricalProposals: 0,
+    candidates: [goodCandidate({ gate: 'G2', support: { name: 'OrderSup', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  assert.equal(outcome.results[0].status, 'skipped');
+  assert.equal(outcome.results[0].reason, 'near_miss_disabled');
+});
