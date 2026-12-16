@@ -1,5 +1,7 @@
 # Changelog
 
+- Dependencies: updated `mongoose` to `9.13.6`, `jsdom` to `31.3.0`, `mongodb-memory-server` (dev) to `12.0.0` (clearing all 3 critical dev `mongodb` audit advisories by aligning on `mongodb@7.9.1`), added an `exceljs.unzipper` `^0.12.5` override (clearing both high Zip Slip advisories, verified with `WorkbookReader`), and bumped `cloud/` dev tooling (`@cloudflare/vitest-plugin` `1.11.3`, `msw` `3.0.11`, `wrangler` `4.173.1`).
+
 - Support auto-whitelist: removed automatic background buff-photo capture (its `/la-whitelist-sup-auto` toggle button and internal `/proposals/<id>/evidence` upload endpoint); approvers can still attach evidence manually through the Edit button.
 
 - Auto-whitelist and near-miss approval cards from public logs now append the log's Vietnam calendar date in parentheses after the gate links in the Requester field (for example `(ngày 14/12)` / `(Dec 14)` / `（12月14日）`).
