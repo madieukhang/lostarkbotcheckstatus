@@ -99,14 +99,14 @@ export function createListAddOverwriteButtonHandler({
 
       if (!dupeEntry) {
         await claim.complete();
-        await editPayload(interaction, {
+        await updateApprovers((targetLang) => ({
           content: '',
           embeds: [buildAlertEmbed({
             kind: NoticeKind.EXPIRED,
-            ...t('dialogue.approval.flow.originalMissing', lang),
+            ...t('dialogue.approval.flow.originalMissing', targetLang),
           })],
-          components: [buildApprovalResultRow('Failed', lang)],
-        });
+          components: [buildApprovalResultRow('Failed', targetLang)],
+        }));
         return;
       }
 
@@ -140,11 +140,11 @@ export function createListAddOverwriteButtonHandler({
       });
       await claim.complete();
       if (!saved) {
-        await editPayload(interaction, {
+        await updateApprovers((targetLang) => ({
           content: '',
-          embeds: [buildAlertEmbed({ kind: NoticeKind.EXPIRED, ...t('dialogue.approval.flow.originalMissing', lang) })],
-          components: [buildApprovalResultRow('Failed', lang)],
-        });
+          embeds: [buildAlertEmbed({ kind: NoticeKind.EXPIRED, ...t('dialogue.approval.flow.originalMissing', targetLang) })],
+          components: [buildApprovalResultRow('Failed', targetLang)],
+        }));
         return;
       }
 

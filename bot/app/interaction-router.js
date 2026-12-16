@@ -38,9 +38,6 @@ import { createOcrModeCommandHandler } from '../handlers/list/check/mode.js';
 import { LIST_FORM_IDS } from '../handlers/list/form/fields.js';
 import { APPROVAL_EDIT_IDS } from '../handlers/list/add/approvalEdit.js';
 import { respondWithEntryNames } from '../handlers/list/services/entrySuggestions.js';
-
-// The /la-list subcommands whose `name` searches the entries this server may see.
-const NAME_SEARCH_SUBCOMMANDS = new Set(['edit', 'remove', 'edit-form']);
 import {
   handleLanguageSwitchCommand,
   handleLanguageSwitchSelect,
@@ -49,6 +46,9 @@ import {
 import { getClassAutocompleteChoices } from '../models/Class.js';
 import { getRaidAutocompleteChoices } from '../models/Raid.js';
 import { refuseCoolingDown } from './commandCooldowns.js';
+
+// The /la-list subcommands whose `name` searches the entries this server may see.
+const NAME_SEARCH_SUBCOMMANDS = new Set(['edit', 'remove', 'edit-form']);
 
 function hasPrefix(value, prefixes) {
   return prefixes.some((prefix) => value.startsWith(prefix));
@@ -166,7 +166,7 @@ async function handleAutocomplete(interaction, autocompleteRoutes = createAutoco
     }
     await interaction.respond([]);
   } catch (err) {
-    console.error('[bot] Autocomplete error:', err.message);
+    console.error('[bot] Autocomplete error:', err?.message || err);
     await interaction.respond([]).catch(() => {});
   }
 }
@@ -482,7 +482,7 @@ export function createInteractionRouter({ client }) {
 
       console.error(`[bot] Unhandled error in /${commandName}:`, err);
 
-      await replyOrEdit(interaction);
+      await replyOrEdit(interaction, err);
     }
   };
 }

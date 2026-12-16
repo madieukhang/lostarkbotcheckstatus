@@ -254,6 +254,8 @@ export function createWorkerBibleClient({
 
         const finalJob = await ScrapeJob.findById(job._id).lean();
         signal?.throwIfAborted();
+        const finalHandler = WORKER_TERMINAL_STATUS_HANDLERS[finalJob?.status];
+        if (finalHandler) return finalHandler({ fresh: finalJob, jobId: job._id });
         finalStatus = finalJob?.status || 'missing';
       } catch (err) {
         if (!signal?.aborted) throw err;

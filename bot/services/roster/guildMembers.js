@@ -104,6 +104,12 @@ export async function fetchGuildMembers(name, options = {}) {
     const cached = getCachedGuildMembers(cacheKey);
     if (cached !== undefined) return cached;
 
+    if (options.signal) {
+      const members = await fetchGuildMembersUncached(name, options);
+      setCachedGuildMembers(cacheKey, members);
+      return members;
+    }
+
     const inFlightKey = buildGuildMembersInflightKey(cacheKey, options);
     const inFlight = inFlightGuildMemberFetches.get(inFlightKey);
     if (inFlight) return inFlight;

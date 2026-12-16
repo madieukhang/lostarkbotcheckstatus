@@ -25,15 +25,19 @@ export async function registerCommands(client) {
     console.log('[bot] Registering global slash commands...');
     await rest.put(Routes.applicationCommands(client.user.id), { body: buildCommands() });
     console.log('[bot] Global slash commands registered successfully.');
+  } catch (err) {
+    console.error('[bot] Failed to register global slash commands:', err?.message || err);
+  }
 
-    if (config.ownerGuildId) {
+  if (config.ownerGuildId) {
+    try {
       await rest.put(
         Routes.applicationGuildCommands(client.user.id, config.ownerGuildId),
         { body: buildOwnerCommands() },
       );
       console.log(`[bot] Owner guild commands registered for ${config.ownerGuildId}.`);
+    } catch (err) {
+      console.error(`[bot] Failed to register owner guild commands for ${config.ownerGuildId}:`, err?.message || err);
     }
-  } catch (err) {
-    console.error('[bot] Failed to register slash commands:', err.message);
   }
 }

@@ -38,7 +38,8 @@ async function loadHistoryEntry(interaction, allowUnscopedDm = false) {
     ? { _id: entryId }
     : buildScopedListQuery(type, { _id: entryId }, guildId);
   const entry = await getListContext(type).model.findOne(query).lean();
-  return { type, entry, page: Number(page) };
+  const parsedPage = Number(page);
+  return { type, entry, page: Number.isFinite(parsedPage) ? Math.trunc(parsedPage) : 1 };
 }
 
 // Writers are shown only to officers and seniors, so a member cannot read

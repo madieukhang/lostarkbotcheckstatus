@@ -131,7 +131,11 @@ export function carryNotesWithEdit(entry, { reason, raid }) {
  * @returns {string} the date as text, or the N/A label without a date
  */
 export function formatNoteDate(date, lang) {
-  return date ? NOTE_DATE_FORMATS[lang].format(new Date(date)) : t('dialogue.broadcast.notAvailable', lang);
+  if (!date) return t('dialogue.broadcast.notAvailable', lang);
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return t('dialogue.broadcast.notAvailable', lang);
+  const formatter = Object.hasOwn(NOTE_DATE_FORMATS, lang) ? NOTE_DATE_FORMATS[lang] : NOTE_DATE_FORMATS.en;
+  return formatter.format(parsed);
 }
 
 /**

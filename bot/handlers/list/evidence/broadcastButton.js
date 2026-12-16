@@ -29,6 +29,18 @@ const viewEvidenceButton = (customId, lang) => new ButtonBuilder()
   .setEmoji('📎')
   .setStyle(ButtonStyle.Secondary);
 
+const MAX_BUTTON_URL_LENGTH = 512;
+
+function isValidLinkButtonUrl(value) {
+  if (!value || value.length > MAX_BUTTON_URL_LENGTH || /[\s<>]/.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The evidence button for a list entry or request. View evidence opens the
  * image inside Discord: from the archive, or for a stored direct link by
@@ -53,7 +65,7 @@ export function buildBroadcastEvidenceButton(entry, { type, legacyUrl, lang = 'e
   const directUrl = String(legacyUrl || entry?.imageUrl || '').trim();
   if (!directUrl && !entry?.imageSha256) return null;
   if (type && entry._id) return viewEvidenceButton(`${ENTRY_EVIDENCE_PREFIX}:${type}:${entry._id}`, lang);
-  if (!directUrl) return null;
+  if (!isValidLinkButtonUrl(directUrl)) return null;
   return new ButtonBuilder()
     .setLabel(t('common.actions.openEvidence', lang))
     .setEmoji('📎')

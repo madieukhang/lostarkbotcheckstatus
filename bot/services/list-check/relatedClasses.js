@@ -150,7 +150,7 @@ export async function attachRelatedClassNames(results, options = {}) {
   if (classByName.size === 0) return;
 
   for (const { item, namesByKey } of relatedGroups) {
-    const related = {};
+    const related = Object.create(null);
     for (const key of namesByKey.keys()) {
       const className = classByName.get(key);
       if (className) related[key] = className;

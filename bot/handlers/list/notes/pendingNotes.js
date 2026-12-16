@@ -24,6 +24,14 @@ export function peekPendingNote(key) {
   return pendingNotes.get(key) ?? null;
 }
 
+function armPendingNoteExpiry(key, entry, ttlMs) {
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    if (pendingNotes.get(key) === entry) pendingNotes.delete(key);
+  }, ttlMs);
+  entry.timer.unref?.();
+}
+
 /**
  * Consume a held duplicate add so a second click cannot save it twice.
  * @param {string} key - from the button custom id
@@ -31,6 +39,10 @@ export function peekPendingNote(key) {
  */
 export function takePendingNote(key) {
   const pending = peekPendingNote(key);
+  if (pending?.timer) {
+    clearTimeout(pending.timer);
+    pending.timer = null;
+  }
   pendingNotes.delete(key);
   return pending;
 }
@@ -43,7 +55,11 @@ export function takePendingNote(key) {
  * @returns {void}
  */
 export function restorePendingNote(key, pending) {
-  if (Date.now() < pending.expiresAt) pendingNotes.set(key, pending);
+  const remainingMs = pending.expiresAt - Date.now();
+  if (remainingMs > 0) {
+    pendingNotes.set(key, pending);
+    armPendingNoteExpiry(key, pending, remainingMs);
+  }
 }
 
 /**
@@ -57,15 +73,17 @@ export function restorePendingNote(key, pending) {
 export function attachNoteControls(result, payload, lang) {
   if (!result.isDuplicate) return result;
   const key = randomBytes(6).toString('hex');
-  pendingNotes.set(key, {
+  const entry = {
     payload,
     lang,
     entryId: String(result.existingEntry._id),
     rosterNames: result.rosterNames,
     rosterCharacters: result.rosterCharacters,
     expiresAt: Date.now() + PENDING_NOTE_TTL_MS,
-  });
-  setTimeout(() => pendingNotes.delete(key), PENDING_NOTE_TTL_MS).unref();
+    timer: null,
+  };
+  pendingNotes.set(key, entry);
+  armPendingNoteExpiry(key, entry, PENDING_NOTE_TTL_MS);
   const buttons = [
     new ButtonBuilder()
       .setCustomId(`${NOTE_ADD_PREFIX}:${key}`)

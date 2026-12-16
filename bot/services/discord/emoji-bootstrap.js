@@ -407,7 +407,7 @@ export async function bootstrapClassEmoji(client) {
     namespace: 'class-emoji',
     iconsDir: CLASS_ICONS_DIR,
     emojiMap: CLASS_EMOJI_MAP,
-    resolveDisplayKey: (fileBase) => CLASS_NAMES[fileBase] || null,
+    resolveDisplayKey: (fileBase) => (Object.hasOwn(CLASS_NAMES, fileBase) ? CLASS_NAMES[fileBase] : null),
     aliasGroups: CLASS_ALIAS_GROUPS,
   });
 }

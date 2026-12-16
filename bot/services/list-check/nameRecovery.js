@@ -231,14 +231,17 @@ export function chooseCanonicalSuggestion(name, suggestions) {
   }
 
   // Third pass: targeted visual look-alike match for short names where
-  // a full edit-distance pass would be too loose.
+  // a full edit-distance pass would be too loose. Runs symmetrically for
+  // both directions (e.g. "Aiia" <-> "Alia", "Kora" <-> "K0ra") and
+  // rejects ambiguous visual collisions.
   if (ambiguousDiacriticMatch) return null;
 
   const targetVisual = visualNameKey(name);
-  if (targetVisual !== targetCanonical) {
-    match = candidates.find((candidate) => visualNameKey(candidate.name) === targetVisual);
-    if (match) return { chosen: match.suggestion, reason: 'lookalike' };
+  const visualMatches = candidates.filter((candidate) => visualNameKey(candidate.name) === targetVisual);
+  if (visualMatches.length === 1) {
+    return { chosen: visualMatches[0].suggestion, reason: 'lookalike' };
   }
+  if (visualMatches.length > 1) return null;
 
   // Fourth pass: edit-distance fuzzy match. Recovers small OCR errors
   // beyond accents: doubled/missing letters and other substitutions.

@@ -73,7 +73,9 @@ function pageButton(type, entry, target, emoji, labelKey, disabled, lang) {
 export function buildNoteHistoryPayload({ entry, type, page, lang, showAuthors = false }) {
   const notes = readEntryNotes(entry);
   const pages = packPages(notes.map((note, index) => noteField(note, index, notes.length, lang, showAuthors)));
-  const current = Math.min(Math.max(page, 1), pages.length);
+  const requestedPage = Number(page);
+  const safePage = Number.isFinite(requestedPage) ? Math.trunc(requestedPage) : 1;
+  const current = Math.min(Math.max(safePage, 1), pages.length);
   const { color, icon } = getListContext(type);
   const embed = createArtistEmbed()
     .setColor(color)

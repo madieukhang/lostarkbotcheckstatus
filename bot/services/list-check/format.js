@@ -18,7 +18,10 @@ function linkName(name, item) {
   // Class comes from the related-name snapshots the check service loads
   // for the entry and its alts · the searched name also has its own
   // snapClassName.
-  const className = item?.relatedClasses?.[normalizeNameKey(trimmed)] || '';
+  const key = normalizeNameKey(trimmed);
+  const className = item?.relatedClasses && Object.hasOwn(item.relatedClasses, key)
+    ? item.relatedClasses[key] || ''
+    : '';
   const classPrefix = className ? `${getClassEmoji(className) || className} ` : '';
   return `${classPrefix}[${escapeLinkBrackets(trimmed)}](${rosterUrl(trimmed)})`;
 }

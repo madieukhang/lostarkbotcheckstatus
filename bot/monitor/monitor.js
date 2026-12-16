@@ -261,13 +261,15 @@ export function startMonitor(client) {
   // Run immediately on startup, then on each interval tick
   void runCheck('Initial');
 
-  return setInterval(() => {
+  const timer = setInterval(() => {
     if (!shouldRunScheduledCheck(new Date(), recoveryPending, lastRunAt)) {
       return;
     }
 
     void runCheck('Scheduled');
   }, config.checkIntervalMs);
+  timer.unref?.();
+  return timer;
 }
 
 /**

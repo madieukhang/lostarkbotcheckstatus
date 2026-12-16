@@ -38,10 +38,10 @@ function buildSearchDescription(lines, breakdown, lang) {
  * @returns {import('discord.js').EmbedBuilder}
  */
 export function buildSearchResultEmbed({ name, results, lang = 'en', snapshotMap = new Map() }) {
-  const relatedClasses = Object.fromEntries([...snapshotMap].map(([key, snapshot]) => [
-    normalizeNameKey(key),
-    snapshot?.classId ? getClassName(snapshot.classId) : '',
-  ]));
+  const relatedClasses = Object.create(null);
+  for (const [key, snapshot] of snapshotMap) {
+    relatedClasses[normalizeNameKey(key)] = snapshot?.classId ? getClassName(snapshot.classId) : '';
+  }
   const lines = results.map((result, index) => {
     // Format individually: OCR may merge same-roster characters and sort by
     // severity, but each search match must remain independently reachable.

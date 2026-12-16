@@ -56,7 +56,8 @@ export const CLASS_NAMES = {
  */
 export function getClassName(clsId) {
   if (!clsId) return '';
-  return CLASS_NAMES[clsId] ?? clsId.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  if (Object.hasOwn(CLASS_NAMES, clsId)) return CLASS_NAMES[clsId];
+  return String(clsId).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function normalizeClassSearch(value) {
@@ -167,7 +168,8 @@ export const CLASS_EMOJI_MAP = {
  *   a safe no-op when prepended to a char name template literal.
  */
 export function getClassEmoji(className) {
-  return CLASS_EMOJI_MAP[String(className || '').trim()] || '';
+  const key = String(className || '').trim();
+  return Object.hasOwn(CLASS_EMOJI_MAP, key) ? CLASS_EMOJI_MAP[key] || '' : '';
 }
 
 /**

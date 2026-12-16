@@ -11,7 +11,7 @@
 import { inflateRawSync } from 'node:zlib';
 
 import { RAIDS, currentRaidValue } from '../../models/Raid.js';
-import { isValidCharacterName, normalizeCharacterName } from '../../utils/names.js';
+import { isValidCharacterName, normalizeCharacterName, normalizeNameKey } from '../../utils/names.js';
 import { isSafeLogsUrl } from '../../utils/discordText.js';
 import { LIST_REASON_MAX_LENGTH } from '../../models/listEntrySchema.js';
 import {
@@ -197,7 +197,7 @@ const ROW_VALIDATION_RULES = [
     warning: true,
   },
   {
-    invalid: (row, context) => context.seenNames.has(row.name.toLowerCase()),
+    invalid: (row, context) => context.seenNames.has(normalizeNameKey(row.name)),
     message: (row) => `Row ${row.rowNum}: duplicate name "${row.name}" already appears earlier in the file.`,
   },
 ];
@@ -313,7 +313,7 @@ export async function parseMultiaddFile(buffer) {
       errors.push(validation.error);
       return;
     }
-    seenNames.add(parsedRow.name.toLowerCase());
+    seenNames.add(normalizeNameKey(parsedRow.name));
 
     rows.push({
       ...parsedRow,

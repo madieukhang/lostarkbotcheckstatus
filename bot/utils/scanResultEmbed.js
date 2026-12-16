@@ -245,7 +245,6 @@ function buildResultFooter(target, result, lang) {
  * @param {Set<string>} [options.newAltsSet] - Lowercased names tagged as "new" in the alt list
  * @param {string} options.kind - 'enrich' | 'roster-hidden' | 'roster-visible'
  * @param {object} [options.contextStyle] - { icon, color, label } - list-type styling for enrich
- * @param {number} [options.startedAt] - epoch ms; renders elapsed time line when present
  * @param {string} [options.summaryLine] - Optional localized one-line summary
  * @param {string} [options.actionHint] - Optional trailing line guiding next action
  * @returns {{embed: EmbedBuilder, state: {stopReason: string, hasRemaining: boolean, remaining: number}}}

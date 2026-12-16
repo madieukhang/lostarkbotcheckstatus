@@ -20,16 +20,18 @@ function classNameFromRecord(record) {
   return record?.className || (record?.classId ? getClassName(record.classId) : '');
 }
 
+function formatCombatPower(combatScore) {
+  if (!combatScore) return '';
+  return /\sCP$/iu.test(combatScore) ? combatScore : `${combatScore} CP`;
+}
+
 /**
  * Format the two numeric roster values once so standalone metadata fields and
  * tracked-roster rows cannot drift on precision, code badges, or the CP unit.
  */
 export function formatRosterStatBadges(record) {
   const itemLevel = parsePositiveNumber(record?.itemLevel);
-  const combatScore = normalizeCombatScore(record?.combatScore);
-  const combatPower = combatScore
-    ? (/\sCP$/iu.test(combatScore) ? combatScore : `${combatScore} CP`)
-    : '';
+  const combatPower = formatCombatPower(normalizeCombatScore(record?.combatScore));
 
   return {
     itemLevel: itemLevel > 0 ? `\`${itemLevel.toFixed(2)}\`` : '',

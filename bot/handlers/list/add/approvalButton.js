@@ -86,8 +86,8 @@ export function createListAddApprovalButtonHandler({
       try {
         await updateApprovers(buildProcessingPayload);
       } catch (err) {
-        // No decision has run yet. Keep the request retryable if rendering fails.
-        await claim.release();
+        // No decision has run yet. Clear processingAction so any button stays retryable.
+        await claim.release({}, { clearDecision: true });
         throw err;
       }
     }

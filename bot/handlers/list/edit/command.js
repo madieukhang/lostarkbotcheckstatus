@@ -149,7 +149,7 @@ async function rejectInvalidListEditInput({
         kind: NoticeKind.INPUT,
         ...t('dialogue.listAdd.command.invalidRaid', lang, {
           raid: newRaidInput,
-          list: plan.targetType === 'black' ? 'blacklist' : 'whitelist',
+          list: t(`dialogue.broadcast.list.${plan.targetType}`, lang),
         }),
       }),
     },

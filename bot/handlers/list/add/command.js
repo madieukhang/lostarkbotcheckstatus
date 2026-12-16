@@ -123,7 +123,7 @@ export function createListAddCommandHandler({
         kind: NoticeKind.INPUT,
         message: () => t('dialogue.listAdd.command.invalidRaid', lang, {
           raid: request.raidInput.trim(),
-          list: request.type === 'black' ? 'blacklist' : 'whitelist',
+          list: t(`dialogue.broadcast.list.${request.type}`, lang),
         }),
       },
       {

@@ -177,6 +177,13 @@ export async function fetchCharacterMeta(name, options = {}) {
   const cached = getCachedMeta(name);
   if (cached !== undefined) return cached;
 
+  // Callers with a private AbortSignal stay out of shared in-flight deduping
+  // so one caller's abort cannot poison a sibling fetch (and vice versa).
+  if (options.signal) {
+    const meta = await fetchCharacterMetaUncached(name, options);
+    return cacheMetaResult(name, meta);
+  }
+
   const inFlightKey = buildMetaInflightKey(name, options);
   const inFlight = inFlightMetaFetches.get(inFlightKey);
   if (inFlight) {

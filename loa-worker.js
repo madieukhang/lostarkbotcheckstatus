@@ -24,12 +24,32 @@ import mongoose from 'mongoose';
 
 import { claimAndProcessOne } from './bot/services/worker/scrape-worker.js';
 import { startHeartbeat, stopHeartbeat } from './bot/services/worker/heartbeat.js';
-import { sleep } from './bot/utils/async.js';
 
 const POLL_IDLE_MS = 1000;
+const SHUTDOWN_TIMEOUT_MS = 15_000;
 
 let stopping = false;
 let heartbeatHandle = null;
+let idleSleepTimer = null;
+let wakeIdleSleep = null;
+
+function sleepInterruptible(ms) {
+  return new Promise((resolve) => {
+    wakeIdleSleep = () => {
+      if (idleSleepTimer) {
+        clearTimeout(idleSleepTimer);
+        idleSleepTimer = null;
+      }
+      wakeIdleSleep = null;
+      resolve();
+    };
+    idleSleepTimer = setTimeout(() => {
+      idleSleepTimer = null;
+      wakeIdleSleep = null;
+      resolve();
+    }, ms);
+  });
+}
 
 async function pollLoop() {
   while (!stopping) {
@@ -38,12 +58,12 @@ async function pollLoop() {
       result = await claimAndProcessOne();
     } catch (err) {
       console.error(`[worker] iteration error: ${err.message}`);
-      await sleep(POLL_IDLE_MS);
+      if (!stopping) await sleepInterruptible(POLL_IDLE_MS);
       continue;
     }
 
-    if (result.state === 'idle') {
-      await sleep(POLL_IDLE_MS);
+    if (result.state === 'idle' && !stopping) {
+      await sleepInterruptible(POLL_IDLE_MS);
     }
   }
 }
@@ -72,24 +92,30 @@ async function main() {
   heartbeatHandle = startHeartbeat();
   console.log('[worker] heartbeat started');
 
-  const shutdown = async (signal) => {
+  let forceExitTimer = null;
+  const requestShutdown = (signal) => {
     if (stopping) return;
     stopping = true;
-    console.log(`\n[worker] ${signal} received, shutting down...`);
+    console.log(`\n[worker] ${signal} received, draining current job before exit...`);
     stopHeartbeat(heartbeatHandle);
-    await mongoose.disconnect();
-    process.exit(0);
-  };
-  const requestShutdown = (signal) => {
-    void shutdown(signal).catch((err) => {
-      console.error(`[worker] ${signal} shutdown failed:`, err);
+    heartbeatHandle = null;
+    wakeIdleSleep?.();
+    forceExitTimer = setTimeout(() => {
+      console.error(`[worker] ${signal} drain timed out after ${SHUTDOWN_TIMEOUT_MS}ms; forcing exit`);
       process.exit(1);
-    });
+    }, SHUTDOWN_TIMEOUT_MS);
+    forceExitTimer.unref?.();
   };
   process.once('SIGINT', () => requestShutdown('SIGINT'));
   process.once('SIGTERM', () => requestShutdown('SIGTERM'));
 
-  await pollLoop();
+  try {
+    await pollLoop();
+  } finally {
+    if (forceExitTimer) clearTimeout(forceExitTimer);
+    stopHeartbeat(heartbeatHandle);
+    await mongoose.disconnect().catch(() => {});
+  }
 }
 
 main().catch(async (err) => {
