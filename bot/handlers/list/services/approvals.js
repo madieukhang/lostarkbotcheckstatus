@@ -275,17 +275,21 @@ export function createApprovalServices({
   }
 
   async function sendListAddApprovalToApprovers(guild, payload, options = {}) {
+    const { beforeDeliver, ...embedOptions } = options;
     const approverIds = getApproverRecipientIdsFn();
     if (approverIds.length === 0) {
       return { success: false, reason: 'No approver user IDs configured. Set SENIOR_APPROVER_IDS or OFFICER_APPROVER_IDS in env.' };
     }
 
     const snapshot = await findOrReadRosterSnapshot(payload.name);
+    if (typeof beforeDeliver === 'function') {
+      await beforeDeliver({ approverIds, snapshot });
+    }
     const delivery = await deliverApprovalDms({
       approverIds,
       logPrefix: '[list]',
       buildMessage: (lang) => ({
-        embeds: [buildListAddApprovalEmbed(guild, payload, { ...options, snapshot, lang })],
+        embeds: [buildListAddApprovalEmbed(guild, payload, { ...embedOptions, snapshot, lang })],
         components: [buildListAddApprovalActionRow(payload, lang)],
       }),
     });

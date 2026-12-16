@@ -8,6 +8,7 @@ import { buildNoteHistoryPayload } from '../bot/handlers/list/notes/historyView.
 import { formatNoteDate } from '../bot/handlers/list/notes/entryNotes.js';
 import { validateMultiaddRow } from '../bot/services/multiadd/parser.js';
 import { normalizeNameKey } from '../bot/utils/names.js';
+import { createApprovalServices } from '../bot/handlers/list/services/approvals.js';
 
 test('chooseCanonicalSuggestion recovers bidirectional l/1<->i and 0<->o lookalikes and rejects collisions', () => {
   const fromMisreadI = chooseCanonicalSuggestion('Aiia', [{ name: 'Alia' }]);
@@ -88,4 +89,62 @@ test('validateMultiaddRow dedupes canonically equivalent Unicode character names
     { acceptedCount: 1, seenNames }
   );
   assert.match(res.error || '', /duplicate name/i);
+});
+
+test('sendListAddApprovalToApprovers invokes beforeDeliver strictly before sending DMs and sends zero DMs on DB error', async () => {
+  const events = [];
+  const makeService = () => createApprovalServices({
+    client: {
+      users: {
+        fetch: async (id) => ({
+          id,
+          bot: false,
+          send: async () => {
+            events.push(`dm:${id}`);
+            return { id: `msg-${id}`, channelId: `ch-${id}` };
+          },
+        }),
+      },
+    },
+    getUserLanguageFn: async () => 'en',
+    getApproverRecipientIdsFn: () => ['app-1', 'app-2'],
+    RosterSnapshotModel: {
+      findOne: () => ({ collation: () => ({ lean: async () => null }) }),
+    },
+    buildRosterCharactersFn: async () => ({ hasValidRoster: false }),
+    upsertRosterSnapshotsFn: async () => {},
+  });
+
+  const payload = {
+    requestId: 'req-1',
+    type: 'black',
+    name: 'Testchar',
+    reason: 'reason',
+    raid: 'Kazeros Hard',
+    scope: 'global',
+    requestedByUserId: 'u-1',
+    requestedByDisplayName: 'Req',
+  };
+
+  const service = makeService();
+  const res = await service.sendListAddApprovalToApprovers({ name: 'Guild' }, payload, {
+    beforeDeliver: async ({ approverIds }) => {
+      events.push(`before:${approverIds.join(',')}`);
+    },
+  });
+  assert.equal(res.success, true);
+  assert.equal(events[0], 'before:app-1,app-2');
+  assert.equal(events.length, 3);
+
+  events.length = 0;
+  await assert.rejects(
+    () => service.sendListAddApprovalToApprovers({ name: 'Guild' }, payload, {
+      beforeDeliver: async () => {
+        events.push('before-fail');
+        throw new Error('mongo_unavailable');
+      },
+    }),
+    /mongo_unavailable/,
+  );
+  assert.deepEqual(events, ['before-fail'], 'no approver DM may be sent when beforeDeliver fails');
 });

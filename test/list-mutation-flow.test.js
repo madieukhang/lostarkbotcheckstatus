@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { NoticeKind } from '../bot/utils/alertEmbed.js';
 import {
   buildListMutationPayload,
+  deliverAndPersistApproval,
   persistDeliveredApproval,
   renderListAddExecutionResult,
   submitListMutation,
@@ -198,4 +199,95 @@ test('submitListMutation stops before persistence when approval delivery fails',
 
   assert.equal(result.status, 'delivery-failed');
   assert.deepEqual(calls, [['delivery-failed', delivery]]);
+});
+
+test('deliverAndPersistApproval persists PendingApproval before DM send and patches DM refs after delivery', async () => {
+  const events = [];
+  const PendingApprovalModel = {
+    create: async (doc) => {
+      events.push(['create', doc.requestId, doc.approverIds, doc.approverDmMessages]);
+      return doc;
+    },
+    updateOne: async (filter, update) => {
+      events.push(['updateOne', filter.requestId, update.$set]);
+      return { matchedCount: 1 };
+    },
+    deleteOne: async () => assert.fail('must not delete on successful delivery'),
+  };
+
+  const delivery = await deliverAndPersistApproval({
+    PendingApprovalModel,
+    guild: { id: 'guild-1' },
+    payload: { requestId: 'req-order', name: 'Testchar' },
+    connectDBFn: async () => events.push(['connect']),
+    sendListAddApprovalToApprovers: async (_guild, _payload, options) => {
+      await options.beforeDeliver({ approverIds: ['app-1', 'app-2'] });
+      events.push(['send-dms']);
+      return {
+        success: true,
+        deliveredApproverIds: ['app-1'],
+        deliveredDmMessages: [{ approverId: 'app-1', channelId: 'dm-1', messageId: 'm-1' }],
+      };
+    },
+  });
+
+  assert.equal(delivery.success, true);
+  assert.deepEqual(events.map(([kind]) => kind), ['connect', 'create', 'send-dms', 'updateOne']);
+  assert.deepEqual(events[1], ['create', 'req-order', ['app-1', 'app-2'], []]);
+  assert.deepEqual(events[3], ['updateOne', 'req-order', {
+    approverIds: ['app-1'],
+    approverDmMessages: [{ approverId: 'app-1', channelId: 'dm-1', messageId: 'm-1' }],
+  }]);
+});
+
+test('deliverAndPersistApproval cleans up placeholder on failed or thrown delivery and keeps live approvals if ref patch fails', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const deleted = [];
+  const PendingApprovalModel = {
+    create: async (doc) => doc,
+    deleteOne: async (filter) => { deleted.push(filter.requestId); },
+    updateOne: async () => { throw new Error('transient patch failure'); },
+  };
+
+  const failed = await deliverAndPersistApproval({
+    PendingApprovalModel,
+    guild: { id: 'guild-1' },
+    payload: { requestId: 'req-fail', name: 'Failchar' },
+    sendListAddApprovalToApprovers: async (_guild, _payload, options) => {
+      await options.beforeDeliver({ approverIds: ['app-1'] });
+      return { success: false, reason: 'dm_blocked' };
+    },
+  });
+  assert.equal(failed.success, false);
+  assert.deepEqual(deleted, ['req-fail']);
+
+  await assert.rejects(
+    () => deliverAndPersistApproval({
+      PendingApprovalModel,
+      guild: { id: 'guild-1' },
+      payload: { requestId: 'req-throw', name: 'Throwchar' },
+      sendListAddApprovalToApprovers: async (_guild, _payload, options) => {
+        await options.beforeDeliver({ approverIds: ['app-1'] });
+        throw new Error('discord_crash');
+      },
+    }),
+    /discord_crash/,
+  );
+  assert.deepEqual(deleted, ['req-fail', 'req-throw']);
+
+  const delivered = await deliverAndPersistApproval({
+    PendingApprovalModel,
+    guild: { id: 'guild-1' },
+    payload: { requestId: 'req-patch-warn', name: 'Livechar' },
+    sendListAddApprovalToApprovers: async (_guild, _payload, options) => {
+      await options.beforeDeliver({ approverIds: ['app-1'] });
+      return {
+        success: true,
+        deliveredApproverIds: ['app-1'],
+        deliveredDmMessages: [{ approverId: 'app-1', channelId: 'dm-1', messageId: 'm-1' }],
+      };
+    },
+  });
+  assert.equal(delivered.success, true);
+  assert.deepEqual(deleted, ['req-fail', 'req-throw'], 'must never delete live approval when DM ref patch fails');
 });

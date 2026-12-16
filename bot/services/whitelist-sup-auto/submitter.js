@@ -23,7 +23,10 @@ import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import { buildNameRosterQuery } from '../../utils/listEntryMap.js';
 import { normalizeNameKey } from '../../utils/names.js';
-import { persistDeliveredApproval } from '../../handlers/list/services/mutationFlow.js';
+import {
+  deliverAndPersistApproval,
+  persistDeliveredApproval,
+} from '../../handlers/list/services/mutationFlow.js';
 import {
   DEFAULT_AGGREGATION_MODE,
   evaluateSupportCandidate,
@@ -530,7 +533,17 @@ export function createAutoWhitelistSubmitter({
       };
 
       const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
-      const delivery = await sendListAddApprovalToApprovers(ownerGuild, payload);
+      const delivery = await deliverAndPersistApproval({
+        PendingApprovalModel: PendingModel,
+        guild: ownerGuild,
+        payload,
+        sendListAddApprovalToApprovers,
+        persistDeliveredApprovalFn,
+        // Once DMs are delivered to approvers, keep the daily slot spent even if
+        // post-delivery persistence throws.
+        onDelivered: () => { reservedNearMissDayKey = null; },
+        logPrefix: '[whitelist-sup-auto]',
+      });
       if (!delivery?.success) {
         if (reservedNearMissDayKey) {
           await refundNearMissDailySlot(NearMissBudgetModel, reservedNearMissDayKey);
@@ -546,10 +559,6 @@ export function createAutoWhitelistSubmitter({
           { raid: raidLabel, gate },
         );
       }
-
-      // The card is already delivered to approvers; keep the slot spent even if persistence throws.
-      reservedNearMissDayKey = null;
-      await persistDeliveredApprovalFn(PendingModel, payload, delivery);
       // Pull only this raid's gates for this week; gates from other raids or weeks stay.
       await StateModel.updateOne(
         { nameKey },
@@ -619,16 +628,38 @@ export function createAutoWhitelistSubmitter({
     const logItems = [];
     for (const candidate of candidates) {
       const candidateHistorical = isHistorical || candidate?.isHistorical === true;
-      const outcome = await processSingleCandidate(candidate, sharedConfig, {
-        source,
-        weekKey,
-        isHistorical: candidateHistorical,
-        reportedByDiscordId,
-        now,
-        canProposePass: remainingPassProposals === null || remainingPassProposals > 0,
-        canProposeHistorical: remainingHistoricalProposals > 0,
-        logItems,
-      });
+      let outcome;
+      try {
+        outcome = await processSingleCandidate(candidate, sharedConfig, {
+          source,
+          weekKey,
+          isHistorical: candidateHistorical,
+          reportedByDiscordId,
+          now,
+          canProposePass: remainingPassProposals === null || remainingPassProposals > 0,
+          canProposeHistorical: remainingHistoricalProposals > 0,
+          logItems,
+        });
+      } catch (err) {
+        const supportName = String(candidate?.support?.name || '').trim();
+        const reason = err?.message || 'candidate_error';
+        logger?.warn?.(
+          `[whitelist-sup-auto] candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
+          reason,
+        );
+        outcome = {
+          supportName,
+          status: 'error',
+          reason,
+        };
+        logItems.push({
+          supportName: supportName || 'unknown',
+          status: 'error',
+          reason,
+          raid: '',
+          gate: String(candidate?.gate || '').trim(),
+        });
+      }
       if (outcome.status === 'proposed') {
         if (outcome.tier === 'near') {
           nearProposedCount += 1;

@@ -998,7 +998,7 @@ test('review follow-ups: invalid historical cap fails closed, 7d skip keeps pass
   assert.equal(blockedByOff.results[0].reason, 'near_miss_disabled');
   await setWhitelistSupAutoNearMissMargin(10, {}, { connectDBFn: noopConnect });
 
-  // 5. Thrown error during DM delivery refunds the reserved slot; thrown error AFTER delivery does not.
+  // 5. Thrown error during DM delivery isolates per-candidate and refunds the reserved slot; thrown error AFTER delivery keeps slot spent.
   const throwSendSubmitter = createAutoWhitelistSubmitter({
     connectDBFn: noopConnect,
     ownerGuildId: 'owner-guild-1',
@@ -1012,14 +1012,13 @@ test('review follow-ups: invalid historical cap fails closed, 7d skip keeps pass
     weekKey: '2026-12-09',
     candidates: [goodCandidate({ gate: 'G1', support: { name: 'ThrowSendSup', className: 'Paladin', spec: 'Blessed Aura' } })],
   });
-  await assert.rejects(
-    () => throwSendSubmitter.evaluateCandidates({
-      source: 'local',
-      weekKey: '2026-12-09',
-      candidates: [goodCandidate({ gate: 'G2', support: { name: 'ThrowSendSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
-    }),
-    /discord_down/,
-  );
+  const sendErrOut = await throwSendSubmitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G2', support: { name: 'ThrowSendSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+  });
+  assert.equal(sendErrOut.results[0].status, 'error');
+  assert.match(sendErrOut.results[0].reason, /discord_down/);
   assert.equal((await WhitelistSupAutoNearMissBudget.findOne({}).lean())?.count ?? 0, 0);
 
   const throwPersistSubmitter = createAutoWhitelistSubmitter({
@@ -1040,14 +1039,13 @@ test('review follow-ups: invalid historical cap fails closed, 7d skip keeps pass
     weekKey: '2026-12-09',
     candidates: [goodCandidate({ gate: 'G1', support: { name: 'ThrowPersistSup', className: 'Paladin', spec: 'Blessed Aura' } })],
   });
-  await assert.rejects(
-    () => throwPersistSubmitter.evaluateCandidates({
-      source: 'local',
-      weekKey: '2026-12-09',
-      candidates: [goodCandidate({ gate: 'G2', support: { name: 'ThrowPersistSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
-    }),
-    /persist_boom/,
-  );
+  const persistErrOut = await throwPersistSubmitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G2', support: { name: 'ThrowPersistSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+  });
+  assert.equal(persistErrOut.results[0].status, 'error');
+  assert.match(persistErrOut.results[0].reason, /persist_boom/);
   assert.equal((await WhitelistSupAutoNearMissBudget.findOne({}).lean())?.count, 1, 'delivered DM keeps its daily slot even if persist throws');
 
   // 6. 12 concurrent near-miss clears respect the 5/VN-day cap (4 slots left after step 5 -> 4 proposed, 8 deferred; total count 5).
@@ -1159,4 +1157,117 @@ test('PROPOSAL_GATE_RULES precedence: near_miss_disabled outranks historical_bud
   });
   assert.equal(outcome.results[0].status, 'skipped');
   assert.equal(outcome.results[0].reason, 'near_miss_disabled');
+});
+
+test('evaluateCandidates isolates candidate failures so earlier proposals stay counted and later candidates still propose', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const now = new Date('2026-12-16T04:00:00Z');
+  const sentNames = [];
+
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    logger: { log() {}, warn() {} },
+    nowFn: () => now,
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async (_guild, payload, options) => {
+      if (payload.name === 'SupBoom') throw new Error('discord_503');
+      await options?.beforeDeliver?.({ approverIds: ['approver-1'] });
+      const storedBeforeDm = await PendingApproval.findOne({ requestId: payload.requestId }).lean();
+      assert.ok(storedBeforeDm, 'PendingApproval must exist in Mongo before DM is sent');
+      sentNames.push(payload.name);
+      return {
+        success: true,
+        deliveredApproverIds: ['approver-1'],
+        deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: `msg-${payload.name}` }],
+      };
+    },
+  });
+
+  // Record G1 for all three supports first.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      goodCandidate({ gate: 'G1', support: { name: 'SupOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G1', support: { name: 'SupBoom', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G1', support: { name: 'SupThree', className: 'Paladin', spec: 'Blessed Aura' } }),
+    ],
+  });
+
+  // Batch G2: SupOne succeeds, SupBoom throws, SupThree must still succeed.
+  const out = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      goodCandidate({ gate: 'G2', encounterId: 'enc-1', support: { name: 'SupOne', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', encounterId: 'enc-2', support: { name: 'SupBoom', className: 'Paladin', spec: 'Blessed Aura' } }),
+      goodCandidate({ gate: 'G2', encounterId: 'enc-3', support: { name: 'SupThree', className: 'Paladin', spec: 'Blessed Aura' } }),
+    ],
+  });
+
+  assert.equal(out.enabled, true);
+  assert.equal(out.passProposedCount, 2);
+  assert.deepEqual(out.results.map((r) => r.status), ['proposed', 'error', 'proposed']);
+  assert.equal(out.results[1].supportName, 'SupBoom');
+  assert.match(out.results[1].reason, /discord_503/);
+  assert.deepEqual(sentNames, ['SupOne', 'SupThree']);
+
+  const savedOne = await PendingApproval.findOne({ name: 'SupOne' }).lean();
+  const savedThree = await PendingApproval.findOne({ name: 'SupThree' }).lean();
+  assert.equal(savedOne?.approverDmMessages?.[0]?.messageId, 'msg-SupOne');
+  assert.equal(savedThree?.approverDmMessages?.[0]?.messageId, 'msg-SupThree');
+});
+
+test('create-before-DM in submitter refunds near-miss daily slot and sends zero DMs when PendingApproval.create fails', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await setWhitelistSupAutoNearMissMargin(10, {}, { connectDBFn: noopConnect });
+  const now = new Date('2026-12-16T04:00:00Z');
+  const nearRows = [
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+    { totalDmg: 10000, brandDmg: 9500, buffAtkDmg: 8940, identityDmg: 7000 },
+  ];
+  let dmSends = 0;
+
+  const failingPendingModel = {
+    findOne: (...args) => PendingApproval.findOne(...args),
+    create: async () => { throw new Error('mongo_write_failed'); },
+    deleteOne: (...args) => PendingApproval.deleteOne(...args),
+    updateOne: (...args) => PendingApproval.updateOne(...args),
+  };
+
+  const submitter = createAutoWhitelistSubmitter({
+    connectDBFn: noopConnect,
+    ownerGuildId: 'owner-guild-1',
+    logger: { log() {}, warn() {} },
+    nowFn: () => now,
+    models: { PendingApproval: failingPendingModel },
+    getConfigFn: () => getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    sendListAddApprovalToApprovers: async (_guild, _payload, options) => {
+      await options.beforeDeliver({ approverIds: ['approver-1'] });
+      dmSends += 1;
+      return {
+        success: true,
+        deliveredApproverIds: ['approver-1'],
+        deliveredDmMessages: [{ approverId: 'approver-1', channelId: 'dm-1', messageId: 'msg-never' }],
+      };
+    },
+  });
+
+  await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G1', support: { name: 'DbFailNearSup', className: 'Paladin', spec: 'Blessed Aura' } })],
+  });
+  const out = await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: [goodCandidate({ gate: 'G2', support: { name: 'DbFailNearSup', className: 'Paladin', spec: 'Blessed Aura' }, dpsRows: nearRows })],
+  });
+
+  assert.equal(dmSends, 0, 'no approver DM may be sent when pre-delivery PendingApproval.create fails');
+  assert.equal(out.results[0].status, 'error');
+  assert.match(out.results[0].reason, /mongo_write_failed/);
+  assert.equal((await WhitelistSupAutoNearMissBudget.findOne({}).lean())?.count ?? 0, 0, 'near-miss budget slot must be refunded when no DM was sent');
 });

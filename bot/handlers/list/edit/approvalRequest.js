@@ -8,6 +8,7 @@
  * (so the approver UX stays consistent across add + edit).
  */
 
+import { connectDB } from '../../../db.js';
 import PendingApproval from '../../../models/PendingApproval.js';
 import { NoticeKind } from '../../../utils/alertEmbed.js';
 import { editAlert } from '../../../utils/interactionReplies.js';
@@ -16,7 +17,7 @@ import { t } from '../../../services/i18n/index.js';
 import {
   buildDeliveryFailedAlert,
   buildListMutationPayload,
-  persistDeliveredApproval,
+  deliverAndPersistApproval,
 } from '../services/mutationFlow.js';
 
 /**
@@ -79,14 +80,19 @@ export async function sendListEditApprovalRequest({
   });
 
   // Each approver DM takes the edit title in that approver's language.
-  const sent = await sendListAddApprovalToApprovers(interaction.guild, payload);
+  const sent = await deliverAndPersistApproval({
+    PendingApprovalModel: PendingApproval,
+    guild: interaction.guild,
+    payload,
+    sendListAddApprovalToApprovers,
+    connectDBFn: connectDB,
+    logPrefix: '[list]',
+  });
 
-  if (!sent.success) {
+  if (!sent?.success) {
     await editAlert(interaction, buildDeliveryFailedAlert('dialogue.listEdit.approval.deliveryFailed', sent, lang));
     return;
   }
-
-  await persistDeliveredApproval(PendingApproval, payload, sent);
 
   // The request is saved and the approvers have it; a failed card edit now
   // is logged, so the member is not told to send it again.

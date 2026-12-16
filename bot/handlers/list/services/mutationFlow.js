@@ -40,6 +40,96 @@ export async function persistDeliveredApproval(PendingApprovalModel, payload, de
   });
 }
 
+async function cleanupPlaceholderApproval(PendingApprovalModel, requestId, logPrefix) {
+  if (!requestId || typeof PendingApprovalModel?.deleteOne !== 'function') return;
+  await PendingApprovalModel.deleteOne({ requestId }).catch((err) => {
+    console.warn(`${logPrefix} Failed to clean up placeholder approval:`, err?.message || err);
+  });
+}
+
+/**
+ * Persist a PendingApproval record before sending approver DMs so fast clicks
+ * during peer DM delivery never fail as expired and a DB failure never leaves
+ * orphan interactive DMs. Cleans up the placeholder if delivery fails, and
+ * patches delivered DM references once DMs are sent. Falls back to post-send
+ * persistence when an injected sender does not invoke `options.beforeDeliver`.
+ *
+ * @param {object} options
+ * @param {object} options.PendingApprovalModel
+ * @param {object} options.guild
+ * @param {object} options.payload
+ * @param {Function} options.sendListAddApprovalToApprovers
+ * @param {object} [options.sendOptions]
+ * @param {Function|null} [options.connectDBFn]
+ * @param {Function} [options.persistDeliveredApprovalFn]
+ * @param {Function|null} [options.onDelivered]
+ * @param {string} [options.logPrefix='[list]']
+ * @returns {Promise<object>} delivery result
+ */
+export async function deliverAndPersistApproval({
+  PendingApprovalModel,
+  guild,
+  payload,
+  sendListAddApprovalToApprovers,
+  sendOptions = {},
+  connectDBFn = null,
+  persistDeliveredApprovalFn = persistDeliveredApproval,
+  onDelivered = null,
+  logPrefix = '[list]',
+}) {
+  let prePersisted = false;
+  let delivery;
+  try {
+    delivery = await sendListAddApprovalToApprovers(guild, payload, {
+      ...sendOptions,
+      beforeDeliver: async ({ approverIds }) => {
+        if (connectDBFn) await connectDBFn();
+        await PendingApprovalModel.create({
+          ...payload,
+          approverIds,
+          approverDmMessages: [],
+        });
+        prePersisted = true;
+      },
+    });
+  } catch (err) {
+    if (prePersisted) {
+      await cleanupPlaceholderApproval(PendingApprovalModel, payload?.requestId, logPrefix);
+    }
+    throw err;
+  }
+
+  if (!delivery?.success) {
+    if (prePersisted) {
+      await cleanupPlaceholderApproval(PendingApprovalModel, payload?.requestId, logPrefix);
+    }
+    return delivery;
+  }
+
+  await onDelivered?.(delivery);
+
+  if (prePersisted) {
+    if (typeof PendingApprovalModel?.updateOne === 'function') {
+      await PendingApprovalModel.updateOne(
+        { requestId: payload.requestId },
+        {
+          $set: {
+            approverIds: delivery.deliveredApproverIds,
+            approverDmMessages: delivery.deliveredDmMessages,
+          },
+        },
+      ).catch((err) => {
+        console.warn(`${logPrefix} Approval DMs sent, but saving DM references failed:`, err?.message || err);
+      });
+    }
+    return delivery;
+  }
+
+  if (connectDBFn) await connectDBFn();
+  await persistDeliveredApprovalFn(PendingApprovalModel, payload, delivery);
+  return delivery;
+}
+
 /**
  * Build the failure notice for a request no approver received.
  * @param {string} copyKey - locale key holding the title, description and tip
@@ -158,14 +248,19 @@ export async function submitListMutation({
     }
   }
 
-  const delivery = await sendListAddApprovalToApprovers(interaction.guild, payload);
-  if (!delivery.success) {
+  const delivery = await deliverAndPersistApproval({
+    PendingApprovalModel,
+    guild: interaction.guild,
+    payload,
+    sendListAddApprovalToApprovers,
+    connectDBFn,
+    logPrefix: '[list]',
+  });
+  if (!delivery?.success) {
     await onDeliveryFailed?.(delivery);
     return { status: 'delivery-failed', delivery };
   }
 
-  await connectDBFn();
-  await persistDeliveredApproval(PendingApprovalModel, payload, delivery);
   try {
     await onQueued?.(delivery);
   } catch (err) {
