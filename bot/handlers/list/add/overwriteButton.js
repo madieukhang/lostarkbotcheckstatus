@@ -9,7 +9,10 @@
  */
 
 import { CASE_INSENSITIVE_COLLATION } from '../../../models/collation.js';
-import { buildRosterCharacters } from '../../../services/roster/index.js';
+import {
+  buildRosterCharacters,
+  saveRosterSnapshotsBestEffort,
+} from '../../../services/roster/index.js';
 import { normalizeCharacterName, normalizeNameKey } from '../../../utils/names.js';
 import { buildNameRosterQuery } from '../../../utils/listEntryMap.js';
 import { buildAlertEmbed, NoticeKind } from '../../../utils/alertEmbed.js';
@@ -70,6 +73,7 @@ export function createListAddOverwriteButtonHandler({
   notifyRequesterAboutDecision,
   findRosterSnapshot = async () => null,
   buildRosterCharactersFn = buildRosterCharacters,
+  saveRosterSnapshotsFn = saveRosterSnapshotsBestEffort,
 }) {
   return createApprovalDecisionHandler(async ({ interaction, action, requestId, lang, payload, claim }) => {
     const isAddToHistory = action === 'listadd_overwrite';
@@ -149,6 +153,14 @@ export function createListAddOverwriteButtonHandler({
       }
 
       console.log(`[list] Note added: ${payload.type} entry ${saved.name}`);
+
+      if (
+        rosterResult?.hasValidRoster
+        && Array.isArray(rosterResult.rosterCharacters)
+        && rosterResult.rosterCharacters.length > 0
+      ) {
+        await saveRosterSnapshotsFn(rosterResult.rosterCharacters, typedName, { label: '[list]' });
+      }
 
       const snapshot = await findRosterSnapshot(payload.name);
 

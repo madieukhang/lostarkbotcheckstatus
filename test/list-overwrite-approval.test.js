@@ -170,3 +170,47 @@ test('Add to history checks the existing entry name and tracked alts against Tru
   assert.equal(writes.length, 0);
   assert.deepEqual(decision, { ok: false });
 });
+
+test('Add to history persists refreshed roster snapshots before reading the decided card snapshot', async (t) => {
+  t.mock.method(mongoose, 'connect', async () => mongoose);
+  t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+  clearUserLanguageCache();
+  t.after(async () => { clearUserLanguageCache(); await disconnectDB(); });
+
+  const payload = {
+    requestId: 'pending-snap', name: 'Refreshedmain', type: 'black', duplicateEntryId: 'orig-snap',
+    approverIds: ['officer'], scope: 'global', reason: 'Updated report', raid: 'Kazeros Hard',
+    requestedByUserId: 'requester', requestedByDisplayName: 'Requester',
+  };
+  mockPendingApprovalModel(t, PendingApproval, payload);
+  const original = { _id: 'orig-snap', name: 'Refreshedmain', reason: 'Old', allCharacters: ['Refreshedmain'], scope: 'global', guildId: '' };
+  t.mock.method(Blacklist, 'findById', () => Object.assign(Promise.resolve(original), { lean: async () => original }));
+  t.mock.method(Blacklist, 'findOneAndUpdate', () => ({ lean: async () => original }));
+  t.mock.method(TrustedUser, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+
+  const events = [];
+  const rosterCharacters = [
+    { name: 'Refreshedmain', classId: 'bard', itemLevel: '1760', combatScore: '≈5100.25', world: 'Thaemine' },
+  ];
+  await createListAddOverwriteButtonHandler({
+    buildRosterCharactersFn: async () => ({
+      hasValidRoster: true,
+      allCharacters: ['Refreshedmain'],
+      rosterCharacters,
+    }),
+    saveRosterSnapshotsFn: async (chars, rosterName) => { events.push(['save', chars, rosterName]); },
+    findRosterSnapshot: async (name) => { events.push(['read', name]); return rosterCharacters[0]; },
+    syncApproverDmMessages: async () => {},
+    broadcastListChange: async () => {},
+    notifyRequesterAboutDecision: async () => {},
+  })({
+    customId: 'listadd_overwrite:pending-snap', user: { id: 'officer', tag: 'Officer' }, message: { id: 'dm' },
+    client: { guilds: { cache: new Map() } },
+    deferUpdate: async () => {}, editReply: async () => {},
+  });
+
+  assert.deepEqual(events, [
+    ['save', rosterCharacters, 'Refreshedmain'],
+    ['read', 'Refreshedmain'],
+  ]);
+});

@@ -83,7 +83,7 @@ function extractHeaderBlock(html) {
   return '';
 }
 
-function extractPageCharacterName(document) {
+export function extractPageCharacterName(document) {
   const heading = document?.querySelector?.('h1');
   if (heading) {
     const h1Name = [...heading.childNodes]
@@ -164,6 +164,30 @@ function extractRosterPayloadFromHtml(html) {
   }));
 }
 
+function extractCombatScoreFromHeaderBlock(headerBlock) {
+  if (!headerBlock) return '';
+  const scoreMatch =
+    headerBlock.match(/\bmaxCombatPower:\{id:\d+,score:([\d.]+)\}/) ||
+    headerBlock.match(/\bcombatPower:\{id:\d+,score:([\d.]+)\}/) ||
+    headerBlock.match(/\bestimatedMaxCombatPower:\{id:\d+,score:([\d.]+)\}/);
+  if (!scoreMatch) return '';
+  const isEstimate = /\bestimatedMaxCombatPower:\{/.test(headerBlock);
+  return `${isEstimate ? '≈' : ''}${formatPayloadNumber(scoreMatch[1])}`;
+}
+
+function extractCombatScoreFromHeaderObject(header) {
+  if (!header || typeof header !== 'object') return '';
+  const score =
+    parsePositiveNumber(header.maxCombatPower?.score) ||
+    parsePositiveNumber(header.combatPower?.score) ||
+    parsePositiveNumber(header.estimatedMaxCombatPower?.score);
+  if (!(score > 0)) return '';
+  const isEstimate =
+    Boolean(header.estimatedMaxCombatPower && typeof header.estimatedMaxCombatPower === 'object') ||
+    header.combatPowerIsEstimate === true;
+  return `${isEstimate ? '≈' : ''}${formatPayloadNumber(score)}`;
+}
+
 // Recover the queried character from the page's own `header:{...}` payload when
 // lostark.bible renders a visible roster that omits the queried character itself.
 function extractPageHeaderCharacter(html, document) {
@@ -177,13 +201,7 @@ function extractPageHeaderCharacter(html, document) {
   const ilvl = ilvlMatch ? parseItemLevelValue(ilvlMatch[1]) : null;
   if (!classId && !(ilvl > 0)) return null;
 
-  const scoreMatch =
-    headerBlock.match(/\bmaxCombatPower:\{id:\d+,score:([\d.]+)\}/) ||
-    headerBlock.match(/\bcombatPower:\{id:\d+,score:([\d.]+)\}/);
-  const isEstimate = /\bestimatedMaxCombatPower:\{/.test(headerBlock);
-  const combatScore = scoreMatch
-    ? `${isEstimate ? '≈' : ''}${formatPayloadNumber(scoreMatch[1])}`
-    : '?';
+  const combatScore = extractCombatScoreFromHeaderBlock(headerBlock) || '?';
 
   return {
     name,
@@ -288,6 +306,7 @@ export function parseCharacterMetaFromHtml(html) {
     world: worldMatch ? worldMatch[1] : null,
     classId,
     itemLevel,
+    combatScore: extractCombatScoreFromHeaderBlock(headerBlock),
   };
 }
 
@@ -305,6 +324,7 @@ export function shapeCharacterMetaFromHeader(header) {
     world: typeof header.world === 'string' ? header.world : null,
     classId: typeof header.class === 'string' ? header.class : '',
     itemLevel: typeof header.ilvl === 'number' ? header.ilvl : null,
+    combatScore: extractCombatScoreFromHeaderObject(header),
   };
 }
 

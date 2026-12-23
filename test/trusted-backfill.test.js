@@ -110,3 +110,27 @@ test('trusted roster backfill marks missing rosters as manual primary-only links
   assert.deepEqual(model.updates[0].update.$set.allCharacters, ['Hiddenmain']);
   assert.equal(model.updates[0].update.$set.enrichmentSource, 'manual');
 });
+
+test('trusted roster backfill saves fetched roster snapshots when available', async () => {
+  const model = createTrustedUserModel([
+    { _id: 'trusted-4', name: 'Clauseduk', addedAt: new Date('2026-04-08T10:40:15Z') },
+  ]);
+  const rosterCharacters = [
+    { name: 'Clauseduk', classId: 'bard', itemLevel: '1760', combatScore: '≈5000.5', world: 'Thaemine' },
+    { name: 'Morrahduk', classId: 'blade', itemLevel: '1740', combatScore: '≈4100.2', world: 'Thaemine' },
+  ];
+  const saved = [];
+
+  const stats = await backfillTrustedRosterLinks({
+    TrustedUserModel: model,
+    buildRosterCharactersFn: async () => ({
+      hasValidRoster: true,
+      allCharacters: ['Clauseduk', 'Morrahduk'],
+      rosterCharacters,
+    }),
+    saveSnapshotsFn: async (chars, rosterName) => { saved.push({ chars, rosterName }); },
+  });
+
+  assert.deepEqual(stats, { scanned: 1, updated: 1, failed: 0 });
+  assert.deepEqual(saved, [{ chars: rosterCharacters, rosterName: 'Clauseduk' }]);
+});

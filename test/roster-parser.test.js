@@ -6,6 +6,7 @@ import {
   normalizeCombatScore,
   parseCharacterMetaFromHtml,
   parseRosterCharactersFromHtml,
+  shapeCharacterMetaFromHeader,
 } from '../bot/services/roster/parsers.js';
 
 // lostark.bible renders a card only for characters it updated recently,
@@ -150,8 +151,35 @@ test('extractCharacterItemLevelFromHtml and parseCharacterMetaFromHtml read head
   assert.equal(meta?.itemLevel, 1770);
   assert.equal(meta?.classId, 'yinyangshi');
   assert.equal(meta?.world, 'Vairgrys');
+  assert.equal(meta?.combatScore, '≈4626.86');
   // Without a header block, an alt's ilvl inside roster:[...] must not be misread.
   assert.equal(extractCharacterItemLevelFromHtml(`data:{roster:[${SONGKANG}]}`), null);
+});
+
+test('shapeCharacterMetaFromHeader reads exact and estimated combatScore from header payloads', () => {
+  const base = {
+    rosterLevel: 318,
+    stronghold: { level: 70, name: '2312' },
+    guild: { name: 'Nightwatch', grade: 'Member' },
+    world: 'Vairgrys',
+    class: 'yinyangshi',
+    ilvl: 1770,
+  };
+  const estimated = shapeCharacterMetaFromHeader({
+    ...base,
+    maxCombatPower: { id: 2, score: 4626.86 },
+    estimatedMaxCombatPower: { id: 2, score: 4626.86 },
+  });
+  const exact = shapeCharacterMetaFromHeader({
+    ...base,
+    combatPower: { id: 2, score: 5120.5 },
+    estimatedMaxCombatPower: null,
+  });
+  const missing = shapeCharacterMetaFromHeader({ ...base, combatPower: null });
+
+  assert.equal(estimated?.combatScore, '≈4626.86');
+  assert.equal(exact?.combatScore, '5120.5');
+  assert.equal(missing?.combatScore, '');
 });
 
 test('normalizeCombatScore drops empty placeholders and trims valid values', () => {

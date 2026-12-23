@@ -746,3 +746,34 @@ test('buildRosterCharacters skips hiddenRosterFallback when roster HTML explicit
   assert.equal(result.failReason, null);
   assert.equal(fetchState.calls, 1, 'explicit Character Not Found page must not trigger meta fallback');
 });
+
+test('buildRosterCharacters reuses hidden-roster header meta and CP in one request', async (t) => {
+  const fetchState = mockMetaFetch(t, (url) => (url.endsWith('/roster')
+    ? new Response(
+      '<html><head><title>HiddenCP (NA) | lostark.bible</title></head><body><h1>HiddenCP</h1>'
+      + '<script>data:{header:{id:10,ilvl:1770,combatPower:{id:2,score:4626.86},maxCombatPower:{id:2,score:4626.86},'
+      + 'estimatedMaxCombatPower:{id:2,score:4626.86},world:"Thaemine",class:"yinyangshi",rosterLevel:318,'
+      + 'stronghold:{level:70,name:"Dawn"}},roster:[]}</script></body></html>',
+      { status: 200 },
+    )
+    : new Response('unexpected second fetch', { status: 503 })));
+
+  const result = await buildRosterCharacters('HiddenCP', {
+    ...SHARED_META_OPTIONS,
+    hiddenRosterFallback: true,
+  });
+
+  assert.equal(fetchState.calls, 1, 'hidden roster with header meta must not issue a second meta fetch');
+  assert.equal(result.hasValidRoster, true);
+  assert.equal(result.rosterVisibility, 'hidden');
+  assert.equal(result.targetItemLevel, 1770);
+  assert.equal(result.targetCombatScore, '≈4626.86');
+  assert.equal(result.targetClassName, 'Artist');
+  assert.deepEqual(result.rosterCharacters, [{
+    name: 'HiddenCP',
+    classId: 'yinyangshi',
+    itemLevel: 1770,
+    combatScore: '≈4626.86',
+    world: 'Thaemine',
+  }]);
+});

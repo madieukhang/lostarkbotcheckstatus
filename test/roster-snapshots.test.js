@@ -91,3 +91,16 @@ test('a snapshot save without class or item level keeps the stored ones', async 
   assert.equal('classId' in set, false);
   assert.equal(set.rosterName, 'Roster');
 });
+
+test('upsertRosterSnapshots honors per-record rosterName in mixed-roster batches', async () => {
+  const operations = [];
+  await upsertRosterSnapshots([
+    { name: 'AltA', classId: 'bard', itemLevel: 1730, combatScore: '3200', rosterName: 'MainA' },
+    { name: 'SoloB', classId: 'blade', itemLevel: 1740, combatScore: '3800' },
+  ], '', {
+    RosterSnapshotModel: { bulkWrite: async (ops) => { operations.push(...ops); return {}; } },
+  });
+
+  assert.equal(operations[0].updateOne.update.$set.rosterName, 'MainA');
+  assert.equal(operations[1].updateOne.update.$set.rosterName, 'SoloB');
+});

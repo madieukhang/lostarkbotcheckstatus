@@ -1,5 +1,5 @@
 import TrustedUser from '../../models/TrustedUser.js';
-import { buildRosterCharacters } from '../roster/index.js';
+import { buildRosterCharacters, saveRosterSnapshotsBestEffort } from '../roster/index.js';
 import { normalizeRosterNames } from '../../utils/names.js';
 
 const MISSING_TRUSTED_ROSTER_QUERY = {
@@ -12,6 +12,7 @@ const MISSING_TRUSTED_ROSTER_QUERY = {
 export async function backfillTrustedRosterLinks({
   TrustedUserModel = TrustedUser,
   buildRosterCharactersFn = buildRosterCharacters,
+  saveSnapshotsFn = saveRosterSnapshotsBestEffort,
   limit = 25,
 } = {}) {
   const legacyEntries = await TrustedUserModel.find(MISSING_TRUSTED_ROSTER_QUERY)
@@ -52,6 +53,9 @@ export async function backfillTrustedRosterLinks({
           },
         }
       );
+      if (roster?.hasValidRoster && Array.isArray(roster.rosterCharacters) && roster.rosterCharacters.length > 0) {
+        await saveSnapshotsFn(roster.rosterCharacters, entry.name, { label: '[maintenance]' });
+      }
       stats.updated += 1;
     } catch (err) {
       stats.failed += 1;

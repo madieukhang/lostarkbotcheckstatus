@@ -7,7 +7,8 @@
  * can render a single embed without try/catch sprawl.
  */
 
-import { normalizeNameKey } from '../../utils/names.js';
+import { getClassName } from '../../models/Class.js';
+import { isValidCharacterName, normalizeNameKey } from '../../utils/names.js';
 import { readBibleText } from '../../utils/bibleData.js';
 
 import { buildBibleFetchOptions } from './bibleFetch.js';
@@ -16,6 +17,7 @@ import { fetchCharacterMeta } from './characterMeta.js';
 import { inferHiddenRosterItemLevel } from './search.js';
 import { parseRosterDocument } from './dom.js';
 import {
+  extractPageCharacterName,
   isCharacterNotFoundHtml,
   normalizeCombatScore,
   parseCharacterMetaFromHtml,
@@ -59,9 +61,10 @@ export function stampRosterWorld(characters, world) {
 
 /**
  * The one-character roster of a hidden roster, built from the profile meta:
- * Bible shows that character's class and item level but no roster or combat score.
+ * Bible omits sibling alts, while keeping this character's class, item level,
+ * server, and header combat power when present.
  * @param {string} name - the character looked up
- * @param {object} meta - fetchCharacterMeta result (classId, itemLevel, world)
+ * @param {object} meta - fetchCharacterMeta / parseCharacterMetaFromHtml result
  * @param {number|null} [itemLevel=meta.itemLevel] - item level to record
  * @returns {object[]} one roster record, stamped with the meta's world
  */
@@ -70,7 +73,7 @@ export function buildHiddenRosterRecords(name, meta, itemLevel = meta?.itemLevel
     name,
     classId: meta?.classId || '',
     itemLevel: itemLevel || 0,
-    combatScore: '',
+    combatScore: normalizeCombatScore(meta?.combatScore),
   }], meta?.world);
 }
 
@@ -153,7 +156,11 @@ async function buildRosterCharactersOnce(name, options) {
       // The server is a property of the roster, not of each character, so
       // it is read once and stamped onto every record · that is the shape
       // upsertRosterSnapshots stores and every card reads back.
-      targetMeta = parseCharacterMetaFromHtml(html) || null;
+      const parsedMeta = parseCharacterMetaFromHtml(html) || null;
+      const pageName = extractPageCharacterName(document);
+      targetMeta = parsedMeta
+        ? (isValidCharacterName(pageName) ? { ...parsedMeta, name: pageName } : parsedMeta)
+        : null;
       const world = targetMeta?.world || '';
       const rosterChars = stampRosterWorld(
         await parseRosterCharactersFromHtml(html, document),
@@ -182,10 +189,17 @@ async function buildRosterCharactersOnce(name, options) {
         // bible) collapse to one.
         allCharacters = [...new Set(rosterChars.map((c) => c.name))];
       } else if (hiddenRosterFallback && !isCharacterNotFoundHtml(html)) {
+        // Reuse profile meta already parsed from the /roster HTML when it
+        // matches the queried character, avoiding a second round-trip.
+        const preloadedMeta = targetMeta && (
+          !targetMeta.name || normalizeNameKey(targetMeta.name) === normalizeNameKey(name)
+        )
+          ? targetMeta
+          : null;
         // fetchCharacterMeta returns null both for an unknown name and for a
         // failed read; its per-request results tell the two apart.
         let metaFailure = null;
-        const meta = await fetchCharacterMeta(name, {
+        const meta = preloadedMeta || await fetchCharacterMeta(name, {
           ...options,
           onMetaFetchResult: (result) => {
             options.onMetaFetchResult?.(result);
@@ -199,6 +213,8 @@ async function buildRosterCharactersOnce(name, options) {
           hasValidRoster = true;
           rosterVisibility = 'hidden';
           targetItemLevel = meta.itemLevel ?? await inferHiddenRosterItemLevel(name, options);
+          targetCombatScore = normalizeCombatScore(meta.combatScore) || null;
+          targetClassName = meta.classId ? getClassName(meta.classId) : null;
           allCharacters = [name];
           rosterCharacters = buildHiddenRosterRecords(name, meta, targetItemLevel);
         }

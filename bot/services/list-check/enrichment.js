@@ -83,13 +83,46 @@ function selectStaleSnapshotItems(results, { now = Date.now(), workerOnline = fa
     .map(({ item }) => item);
 }
 
+function extractExactHiddenMeta(roster, name) {
+  const meta = roster?.targetMeta;
+  if (!meta) return null;
+  if (normalizeNameKey(meta.name) !== normalizeNameKey(name)) return null;
+  const itemLevel = Number(meta.itemLevel) || 0;
+  const classId = String(meta.classId || '').trim();
+  if (!classId || !(itemLevel > 0)) return null;
+  return {
+    name: normalizeCharacterName(meta.name) || name,
+    classId,
+    itemLevel,
+    combatScore: normalizeCombatScore(meta.combatScore),
+    world: String(meta.world || '').trim(),
+  };
+}
+
+function queueRosterSiblingSnapshots(targetMap, rosterCharacters, rosterName, { skipKey = '' } = {}) {
+  for (const character of rosterCharacters || []) {
+    const charName = String(character?.name || '').trim();
+    const key = normalizeNameKey(charName);
+    if (!key || key === skipKey || targetMap.has(key)) continue;
+    targetMap.set(key, {
+      name: charName,
+      classId: String(character?.classId || '').trim(),
+      itemLevel: character?.itemLevel,
+      combatScore: normalizeCombatScore(character?.combatScore),
+      world: String(character?.world || '').trim(),
+      rosterName,
+    });
+  }
+}
+
 /**
  * Stats for one exact name: the roster page through the worker when it is
- * online, else Bible's name search. A near match is never taken.
+ * online, else Bible's name search. A near match is never taken. Visible
+ * roster fetches also return sibling records so one lookup refreshes the whole
+ * roster's snapshots without extra network requests.
  * @param {string} name - checked name
  * @param {{online: boolean, searchOptions: Function, lookupTimeoutMs: number}} route
- * @returns {Promise<object|null>} classId, itemLevel and, from a roster page,
- *   combatScore and world; null when Bible lists no such name
+ * @returns {Promise<{match: object, siblings: object[], rosterName: string}|null>}
  */
 async function fetchExactStats(name, { online, searchOptions, lookupTimeoutMs }) {
   const isName = (candidate) => normalizeNameKey(candidate) === normalizeNameKey(name);
@@ -102,12 +135,26 @@ async function fetchExactStats(name, { online, searchOptions, lookupTimeoutMs })
       console.warn(`[listcheck] Stale refresh worker lookup threw for ${name}, using search: ${err.message}`);
       return null;
     });
-    const record = roster?.hasValidRoster ? roster.rosterCharacters?.find((c) => isName(c.name)) : null;
-    if (record) return record;
+    if (roster?.hasValidRoster) {
+      const record = roster.rosterCharacters?.find((c) => isName(c.name)) || null;
+      if (record) {
+        return {
+          match: record,
+          siblings: roster.rosterCharacters || [],
+          rosterName: record.name || name,
+        };
+      }
+    }
+    const hiddenMeta = extractExactHiddenMeta(roster, name);
+    if (hiddenMeta) {
+      return { match: hiddenMeta, siblings: [], rosterName: '' };
+    }
   }
   const suggestions = await fetchNameSuggestions(name, searchOptions());
   const match = suggestions?.find((suggestion) => isName(suggestion.name));
-  return match ? { classId: match.cls, itemLevel: match.itemLevel } : null;
+  return match
+    ? { match: { classId: match.cls, itemLevel: match.itemLevel }, siblings: [], rosterName: '' }
+    : null;
 }
 
 // Stats only: the name, how its identity was verified and its alts stay as the
@@ -130,23 +177,68 @@ function applyStaleRefresh(item, { classId, itemLevel, combatScore, world }) {
 
 /**
  * Refresh and save the stats of stale checked names. A name Bible no longer
- * lists keeps its old stats, and a later check tries it again.
+ * lists keeps its old stats, and a later check tries it again. When a visible
+ * roster is fetched via the worker, all sibling snapshots are saved together
+ * and reused for other results from the same roster in this batch.
  * @param {object[]} items - from selectStaleSnapshotItems
  * @param {{online: boolean, searchOptions: Function, lookupTimeoutMs: number, concurrency: number}} route
+ * @param {{allResults?: object[], prefetchedByKey?: Map<string, object>}} [options]
  * @returns {Promise<void>}
  */
-async function refreshStaleSnapshots(items, route) {
+async function refreshStaleSnapshots(items, route, { allResults = [], prefetchedByKey = new Map() } = {}) {
   if (items.length === 0) return;
-  const refreshed = [];
+  const fetchedByKey = new Map(prefetchedByKey);
+  const toSaveByKey = new Map();
+  const refreshedKeys = new Set();
+
   await mapWithConcurrency(items, route.concurrency, async (item) => {
     try {
-      const fresh = await fetchExactStats(item.name, route);
-      if (fresh) refreshed.push(applyStaleRefresh(item, fresh));
+      const itemKey = normalizeNameKey(item.name);
+      const cached = fetchedByKey.get(itemKey);
+      if (cached) {
+        const merged = applyStaleRefresh(item, cached);
+        toSaveByKey.set(itemKey, cached.rosterName ? { ...merged, rosterName: cached.rosterName } : merged);
+        refreshedKeys.add(itemKey);
+        return;
+      }
+      const fetched = await fetchExactStats(item.name, route);
+      if (!fetched?.match) return;
+      if (fetched.siblings.length > 0) {
+        for (const sibling of fetched.siblings) {
+          const sibKey = normalizeNameKey(sibling?.name);
+          if (sibKey && !fetchedByKey.has(sibKey)) {
+            fetchedByKey.set(sibKey, { ...sibling, rosterName: fetched.rosterName });
+          }
+        }
+        queueRosterSiblingSnapshots(toSaveByKey, fetched.siblings, fetched.rosterName, { skipKey: itemKey });
+      }
+      const merged = applyStaleRefresh(item, fetched.match);
+      toSaveByKey.set(itemKey, fetched.rosterName ? { ...merged, rosterName: fetched.rosterName } : merged);
+      refreshedKeys.add(itemKey);
     } catch (err) {
       console.warn(`[listcheck] Stale snapshot refresh skipped for ${item.name}: ${err.message}`);
     }
   });
-  await saveRosterSnapshotsBestEffort(refreshed, '', { label: '[listcheck]' });
+
+  // Propagate freshly fetched sibling stats to other already-resolved items in
+  // the same check batch so the rendered card matches what was just persisted.
+  for (const other of allResults) {
+    const key = normalizeNameKey(other?.name);
+    if (!key || refreshedKeys.has(key) || !other.snapClassId || !other.snapItemLevel) continue;
+    const sibling = fetchedByKey.get(key);
+    if (!sibling) continue;
+    const existingSave = toSaveByKey.get(key);
+    const merged = applyStaleRefresh(other, sibling);
+    if (existingSave) {
+      toSaveByKey.set(key, {
+        ...existingSave,
+        ...merged,
+        rosterName: existingSave.rosterName || '',
+      });
+    }
+  }
+
+  await saveRosterSnapshotsBestEffort([...toSaveByKey.values()], '', { label: '[listcheck]' });
 }
 
 export async function enrichListCheckResults(
@@ -176,6 +268,7 @@ export async function enrichListCheckResults(
   const enrichStartedAt = Date.now();
   const mode = health.online ? 'worker-meta' : 'search-direct';
   const pendingSnapshots = new Map();
+  const prefetchedSiblingsByKey = new Map();
   const lookupContext = suggestionContext || createNameSuggestionContext({
     cache: suggestionCache,
     maxNetworkLookups: config.listcheckSuggestionLookupBudget,
@@ -194,13 +287,13 @@ export async function enrichListCheckResults(
   if (itemsNeedingEnrichment.length === 0) {
     // Only stale stats to refresh: no name gets resolved, so the party-level
     // corrections below stay as they were without this refresh.
-    await refreshStaleSnapshots(staleItems, staleRoute);
+    await refreshStaleSnapshots(staleItems, staleRoute, { allResults: results });
     return { correctionApplied: false, correctionMs: 0 };
   }
 
   function applyEnrichment(
     item,
-    { classId, itemLevel, combatScore, world = '' },
+    { classId, itemLevel, combatScore, world = '', rosterName = '' },
     verificationSource,
   ) {
     const cleanedCombatScore = normalizeCombatScore(combatScore);
@@ -226,6 +319,7 @@ export async function enrichListCheckResults(
       // safe either way: upsertRosterSnapshots skips empty values rather
       // than blanking a server an earlier scrape already stored.
       world,
+      ...(rosterName ? { rosterName } : {}),
     });
   }
 
@@ -341,8 +435,17 @@ export async function enrichListCheckResults(
 
         // Important: this fallback is intentionally direct. Passing
         // viaWorker:true here would send the retry back through the route that
-        // just failed.
+        // just failed. Hidden-roster pages still carry the queried character's
+        // header stats (class, ilvl, CP, server), so reuse them before falling
+        // back to search-direct.
         if (!roster || !roster.hasValidRoster) {
+          const hiddenMeta = extractExactHiddenMeta(roster, item.name);
+          if (hiddenMeta) {
+            if (hiddenMeta.name !== item.name) item.name = hiddenMeta.name;
+            applyEnrichment(item, hiddenMeta, 'bible-roster');
+            workerResolved += 1;
+            return LOOKUP_RESOLVED;
+          }
           return applyPrimarySearchEnrichment(item);
         }
 
@@ -365,6 +468,7 @@ export async function enrichListCheckResults(
           return applyPrimarySearchEnrichment(item);
         }
 
+        const itemKey = normalizeNameKey(item.name);
         applyEnrichment(item, {
           classId,
           itemLevel: rosterItemLevel,
@@ -373,9 +477,18 @@ export async function enrichListCheckResults(
           // belongs to the roster · the first one answers when the
           // queried name is not itself in the parsed list.
           world: targetRecord?.world || roster.rosterCharacters?.[0]?.world || '',
+          rosterName: item.name,
         }, 'bible-roster');
+        if (roster.rosterVisibility === 'visible' && Array.isArray(roster.rosterCharacters)) {
+          queueRosterSiblingSnapshots(pendingSnapshots, roster.rosterCharacters, item.name, { skipKey: itemKey });
+          for (const sibling of roster.rosterCharacters) {
+            const sibKey = normalizeNameKey(sibling?.name);
+            if (sibKey && sibKey !== itemKey && !prefetchedSiblingsByKey.has(sibKey)) {
+              prefetchedSiblingsByKey.set(sibKey, { ...sibling, rosterName: item.name });
+            }
+          }
+        }
         if (roster.rosterVisibility === 'visible' && Array.isArray(roster.allCharacters)) {
-          const itemKey = normalizeNameKey(item.name);
           item.discoveredAlts = roster.allCharacters.filter(
             (name) => normalizeNameKey(name) !== itemKey
           );
@@ -406,10 +519,33 @@ export async function enrichListCheckResults(
     },
   );
 
+  // Propagate freshly fetched visible-roster siblings to already-cached
+  // items in this batch (excluding stale items, which refreshStaleSnapshots
+  // merges below using the same prefetched map) while preserving higher ilvl.
+  const staleItemSet = new Set(staleItems);
+  const enrichedItemSet = new Set(itemsNeedingEnrichment);
+  for (const other of results) {
+    if (staleItemSet.has(other) || enrichedItemSet.has(other)) continue;
+    if (!other.snapClassId || !other.snapItemLevel) continue;
+    const key = normalizeNameKey(other.name);
+    const sibling = prefetchedSiblingsByKey.get(key);
+    if (!sibling) continue;
+    const merged = applyStaleRefresh(other, sibling);
+    pendingSnapshots.set(key, sibling.rosterName ? { ...merged, rosterName: sibling.rosterName } : merged);
+  }
+  // Drop stale keys from pendingSnapshots so refreshStaleSnapshots owns their
+  // merged write (preserving higherItemLevel) without duplicate bulkWrite ops.
+  for (const staleItem of staleItems) {
+    pendingSnapshots.delete(normalizeNameKey(staleItem.name));
+  }
+
   // Stale items are disjoint from newly enriched items, so persisting the fresh
   // snapshots overlaps safely with stale-snapshot refreshes.
   await Promise.all([
-    refreshStaleSnapshots(staleItems, staleRoute),
+    refreshStaleSnapshots(staleItems, staleRoute, {
+      allResults: results,
+      prefetchedByKey: prefetchedSiblingsByKey,
+    }),
     // The current response uses the in-memory metadata either way; a later
     // request retries a failed write.
     saveRosterSnapshotsBestEffort([...pendingSnapshots.values()], '', { label: '[listcheck]' }),

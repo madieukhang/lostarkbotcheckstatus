@@ -215,3 +215,147 @@ test('when the worker is online, a complete snapshot from this week stays untouc
   assert.deepEqual(fetchedUrls, []);
   assert.deepEqual(writes, []);
 });
+
+function multiCharRosterPageHtml({ pageName, world, characters }) {
+  const cards = characters.map(({ name, ilvl, score }) =>
+    `<a href="/character/NA/${encodeURIComponent(name)}"><div class="text-lg font-semibold">${name}`
+    + `<span>${ilvl}</span><span>${score}</span></div></a>`).join('');
+  const payload = characters.map(({ name, classId, ilvl, rawScore, estimate = true }, idx) =>
+    `{id:${idx + 1},name:"${name}",class:"${classId}",ilvl:${ilvl},combatPower:{id:1,score:${rawScore}},combatPowerIsEstimate:${estimate}}`).join(',');
+  const first = characters[0];
+  return `<!doctype html><html><head><title>${pageName} (NA) | lostark.bible</title></head><body>`
+    + `${cards}<script>header:{rosterLevel:200,stronghold:{level:70,name:"Keep"},world:"${world}",class:"${first.classId}",ilvl:${first.ilvl}},`
+    + `roster:[${payload}]</script></body></html>`;
+}
+
+function hiddenRosterPageHtml({ name, classId, ilvl, rawScore, world }) {
+  return `<!doctype html><html><head><title>${name} (NA) | lostark.bible</title></head><body>`
+    + `<h1>${name}</h1><script>header:{rosterLevel:210,stronghold:{level:70,name:"Secret"},`
+    + `world:"${world}",class:"${classId}",ilvl:${ilvl},`
+    + `maxCombatPower:{id:2,score:${rawScore}},estimatedMaxCombatPower:{id:2,score:${rawScore}}},`
+    + `roster:[]</script></body></html>`;
+}
+
+test('stale refresh via worker saves all sibling CP snapshots and updates in-batch siblings without extra fetches', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t, {
+    Mainchar: multiCharRosterPageHtml({
+      pageName: 'Mainchar',
+      world: 'Thaemine',
+      characters: [
+        { name: 'Mainchar', classId: 'bard', ilvl: '1760', score: '≈5200.5', rawScore: 5200.5 },
+        { name: 'Freshalt', classId: 'blade', ilvl: '1740', score: '≈4100.25', rawScore: 4100.25 },
+        { name: 'Offlinealt', classId: 'warlord', ilvl: '1710', score: '2900', rawScore: 2900, estimate: false },
+      ],
+    }),
+  });
+  const staleMain = checkedName('Mainchar', 10, 1740, { snapCombatScore: '4300', snapWorld: 'Thaemine' });
+  const freshAlt = checkedName('Freshalt', 2, 1730, {
+    snapClassId: 'blade',
+    snapClassName: 'Deathblade',
+    snapCombatScore: '3600',
+    snapWorld: 'Thaemine',
+  });
+
+  await enrichListCheckResults([staleMain, freshAlt]);
+
+  assert.equal(fetchedUrls.length, 1);
+  assert.equal(staleMain.snapItemLevel, 1760);
+  assert.equal(staleMain.snapCombatScore, '≈5200.5');
+  assert.equal(freshAlt.snapItemLevel, 1740);
+  assert.equal(freshAlt.snapCombatScore, '≈4100.25');
+  const byName = new Map(writes.map((row) => [row.name, row]));
+  assert.equal(writes.length, 3);
+  assert.equal(byName.get('Mainchar')?.combatScore, '≈5200.5');
+  assert.equal(byName.get('Freshalt')?.combatScore, '≈4100.25');
+  assert.equal(byName.get('Offlinealt')?.combatScore, '2900');
+  assert.equal(byName.get('Offlinealt')?.world, 'Thaemine');
+});
+
+test('thin hidden-roster snapshot upgrades to full ilvl, CP, and server from header without search fallback', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t, {
+    Hiddenace: hiddenRosterPageHtml({
+      name: 'Hiddenace',
+      classId: 'yinyangshi',
+      ilvl: 1770,
+      rawScore: 4820.75,
+      world: 'Vairgrys',
+    }),
+  });
+  const thinHidden = checkedName('Hiddenace', 2, 1740, {
+    snapClassId: 'yinyangshi',
+    snapClassName: 'Artist',
+    snapCombatScore: '',
+    snapWorld: '',
+  });
+
+  await enrichListCheckResults([thinHidden]);
+
+  assert.equal(fetchedUrls.length, 1, 'hidden roster header meta must not fall back to search-direct');
+  assert.equal(thinHidden.snapItemLevel, 1770);
+  assert.equal(thinHidden.snapCombatScore, '≈4820.75');
+  assert.equal(thinHidden.snapWorld, 'Vairgrys');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].combatScore, '≈4820.75');
+  assert.equal(writes[0].world, 'Vairgrys');
+});
+
+test('online worker enrichment saves whole visible rosters and reuses prefetched stats for stale siblings', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t, {
+    Newmain: multiCharRosterPageHtml({
+      pageName: 'Newmain',
+      world: 'Thaemine',
+      characters: [
+        { name: 'Newmain', classId: 'bard', ilvl: '1765', score: '≈5500.1', rawScore: 5500.1 },
+        { name: 'Stalealt', classId: 'blade', ilvl: '1745', score: '≈4321.5', rawScore: 4321.5 },
+        { name: 'Extraalt', classId: 'warlord', ilvl: '1700', score: '2600', rawScore: 2600, estimate: false },
+      ],
+    }),
+  });
+  const uncachedMain = { name: 'Newmain', snapClassId: '', snapClassName: '', snapItemLevel: 0, snapCombatScore: '', discoveredAlts: [] };
+  const staleAlt = checkedName('Stalealt', 12, 1720, {
+    snapClassId: 'blade',
+    snapClassName: 'Deathblade',
+    snapCombatScore: '3500',
+    snapWorld: 'Thaemine',
+  });
+
+  await enrichListCheckResults([uncachedMain, staleAlt]);
+
+  assert.equal(fetchedUrls.length, 1, 'stale sibling already scraped with Newmain must not trigger a second fetch');
+  assert.equal(uncachedMain.snapCombatScore, '≈5500.1');
+  assert.equal(staleAlt.snapItemLevel, 1745);
+  assert.equal(staleAlt.snapCombatScore, '≈4321.5');
+  const byName = new Map(writes.map((row) => [row.name, row]));
+  assert.equal(writes.length, 3);
+  assert.equal(byName.get('Newmain')?.combatScore, '≈5500.1');
+  assert.equal(byName.get('Stalealt')?.combatScore, '≈4321.5');
+  assert.equal(byName.get('Extraalt')?.combatScore, '2600');
+  assert.equal(byName.get('Extraalt')?.rosterName, 'Newmain');
+});
+
+test('online worker enrichment extracts CP and server for hidden-roster characters from header meta', async (t) => {
+  const { fetchedUrls, writes } = mockOnlineWorkerRoster(t, {
+    Hiddennew: hiddenRosterPageHtml({
+      name: 'Hiddennew',
+      classId: 'valkyrie',
+      ilvl: 1755,
+      rawScore: 3910.4,
+      world: 'Thaemine',
+    }),
+  });
+  const uncachedHidden = { name: 'Hiddennew', snapClassId: '', snapClassName: '', snapItemLevel: 0, snapCombatScore: '', discoveredAlts: [] };
+
+  await enrichListCheckResults([uncachedHidden]);
+
+  assert.equal(fetchedUrls.length, 1);
+  assert.equal(uncachedHidden.identityVerified, true);
+  assert.equal(uncachedHidden.identityVerificationSource, 'bible-roster');
+  assert.equal(uncachedHidden.snapClassId, 'valkyrie');
+  assert.equal(uncachedHidden.snapItemLevel, 1755);
+  assert.equal(uncachedHidden.snapCombatScore, '≈3910.4');
+  assert.equal(uncachedHidden.snapWorld, 'Thaemine');
+  assert.deepEqual(uncachedHidden.discoveredAlts, []);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].combatScore, '≈3910.4');
+  assert.equal(writes[0].world, 'Thaemine');
+});

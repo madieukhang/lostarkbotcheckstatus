@@ -42,7 +42,7 @@ export async function upsertRosterSnapshots(
       const name = String(record?.name || '').trim();
       if (!name) return null;
       const set = {
-        rosterName: String(rosterName || name).trim(),
+        rosterName: String(record?.rosterName || rosterName || name).trim(),
         updatedAt: now,
       };
       // Stats are only written when known · a lookup that could not read one
