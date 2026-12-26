@@ -27,6 +27,7 @@ export {
   buildDecidedApprovalPayload,
   buildApprovalResultRow,
   buildApprovalRetryRow,
+  buildSupersededApprovalMessage,
 } from './approvalCards.js';
 export {
   getListContext,

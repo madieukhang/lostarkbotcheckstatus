@@ -1,5 +1,7 @@
 # Changelog
 
+- Auto-whitelist cards nobody answers within 24 hours are sent again on days 1 and 2, then every 7 days, until an approver decides or the logs are 30 days old. A card sent again says which one it is, and the previous one loses its buttons.
+
 - Approval cards: the live roster read before the approver DM keeps to 8 seconds in total. A hidden roster takes up to four requests, and each one used to restart the limit, which could hold a card, or an auto-whitelist batch, for much longer.
 
 - `cloud/`: vite 8.3.4 to 8.4.6 in the lockfile (GHSA-p4f5-76q4-ffq7). It is test tooling and is not part of the Worker bundle.

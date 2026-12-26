@@ -405,7 +405,10 @@ export function buildListAddApprovalEmbed(guild, payload, options = {}) {
   const editedByLine = !options.forRequester && payload.editedByDisplayName
     ? `\n-# ✏️ ${t('dialogue.approval.editedBy', lang, { name: escapeEmbedText(payload.editedByDisplayName) })}`
     : '';
-  const heroLine = `${view.hero(context)}${editedByLine}`;
+  const resentLine = payload.autoSendCount > 1
+    ? `\n-# 🔁 ${t('dialogue.approval.artist.resent', lang, { count: payload.autoSendCount })}`
+    : '';
+  const heroLine = `${view.hero(context)}${resentLine}${editedByLine}`;
 
   // The Scope field carries the scope, so the hero line does not repeat it.
   const showListField = view.showsList || options.showDecidedList === true;
@@ -568,6 +571,7 @@ function localizeApprovalResultLabel(actionLabel, lang) {
     Blocked: 'common.actions.blocked',
     'Kept Existing': 'common.actions.keptExisting',
     'Added to History': 'common.actions.addedToHistory',
+    Superseded: 'common.actions.superseded',
   };
   const key = keyByLabel[actionLabel];
   return key ? t(key, lang) : actionLabel;
@@ -589,4 +593,14 @@ export function buildApprovalRetryRow(action, requestId, lang = 'en') {
     .setCustomId(`${action}:${requestId}`)
     .setLabel(t('dialogue.approval.flow.retry', lang))
     .setStyle(ButtonStyle.Secondary));
+}
+
+/**
+ * The edit for an unanswered auto-whitelist card that a newer one replaces:
+ * one disabled button takes the place of its actions and the embed stays.
+ * @param {string} lang - the approver's language
+ * @returns {{components: ActionRowBuilder[]}} the message edit
+ */
+export function buildSupersededApprovalMessage(lang) {
+  return { components: [buildApprovalResultRow('Superseded', lang)] };
 }

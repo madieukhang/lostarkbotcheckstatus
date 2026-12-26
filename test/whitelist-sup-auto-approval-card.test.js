@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   buildDecidedApprovalPayload,
   buildListAddApprovalEmbed,
-} from '../bot/handlers/list/helpers.js';
+  buildSupersededApprovalMessage,
+} from '../bot/handlers/list/approvalCards.js';
 import { buildBroadcastPayload } from '../bot/handlers/list/services/broadcasts.js';
 import { buildListAddApprovalActionRow } from '../bot/handlers/list/services/approvals.js';
 import { t } from '../bot/services/i18n/index.js';
@@ -440,4 +441,25 @@ test('public auto-whitelist and near-miss cards append the VN calendar date afte
     requesterOf(buildListAddApprovalEmbed(OWNER_GUILD, splitDays, { lang: 'jp' }), 'jp'),
     'Artist · 公開ログから送信（[G1](https://lostark.bible/logs/g1) · [G2](https://lostark.bible/logs/g2)）（12月14日、12月15日）',
   );
+});
+
+test('a card sent again says which one it is; the first card and a card without a count say nothing', () => {
+  const lineOf = (overrides, lang) => buildListAddApprovalEmbed(OWNER_GUILD, autoPayload(overrides), { lang })
+    .data.description.split('\n').find((line) => line.startsWith('-# 🔁'));
+
+  assert.equal(lineOf({}, 'vi'), undefined);
+  assert.equal(lineOf({ autoSendCount: 1 }, 'vi'), undefined);
+  assert.equal(lineOf({ autoSendCount: 2 }, 'vi'), '-# 🔁 Lần gửi thứ 2, các thẻ trước chưa ai trả lời');
+  assert.equal(lineOf({ autoSendCount: 4 }, 'en'), '-# 🔁 Card 4, nobody answered the earlier ones');
+  assert.equal(lineOf({ autoSendCount: 3 }, 'jp'), '-# 🔁 3回目の送信、これまでのカードは未回答');
+});
+
+test('a replaced card keeps its embed and trades its buttons for one disabled note, in the approver language', () => {
+  const labels = { vi: 'Đã có thẻ mới hơn', en: 'Newer card sent', jp: '新しいカードを送信済み' };
+  for (const [lang, label] of Object.entries(labels)) {
+    const message = buildSupersededApprovalMessage(lang);
+    assert.deepEqual(Object.keys(message), ['components'], 'the embed is left as it was');
+    const buttons = message.components.flatMap((row) => row.toJSON().components);
+    assert.deepEqual(buttons.map((button) => [button.label, button.disabled]), [[label, true]]);
+  }
 });

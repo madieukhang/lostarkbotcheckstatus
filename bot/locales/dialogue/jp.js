@@ -408,6 +408,7 @@ export default {
         local: 'Artist · Local Reader から送信',
       },
       footer: '下のボタンで承認または却下してくださいませ。却下された名前は {days} 日間、Artist から再提案されませんわ。',
+      resent: '{count}回目の送信、これまでのカードは未回答',
       decidedFooter: 'Artist の提案は決定済みですわ。',
       defaultReason: {
         variants: [

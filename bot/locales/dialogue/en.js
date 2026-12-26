@@ -510,6 +510,7 @@ export default {
         local: 'Artist · sent from Local Reader',
       },
       footer: 'Approve or reject below. Rejected names rest for {days} days before Artist proposes them again.',
+      resent: 'Card {count}, nobody answered the earlier ones',
       decidedFooter: 'Artist\'s proposal has been decided.',
       defaultReason: {
         variants: [

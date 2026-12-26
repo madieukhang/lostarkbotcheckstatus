@@ -432,6 +432,7 @@ export default {
         local: 'Artist · gửi qua từ Local Reader',
       },
       footer: 'Duyệt hoặc từ chối ở bên dưới. Nếu từ chối, Artist sẽ không đề xuất lại tên này trong {days} ngày.',
+      resent: 'Lần gửi thứ {count}, các thẻ trước chưa ai trả lời',
       decidedFooter: 'Đề xuất của Artist đã được chốt.',
       defaultReason: {
         variants: [
