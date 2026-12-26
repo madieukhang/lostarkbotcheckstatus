@@ -55,6 +55,11 @@ const pendingApprovalSchema = new mongoose.Schema({
     enum: ['', 'pass', 'near'],
     default: '',
   },
+  /** Auto-whitelist total send ordinal (1 on first send, 2+ on resends); omitted on manual requests */
+  autoSendCount: {
+    type: Number,
+    default: undefined,
+  },
   /** Auto-whitelist proposals only: each gate's 3-DPS buff averages, in tenths of a percent, for the card's buff table */
   autoGates: {
     type: [new mongoose.Schema({

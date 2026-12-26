@@ -38,12 +38,15 @@ import {
 import { getWhitelistSupAutoConfig } from './store.js';
 import { getGuildLanguage } from '../i18n/index.js';
 
-const PROPOSAL_LEASE_MS = 60_000;
+export const PROPOSAL_LEASE_MS = 60_000;
 const MAX_STORED_GATE_ENTRIES = 24;
-const GATE_PROGRESS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const GATE_PROGRESS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const RESEND_INITIAL_DELAY_MS = 24 * 60 * 60 * 1000 + 10 * 60 * 1000;
+export const RESEND_WEEKLY_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
+export const RESEND_FAST_SEND_LIMIT = 3;
 
 // Ordered proposal gates checked once every required gate of a raid is recorded.
-// First match wins: disabled/cooldown skips outrank budget deferrals.
+// First match wins: disabled/cooldown skips outrank awaiting_resend and budget deferrals.
 const PROPOSAL_GATE_RULES = Object.freeze([
   {
     matches: (ctx) => ctx.proposalTier === 'near' && !(ctx.nearMissMarginTenths > 0),
@@ -56,6 +59,11 @@ const PROPOSAL_GATE_RULES = Object.freeze([
     reason: 'near_miss_cooldown',
   },
   {
+    matches: (ctx) => ctx.awaitingResend,
+    status: 'skipped',
+    reason: 'awaiting_resend',
+  },
+  {
     matches: (ctx) => ctx.isHistorical && !ctx.canProposeHistorical,
     status: 'deferred',
     reason: 'historical_budget_exhausted',
@@ -66,6 +74,203 @@ const PROPOSAL_GATE_RULES = Object.freeze([
     reason: 'proposal_budget_exhausted',
   },
 ]);
+
+/**
+ * Compute the next resend timestamp after sending `sentCount` cards so far.
+ * Cards 1 and 2 wait 24h 10m; card 3 and onward wait 7 days.
+ * @param {number} sentCount - total cards sent including the one just delivered
+ * @param {Date} now - send timestamp
+ * @returns {Date}
+ */
+export function computeNextResendAt(sentCount, now) {
+  const delayMs = sentCount < RESEND_FAST_SEND_LIMIT
+    ? RESEND_INITIAL_DELAY_MS
+    : RESEND_WEEKLY_DELAY_MS;
+  return new Date(now.getTime() + delayMs);
+}
+
+/**
+ * Return the newest valid `clearedAt` epoch ms across stored auto gates, or null.
+ * @param {Array<object>} autoGates
+ * @returns {number | null}
+ */
+export function newestAutoGateClearedMs(autoGates) {
+  let newest = null;
+  for (const gate of autoGates || []) {
+    if (!gate?.clearedAt) continue;
+    const ms = new Date(gate.clearedAt).getTime();
+    if (Number.isFinite(ms) && ms > 0 && (newest === null || ms > newest)) {
+      newest = ms;
+    }
+  }
+  return newest;
+}
+
+/**
+ * Whether an unanswered proposal's underlying logs are older than 30 days.
+ * Counts from the newest `clearedAt` on its gates, falling back to `firstSentAt`.
+ * @param {object | null | undefined} unanswered
+ * @param {Date} now
+ * @returns {boolean}
+ */
+export function isUnansweredExpired(unanswered, now) {
+  if (!unanswered) return true;
+  const newestCleared = newestAutoGateClearedMs(unanswered.autoGates);
+  const firstSentMs = unanswered.firstSentAt ? new Date(unanswered.firstSentAt).getTime() : NaN;
+  const anchorMs = newestCleared ?? (Number.isFinite(firstSentMs) ? firstSentMs : NaN);
+  if (!Number.isFinite(anchorMs)) return true;
+  return now.getTime() - anchorMs > GATE_PROGRESS_RETENTION_MS;
+}
+
+/**
+ * Whether an incoming full clear during the resend wait should replace the stored
+ * unanswered card data: never weaker (near cannot replace pass) and never older.
+ * @param {object} existing - stored `unanswered` subdoc
+ * @param {{ proposalTier: 'pass'|'near', autoGates: object[], isHistorical: boolean, now: Date }} incoming
+ * @returns {boolean}
+ */
+export function shouldReplaceUnanswered(existing, { proposalTier, autoGates, isHistorical, now }) {
+  if (!existing) return false;
+  if (existing.tier === 'pass' && proposalTier === 'near') return false;
+
+  const existingCleared = newestAutoGateClearedMs(existing.autoGates);
+  const existingFirstSent = existing.firstSentAt ? new Date(existing.firstSentAt).getTime() : NaN;
+  const existingRefMs = existingCleared ?? (Number.isFinite(existingFirstSent) ? existingFirstSent : 0);
+
+  const incomingCleared = newestAutoGateClearedMs(autoGates);
+  if (incomingCleared !== null) {
+    return incomingCleared >= existingRefMs;
+  }
+  if (isHistorical) return false;
+  return now.getTime() >= existingRefMs;
+}
+
+/**
+ * Normalize delivered DM message references for persistence on `unanswered`.
+ * @param {Array<object>} dmMessages
+ * @returns {Array<{ approverId: string, channelId: string, messageId: string }>}
+ */
+export function normalizeDmMessageRefs(dmMessages) {
+  if (!Array.isArray(dmMessages)) return [];
+  return dmMessages
+    .filter((ref) => ref?.channelId && ref?.messageId)
+    .map(({ approverId, channelId, messageId }) => ({
+      approverId: String(approverId || ''),
+      channelId: String(channelId || ''),
+      messageId: String(messageId || ''),
+    }));
+}
+
+/**
+ * Build the PendingApproval payload shared by first-send proposals and resends.
+ * @param {object} args
+ * @returns {object}
+ */
+export function buildAutoWhitelistApprovalPayload({
+  requestId,
+  ownerGuildId = '',
+  supportName,
+  proposalTier,
+  autoGates,
+  raidLabel,
+  source,
+  reportedByDiscordId = '',
+  reasonLang,
+  autoSendCount = 1,
+  now,
+}) {
+  const normalizedSource = source === 'public' ? 'public' : 'local';
+  const sourceLabel = normalizedSource === 'public' ? 'Public log' : 'Local log';
+  const logsUrl = (autoGates || []).map((entry) => entry?.logsUrl).find(Boolean) || '';
+  const requesterId = /^\d{15,22}$/.test(String(reportedByDiscordId || '').trim())
+    ? String(reportedByDiscordId).trim()
+    : 'auto-whitelist';
+  const reason = proposalTier === 'near'
+    ? formatNearMissReason({ gates: autoGates, source: normalizedSource, lang: reasonLang })
+    : formatAutoWhitelistReason({ source: normalizedSource, lang: reasonLang });
+
+  return {
+    requestId,
+    guildId: ownerGuildId || '',
+    channelId: '',
+    type: 'white',
+    name: supportName,
+    reason,
+    autoProposalTier: proposalTier,
+    autoSendCount,
+    autoGates,
+    raid: raidLabel,
+    logsUrl,
+    imageUrl: '',
+    imageMessageId: '',
+    imageChannelId: '',
+    scope: 'global',
+    action: 'add',
+    source: normalizedSource === 'public' ? 'auto-whitelist-public' : 'auto-whitelist-local',
+    requestedByUserId: requesterId,
+    requestedByTag: `Auto-whitelist (${sourceLabel})`,
+    requestedByName: 'Auto-whitelist',
+    requestedByDisplayName: `Auto-whitelist (${sourceLabel})`,
+    createdAt: now,
+  };
+}
+
+/**
+ * Build list-collision, pending-approval, and owner-guild lookup helpers shared
+ * by the live submitter and the unanswered-card resender.
+ * @param {object} deps
+ * @returns {{ findExistingListCollision: Function, hasPendingWhitelistProposal: Function, resolveOwnerGuild: Function }}
+ */
+export function createAutoWhitelistGuards({ client = null, ownerGuildId = '', models = {} } = {}) {
+  const TrustedModel = models.TrustedUser || TrustedUser;
+  const BlacklistModel = models.Blacklist || Blacklist;
+  const WatchlistModel = models.Watchlist || Watchlist;
+  const WhitelistModel = models.Whitelist || Whitelist;
+  const PendingModel = models.PendingApproval || PendingApproval;
+
+  const collisionSources = [
+    { model: TrustedModel, reason: 'trusted' },
+    { model: BlacklistModel, reason: 'already_blacklisted' },
+    { model: WatchlistModel, reason: 'already_watchlisted' },
+    { model: WhitelistModel, reason: 'already_whitelisted' },
+  ];
+
+  async function findExistingListCollision(supportName) {
+    const query = buildNameRosterQuery([supportName]);
+    const hits = await Promise.all(
+      collisionSources.map(({ model }) =>
+        model.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean(),
+      ),
+    );
+    const matchIndex = hits.findIndex(Boolean);
+    return matchIndex >= 0 ? collisionSources[matchIndex].reason : null;
+  }
+
+  async function hasPendingWhitelistProposal(supportName) {
+    const exactRegex = new RegExp(`^${escapeRegex(supportName)}$`, 'i');
+    const existing = await PendingModel.findOne({
+      action: 'add',
+      type: 'white',
+      name: exactRegex,
+    }).select('_id').lean();
+    return Boolean(existing);
+  }
+
+  async function resolveOwnerGuild() {
+    if (!ownerGuildId || !client?.guilds) return null;
+    try {
+      return client.guilds.cache?.get(ownerGuildId) || await client.guilds.fetch(ownerGuildId);
+    } catch {
+      return null;
+    }
+  }
+
+  return {
+    findExistingListCollision,
+    hasPendingWhitelistProposal,
+    resolveOwnerGuild,
+  };
+}
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -267,50 +472,14 @@ export function createAutoWhitelistSubmitter({
     throw new Error('[whitelist-sup-auto] sendListAddApprovalToApprovers is required');
   }
 
-  const TrustedModel = models.TrustedUser || TrustedUser;
-  const BlacklistModel = models.Blacklist || Blacklist;
-  const WatchlistModel = models.Watchlist || Watchlist;
-  const WhitelistModel = models.Whitelist || Whitelist;
   const PendingModel = models.PendingApproval || PendingApproval;
   const StateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
   const NearMissBudgetModel = models.WhitelistSupAutoNearMissBudget || WhitelistSupAutoNearMissBudget;
-
-  const collisionSources = [
-    { model: TrustedModel, reason: 'trusted' },
-    { model: BlacklistModel, reason: 'already_blacklisted' },
-    { model: WatchlistModel, reason: 'already_watchlisted' },
-    { model: WhitelistModel, reason: 'already_whitelisted' },
-  ];
-
-  async function findExistingListCollision(supportName) {
-    const query = buildNameRosterQuery([supportName]);
-    const hits = await Promise.all(
-      collisionSources.map(({ model }) =>
-        model.findOne(query).collation(CASE_INSENSITIVE_COLLATION).select('_id').lean()
-      ),
-    );
-    const matchIndex = hits.findIndex(Boolean);
-    return matchIndex >= 0 ? collisionSources[matchIndex].reason : null;
-  }
-
-  async function hasPendingWhitelistProposal(supportName) {
-    const exactRegex = new RegExp(`^${escapeRegex(supportName)}$`, 'i');
-    const existing = await PendingModel.findOne({
-      action: 'add',
-      type: 'white',
-      name: exactRegex,
-    }).select('_id').lean();
-    return Boolean(existing);
-  }
-
-  async function resolveOwnerGuild() {
-    if (!ownerGuildId || !client?.guilds) return null;
-    try {
-      return client.guilds.cache?.get(ownerGuildId) || await client.guilds.fetch(ownerGuildId);
-    } catch {
-      return null;
-    }
-  }
+  const {
+    findExistingListCollision,
+    hasPendingWhitelistProposal,
+    resolveOwnerGuild,
+  } = createAutoWhitelistGuards({ client, ownerGuildId, models });
 
   async function processSingleCandidate(candidate, sharedConfig, batchContext) {
     const {
@@ -433,15 +602,43 @@ export function createAutoWhitelistSubmitter({
 
     const autoGates = toAutoGates(raidGates);
     const proposalTier = autoGates.some((entry) => entry.tier === 'near') ? 'near' : 'pass';
+    const activeUnanswered = updatedState?.unanswered && !isUnansweredExpired(updatedState.unanswered, now)
+      ? updatedState.unanswered
+      : null;
     const gateBlock = PROPOSAL_GATE_RULES.find((rule) => rule.matches({
       proposalTier,
       nearMissMarginTenths: sharedConfig.nearMissMarginTenths,
       nearMissCooldownActive,
+      awaitingResend: Boolean(activeUnanswered),
       isHistorical,
       canProposeHistorical,
       canProposePass,
     }));
     if (gateBlock) {
+      if (gateBlock.reason === 'awaiting_resend') {
+        if (shouldReplaceUnanswered(activeUnanswered, { proposalTier, autoGates, isHistorical, now })) {
+          // Guard with unanswered.firstSentAt so a concurrent approve/reject $unset
+          // cannot turn this $set into a half-populated unanswered subdocument.
+          await StateModel.updateOne(
+            { nameKey, 'unanswered.firstSentAt': { $exists: true } },
+            {
+              $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
+              $set: {
+                'unanswered.raid': raidLabel,
+                'unanswered.tier': proposalTier,
+                'unanswered.source': source,
+                'unanswered.reportedByDiscordId': reportedByDiscordId || '',
+                'unanswered.autoGates': autoGates,
+              },
+            },
+          );
+        } else {
+          await StateModel.updateOne(
+            { nameKey },
+            { $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } } },
+          );
+        }
+      }
       return recordLog({
         supportName,
         status: gateBlock.status,
@@ -498,37 +695,22 @@ export function createAutoWhitelistSubmitter({
         }
       }
 
-      const logsUrl = autoGates.map((entry) => entry.logsUrl).find(Boolean) || '';
       const requestId = randomUUID();
       const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
       const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
-      const requesterId = /^\d{15,22}$/.test(reportedByDiscordId) ? reportedByDiscordId : 'auto-whitelist';
-      const reason = proposalTier === 'near'
-        ? formatNearMissReason({ gates: autoGates, source, lang: reasonLang })
-        : formatAutoWhitelistReason({ source, lang: reasonLang });
-      const payload = {
+      const payload = buildAutoWhitelistApprovalPayload({
         requestId,
-        guildId: ownerGuildId || '',
-        channelId: '',
-        type: 'white',
-        name: supportName,
-        reason,
-        autoProposalTier: proposalTier,
+        ownerGuildId,
+        supportName,
+        proposalTier,
         autoGates,
-        raid: raidLabel,
-        logsUrl,
-        imageUrl: '',
-        imageMessageId: '',
-        imageChannelId: '',
-        scope: 'global',
-        action: 'add',
-        source: source === 'public' ? 'auto-whitelist-public' : 'auto-whitelist-local',
-        requestedByUserId: requesterId,
-        requestedByTag: `Auto-whitelist (${sourceLabel})`,
-        requestedByName: 'Auto-whitelist',
-        requestedByDisplayName: `Auto-whitelist (${sourceLabel})`,
-        createdAt: now,
-      };
+        raidLabel,
+        source,
+        reportedByDiscordId,
+        reasonLang,
+        autoSendCount: 1,
+        now,
+      });
 
       const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
       const delivery = await deliverAndPersistApproval({
@@ -565,7 +747,21 @@ export function createAutoWhitelistSubmitter({
           { nameKey },
           {
             $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
-            $set: { lastProposalRequestId: requestId, lastProposalAt: now },
+            $set: {
+              lastProposalRequestId: requestId,
+              lastProposalAt: now,
+              unanswered: {
+                raid: raidLabel,
+                tier: proposalTier,
+                source,
+                reportedByDiscordId: reportedByDiscordId || '',
+                autoGates,
+                sentCount: 1,
+                firstSentAt: now,
+                nextSendAt: computeNextResendAt(1, now),
+                lastDmMessages: normalizeDmMessageRefs(delivery?.deliveredDmMessages),
+              },
+            },
           },
         ),
         releaseLease(),

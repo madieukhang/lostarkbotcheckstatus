@@ -34,6 +34,38 @@ const gateProgressSchema = new mongoose.Schema({
   seenAt: { type: Date, default: Date.now },
 }, { _id: false });
 
+const unansweredGateSchema = new mongoose.Schema({
+  gate: { type: String, required: true },
+  brandTenths: { type: Number, required: true },
+  buffAtkTenths: { type: Number, required: true },
+  identityTenths: { type: Number, required: true },
+  identityZ2Tenths: { type: Number, default: null },
+  logsUrl: { type: String, default: '' },
+  clearedAt: { type: Date, default: undefined },
+  tier: { type: String, enum: ['', 'pass', 'near'], default: undefined },
+  branch: { type: String, enum: ['', 'primary', 'alt'], default: undefined },
+  thresholdsTenths: { type: thresholdsTenthsSchema, default: undefined },
+  shortfallHundredths: { type: Number, default: undefined },
+}, { _id: false });
+
+const unansweredDmMessageSchema = new mongoose.Schema({
+  approverId: { type: String, default: '' },
+  channelId: { type: String, default: '' },
+  messageId: { type: String, default: '' },
+}, { _id: false });
+
+const unansweredProposalSchema = new mongoose.Schema({
+  raid: { type: String, required: true },
+  tier: { type: String, enum: ['pass', 'near'], required: true },
+  source: { type: String, enum: ['local', 'public'], default: 'local' },
+  reportedByDiscordId: { type: String, default: '' },
+  autoGates: { type: [unansweredGateSchema], default: [] },
+  sentCount: { type: Number, required: true, min: 1 },
+  firstSentAt: { type: Date, required: true },
+  nextSendAt: { type: Date, required: true },
+  lastDmMessages: { type: [unansweredDmMessageSchema], default: [] },
+}, { _id: false });
+
 const whitelistSupAutoStateSchema = new mongoose.Schema({
   /** Lowercased canonical character name key */
   nameKey: {
@@ -67,6 +99,11 @@ const whitelistSupAutoStateSchema = new mongoose.Schema({
   lastProposalAt: {
     type: Date,
     default: null,
+  },
+  /** Unanswered proposal schedule for periodic resends until decided or logs age out */
+  unanswered: {
+    type: unansweredProposalSchema,
+    default: undefined,
   },
   /** Rejecting a proposal suppresses new proposals until this timestamp */
   rejectedUntil: {

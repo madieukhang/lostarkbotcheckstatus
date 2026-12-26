@@ -324,6 +324,7 @@ export async function stampSupportAutoRejectionCooldown(
         proposalInFlightUntil: null,
         gateProgress: [],
       },
+      $unset: { unanswered: '' },
     }),
   );
 }
@@ -353,8 +354,33 @@ export async function stampSupportAutoNearMissRejectionCooldown(
         nearMissRejectedUntil,
         proposalInFlightUntil: null,
       },
+      $unset: { unanswered: '' },
       // Drop only near-miss gates so passing gates in other raids stay eligible for a full pass.
       $pull: { gateProgress: { tier: 'near' } },
     }),
   );
+}
+
+/**
+ * Clear any pending resend schedule for a support after an approver answers
+ * (approve, watchlist approve, keep existing, or add to history).
+ * @param {string} name
+ * @param {{ StateModel?: object, connectDBFn?: Function }} [options]
+ * @returns {Promise<boolean>}
+ */
+export async function clearSupportAutoUnanswered(
+  name,
+  {
+    StateModel = WhitelistSupAutoState,
+    connectDBFn = connectDB,
+  } = {},
+) {
+  const nameKey = normalizeNameKey(name);
+  if (!nameKey) return false;
+  await connectDBFn();
+  await StateModel.updateOne(
+    { nameKey },
+    { $unset: { unanswered: '' } },
+  );
+  return true;
 }

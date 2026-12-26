@@ -23,6 +23,7 @@ import { registerCommands } from './command-registration.js';
 import config from '../config.js';
 import { getWhitelistSupAutoConfig } from '../services/whitelist-sup-auto/store.js';
 import { createAutoWhitelistSubmitter } from '../services/whitelist-sup-auto/submitter.js';
+import { startAutoWhitelistResend } from '../services/whitelist-sup-auto/resend.js';
 import { createApprovalServices } from '../handlers/list/services/approvals.js';
 import { startWhitelistSupAutoHttpServer } from '../services/whitelist-sup-auto/httpServer.js';
 import { readServerStatus } from '../monitor/stateStore.js';
@@ -47,6 +48,7 @@ export function startWhitelistSupAutoBridge(client, {
   createSubmitterFn = createAutoWhitelistSubmitter,
   createApprovalServicesFn = createApprovalServices,
   startHttpServerFn = startWhitelistSupAutoHttpServer,
+  startResendFn = startAutoWhitelistResend,
 } = {}) {
   const trimmed = String(secret || '').trim();
   if (!trimmed) {
@@ -64,6 +66,7 @@ export function startWhitelistSupAutoBridge(client, {
     // Proposals reach the approvers through the same DM sender as /la-list add.
     const {
       sendListAddApprovalToApprovers,
+      syncApproverDmMessages,
     } = createApprovalServicesFn({ client });
     const submitter = createSubmitterFn({
       client,
@@ -84,13 +87,29 @@ export function startWhitelistSupAutoBridge(client, {
       logger.warn('[whitelist-sup-auto] internal HTTP bridge did not start.');
       return null;
     }
+    const resendHandle = startResendFn({
+      client,
+      ownerGuildId,
+      sendListAddApprovalToApprovers,
+      syncApproverDmMessages,
+      getConfigFn,
+      logger,
+    });
     void handle.ready?.catch((err) => {
+      resendHandle?.stop?.();
       logger.error(
         '[whitelist-sup-auto] HTTP server failed to start (continuing without bridge):',
         err?.message || err,
       );
     });
-    return handle;
+    const stopServer = handle.stop?.bind(handle);
+    return {
+      ...handle,
+      stop: async () => {
+        resendHandle?.stop?.();
+        return stopServer?.();
+      },
+    };
   } catch (err) {
     logger.error(
       '[whitelist-sup-auto] HTTP server failed to initialize (continuing without bridge):',

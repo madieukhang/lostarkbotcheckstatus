@@ -23,6 +23,7 @@ import { buildDuplicateApprovalEmbed } from '../duplicate-ui.js';
 import { buildNoteHistoryButton } from '../notes/entryNotes.js';
 import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
 import {
+  clearSupportAutoUnanswered,
   stampSupportAutoNearMissRejectionCooldown,
   stampSupportAutoRejectionCooldown,
 } from '../../../services/whitelist-sup-auto/store.js';
@@ -43,6 +44,8 @@ import {
  *   when an approver rejects an auto-whitelist support proposal
  * @param {Function} [deps.onAutoWhitelistNearMissRejected] - stamps near-miss
  *   cooldown when an approver skips a near-miss proposal
+ * @param {Function} [deps.onAutoWhitelistCleared] - clears any pending resend
+ *   schedule when an approver accepts an auto-whitelist proposal
  * @returns {Function} handleListAddApprovalButton(interaction)
  */
 export function createListAddApprovalButtonHandler({
@@ -53,6 +56,7 @@ export function createListAddApprovalButtonHandler({
   findRosterSnapshot = async () => null,
   onAutoWhitelistRejected = stampSupportAutoRejectionCooldown,
   onAutoWhitelistNearMissRejected = stampSupportAutoNearMissRejectionCooldown,
+  onAutoWhitelistCleared = clearSupportAutoUnanswered,
 }) {
   return createApprovalDecisionHandler(async ({ interaction, action, requestId, lang, payload, claim }) => {
     const isWatchlistApprove = action === 'listadd_approvewatch';
@@ -93,7 +97,8 @@ export function createListAddApprovalButtonHandler({
     }
 
     if (!isApproveAction) {
-      await claim.complete();
+      // Stamp cooldown and clear unanswered before deleting PendingApproval so
+      // a concurrent resend run cannot slip into the gap between them.
       const cooldownPromise = isAutoWhitelistRequest(payload)
         ? Promise.resolve(
             (payload.autoProposalTier === 'near'
@@ -107,6 +112,7 @@ export function createListAddApprovalButtonHandler({
         cooldownPromise,
         findRosterSnapshot(payload.name),
       ]);
+      await claim.complete();
       const buildRejectedPayload = (targetLang) => buildDecidedApprovalPayload({
         client: interaction.client, payload, outcome: 'rejected', approver: interaction.user.tag, snapshot, lang: targetLang,
       });
@@ -177,11 +183,20 @@ export function createListAddApprovalButtonHandler({
         return;
       }
 
+      // Clear any unanswered resend schedule alongside reading the refreshed
+      // snapshot before deleting PendingApproval so neither a later removal
+      // nor a terminal failure leaves a stale resend behind.
+      const clearUnansweredPromise = isAutoWhitelistRequest(decisionPayload)
+        ? Promise.resolve(onAutoWhitelistCleared(decisionPayload.name)).catch((err) => {
+            console.warn('[whitelist-sup-auto] Failed to clear unanswered resend state:', err?.message || err);
+          })
+        : Promise.resolve();
+      const [, snapshot] = await Promise.all([
+        clearUnansweredPromise,
+        findRosterSnapshot(decisionPayload.name),
+      ]);
       // Success or non-duplicate error · clean up
       await claim.complete();
-
-      // Read after the executor, which saves the roster it fetched.
-      const snapshot = await findRosterSnapshot(decisionPayload.name);
       const buildCompletedPayload = (targetLang) => buildDecidedApprovalPayload({
         client: interaction.client,
         payload: decisionPayload,
