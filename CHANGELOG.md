@@ -1,5 +1,7 @@
 # Changelog
 
+- `/la-whitelist-sup-auto`: panel buttons, forms and the near-miss dropdown acknowledge the click before any database read, and the edit form loads its language and saved values together.
+
 - Auto-whitelist submitter: a card that reached the approvers is always reported as proposed, even when the state clean-up after it fails, so RaidManage counts it against its budget; the list, pending-card and cooldown checks of a support now run together.
 
 - Raid choices: `Act4 Hard` is no longer offered for new entries (list forms, `/la-list` autocomplete, multiadd workbook); existing entries and older workbooks keep it. The workbook's first example row now uses `Belgardin Hard`.

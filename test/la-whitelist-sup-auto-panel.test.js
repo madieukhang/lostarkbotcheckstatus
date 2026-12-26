@@ -84,11 +84,11 @@ function makeStore(initial = makeConfig()) {
   };
 }
 
-function makeHandlers(store, { canEdit = (userId) => userId === OFFICER } = {}) {
+function makeHandlers(store, { canEdit = (userId) => userId === OFFICER, getLang = async () => 'en' } = {}) {
   return createWhitelistSupAutoHandlers({
     ...store,
     canEdit,
-    getLang: async () => 'en',
+    getLang,
     ownerGuildId: OWNER_GUILD,
   });
 }
@@ -248,6 +248,41 @@ test('the refresh button redraws the panel from the shared config and writes not
   assert.deepEqual(thresholdLines(payload)[2].match(/\d+(?=%`)/g), ['97', '91', '70'], 'another officer\'s change shows up');
   assert.equal(idsOf(payload)[1][0], 'wlsupauto:toggle:off');
   assert.deepEqual(store.state.writes, []);
+});
+
+test('every control that redraws the panel acknowledges the click before it reads the language', async () => {
+  const { inputs } = WHITELIST_SUP_AUTO_IDS;
+  const controls = [
+    ...['toggle:on', 'alt:on', 'reset', 'reset-confirm', 'reset-cancel', 'refresh'].map((id) => ['handleButton', { customId: `wlsupauto:${id}` }]),
+    ['handleModal', {
+      customId: 'wlsupauto-modal:Artist',
+      inputs: { [inputs.brand]: '95', [inputs.buffAtk]: '91', [inputs.identity]: '70' },
+    }],
+    ['handleSelect', { customId: MARGIN_SELECT, values: ['10'] }],
+  ];
+  for (const [handler, options] of controls) {
+    const interaction = makeInteraction(options);
+    const handlers = makeHandlers(makeStore(), {
+      getLang: async () => { interaction.calls.push(['getLang']); return 'en'; },
+    });
+    await handlers[handler](interaction);
+    assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'getLang', 'editReply'], options.customId);
+  }
+});
+
+test('the edit form reads the language and the saved thresholds together', { timeout: 2_000 }, async () => {
+  const store = makeStore();
+  let configStarted;
+  const started = new Promise((resolve) => { configStarted = resolve; });
+  const { getConfig } = store;
+  // The language arrives only once the config read is under way.
+  const handlers = makeHandlers(
+    { ...store, getConfig: () => { configStarted(); return getConfig(); } },
+    { getLang: async () => { await started; return 'en'; } },
+  );
+  const interaction = makeInteraction({ customId: 'wlsupauto:edit:Artist' });
+  await handlers.handleButton(interaction);
+  assert.deepEqual(interaction.calls.map(([name]) => name), ['showModal']);
 });
 
 test('a class button opens the form without writing', async () => {

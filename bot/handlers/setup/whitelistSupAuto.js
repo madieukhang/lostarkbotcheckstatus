@@ -407,31 +407,32 @@ export function createWhitelistSupAutoHandlers({
     { key: 'approverOnly', refuses: (interaction) => !canEdit(interaction.user.id) },
   ];
 
-  function findRefusal(interaction, lang) {
+  const langOf = (interaction) => getLang(interaction.user.id);
+
+  // Answers a refusal privately and returns true. The rules read memory only,
+  // so an allowed click reaches its acknowledgement without a database read.
+  async function turnAway(interaction, refuse) {
     const rule = ACCESS_RULES.find(({ refuses }) => refuses(interaction));
-    return rule ? { kind: NoticeKind.GUARD, ...text(rule.key, lang) } : null;
+    if (!rule) return false;
+    await refuse(interaction, { kind: NoticeKind.GUARD, ...text(rule.key, await langOf(interaction)) });
+    return true;
   }
 
-  // The caller's language, or null after a refusal was answered privately.
-  async function admit(interaction, refuse) {
-    const lang = await getLang(interaction.user.id);
-    const refusal = findRefusal(interaction, lang);
-    if (!refusal) return lang;
-    await refuse(interaction, refusal);
-    return null;
+  async function showPanel(interaction, readConfig, options) {
+    const [panelConfig, lang] = await Promise.all([readConfig(), langOf(interaction)]);
+    await editPayload(interaction, buildWhitelistSupAutoPanel(panelConfig, lang, options));
   }
 
-  // Both redraws acknowledge the button first, since the database call can
+  // Both redraws acknowledge the button first, since a database call can
   // outlast Discord's three-second window.
-  async function redraw(interaction, lang, options) {
+  async function redraw(interaction, options) {
     await deferUpdate(interaction);
-    await editPayload(interaction, buildWhitelistSupAutoPanel(await getConfig(), lang, options));
+    await showPanel(interaction, getConfig, options);
   }
 
-  async function saveAndRedraw(interaction, lang, save) {
+  async function saveAndRedraw(interaction, save) {
     await deferUpdate(interaction);
-    const saved = await save({ userId: interaction.user.id, userTag: interaction.user.tag });
-    await editPayload(interaction, buildWhitelistSupAutoPanel(saved, lang));
+    await showPanel(interaction, () => save({ userId: interaction.user.id, userTag: interaction.user.tag }));
   }
 
   // A submitted form saves to the alt branch or to its class.
@@ -440,26 +441,26 @@ export function createWhitelistSupAutoHandlers({
     : setThresholds(target, thresholds, audit));
 
   const BUTTON_ACTIONS = {
-    edit: async (interaction, lang, target) => {
-      const panelConfig = await getConfig();
+    // A form cannot follow a deferral, so its two reads run together.
+    edit: async (interaction, target) => {
+      const [panelConfig, lang] = await Promise.all([getConfig(), langOf(interaction)]);
       await interaction.showModal(buildThresholdModal(target, formRowOf(panelConfig, target), lang));
     },
-    toggle: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setEnabled(target === 'on', audit)),
-    alt: (interaction, lang, target) => saveAndRedraw(interaction, lang, (audit) => setAltEnabled(target === 'on', audit)),
-    reset: (interaction, lang) => redraw(interaction, lang, { confirmReset: true }),
-    'reset-confirm': (interaction, lang) => saveAndRedraw(interaction, lang, resetThresholds),
-    'reset-cancel': (interaction, lang) => redraw(interaction, lang),
+    toggle: (interaction, target) => saveAndRedraw(interaction, (audit) => setEnabled(target === 'on', audit)),
+    alt: (interaction, target) => saveAndRedraw(interaction, (audit) => setAltEnabled(target === 'on', audit)),
+    reset: (interaction) => redraw(interaction, { confirmReset: true }),
+    'reset-confirm': (interaction) => saveAndRedraw(interaction, resetThresholds),
+    'reset-cancel': (interaction) => redraw(interaction),
     // Reads the shared config again, so changes another officer saved show up
     // without running the command again.
-    refresh: (interaction, lang) => redraw(interaction, lang),
+    refresh: (interaction) => redraw(interaction),
   };
 
   /** Show the panel to an officer or senior in the owner server. */
   async function handleCommand(interaction) {
     await deferEphemeralReply(interaction);
-    const lang = await admit(interaction, editAlert);
-    if (!lang) return;
-    await editPayload(interaction, buildWhitelistSupAutoPanel(await getConfig(), lang));
+    if (await turnAway(interaction, editAlert)) return;
+    await showPanel(interaction, getConfig);
   }
 
   /** Run the panel button named by the custom id after the access check. */
@@ -467,27 +468,26 @@ export function createWhitelistSupAutoHandlers({
     const [action, argument] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
     const accepted = ACTION_ARGUMENTS[action];
     if (!Object.hasOwn(BUTTON_ACTIONS, action) || (accepted && !accepted.includes(argument))) return;
-    const lang = await admit(interaction, replyAlert);
-    if (!lang) return;
-    await BUTTON_ACTIONS[action](interaction, lang, argument);
+    if (await turnAway(interaction, replyAlert)) return;
+    await BUTTON_ACTIONS[action](interaction, argument);
   }
 
   /** Save a submitted threshold form, or name the fields that did not parse. */
   async function handleModal(interaction) {
     const target = interaction.customId.slice(MODAL_PREFIX.length);
     if (!FORM_TARGETS.includes(target)) return;
-    const lang = await admit(interaction, replyAlert);
-    if (!lang) return;
+    if (await turnAway(interaction, replyAlert)) return;
     const keys = formKeysOf(target);
     const { thresholds, invalid } = parseThresholdInputs(Object.fromEntries(
       keys.map((key) => [key, interaction.fields.getTextInputValue(WHITELIST_SUP_AUTO_IDS.inputs[key])]),
     ), keys);
     if (invalid.length) {
+      const lang = await langOf(interaction);
       const fields = invalid.map((key) => text(`fields.${fieldKeyOf(target, key)}`, lang)).join(', ');
       await replyAlert(interaction, { kind: NoticeKind.INPUT, ...text('invalidInput', lang, { fields }) });
       return;
     }
-    await saveAndRedraw(interaction, lang, (audit) => saveForm(target, thresholds, audit));
+    await saveAndRedraw(interaction, (audit) => saveForm(target, thresholds, audit));
   }
 
   /** Save the near-miss level picked in the dropdown after the access check. */
@@ -497,9 +497,8 @@ export function createWhitelistSupAutoHandlers({
     const picked = String(interaction.values?.[0] ?? '');
     const marginTenths = ALLOWED_NEAR_MISS_MARGIN_TENTHS.find((tenths) => String(tenths) === picked);
     if (marginTenths === undefined) return;
-    const lang = await admit(interaction, replyAlert);
-    if (!lang) return;
-    await saveAndRedraw(interaction, lang, (audit) => setNearMissMargin(marginTenths, audit));
+    if (await turnAway(interaction, replyAlert)) return;
+    await saveAndRedraw(interaction, (audit) => setNearMissMargin(marginTenths, audit));
   }
 
   return { handleCommand, handleButton, handleModal, handleSelect };
