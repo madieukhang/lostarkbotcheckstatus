@@ -116,6 +116,7 @@ export function startWhitelistSupAutoHttpServer({
   port = 3000,
   host = '0.0.0.0',
   getConfig,
+  getBlacklistConfig = null,
   evaluateCandidates,
   getServerStatus = null,
   log = console,
@@ -130,13 +131,21 @@ export function startWhitelistSupAutoHttpServer({
   }
 
   async function handleConfig(_req, res) {
-    const cfg = await getConfig();
+    const [cfg, blackCfg] = await Promise.all([
+      getConfig(),
+      typeof getBlacklistConfig === 'function' ? getBlacklistConfig() : null,
+    ]);
+    const whitelistEnabled = cfg?.enabled === true;
+    const blacklistEnabled = blackCfg?.enabled === true;
     sendJson(res, 200, {
       ok: true,
-      enabled: cfg.enabled,
+      enabled: whitelistEnabled || blacklistEnabled,
+      whitelistEnabled,
+      blacklistEnabled,
       nearMissMarginTenths: cfg.nearMissMarginTenths,
       thresholds: cfg.thresholds,
       altBranch: cfg.altBranch,
+      ...(blackCfg ? { blacklistThresholds: blackCfg.thresholds } : {}),
     });
   }
 

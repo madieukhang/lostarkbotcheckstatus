@@ -7,6 +7,7 @@
 import mongoose from 'mongoose';
 
 export const DEFAULT_NEAR_MISS_DAILY_CAP = 5;
+export const DEFAULT_BLACKLIST_DAILY_CAP = 5;
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const BUDGET_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -20,26 +21,37 @@ export function formatVnDayKey(now = new Date()) {
   return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-const nearMissBudgetSchema = new mongoose.Schema({
-  dayKey: {
-    type: String,
-    required: true,
-    unique: true,
-  },
-  count: {
-    type: Number,
-    default: 0,
-    min: 0,
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now,
-    expires: BUDGET_TTL_SECONDS,
-  },
-});
+function buildDailyBudgetSchema() {
+  return new mongoose.Schema({
+    dayKey: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+    count: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+      expires: BUDGET_TTL_SECONDS,
+    },
+  });
+}
 
-export default mongoose.model(
+const WhitelistSupAutoNearMissBudget = mongoose.model(
   'WhitelistSupAutoNearMissBudget',
-  nearMissBudgetSchema,
+  buildDailyBudgetSchema(),
   'whitelist_sup_auto_near_miss_budgets',
 );
+
+/** Separate daily counter collection for auto-blacklist proposals (max 5/VN day) */
+export const BlacklistSupAutoBudget = mongoose.model(
+  'BlacklistSupAutoBudget',
+  buildDailyBudgetSchema(),
+  'blacklist_sup_auto_budgets',
+);
+
+export default WhitelistSupAutoNearMissBudget;

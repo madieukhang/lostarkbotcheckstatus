@@ -31,6 +31,7 @@ const gateProgressSchema = new mongoose.Schema({
   identityZ2Tenths: { type: Number, default: null },
   logsUrl: { type: String, default: '' },
   clearedAt: { type: Date, default: null },
+  deaths: { type: Number, default: undefined },
   seenAt: { type: Date, default: Date.now },
 }, { _id: false });
 
@@ -42,6 +43,7 @@ const unansweredGateSchema = new mongoose.Schema({
   identityZ2Tenths: { type: Number, default: null },
   logsUrl: { type: String, default: '' },
   clearedAt: { type: Date, default: undefined },
+  deaths: { type: Number, default: undefined },
   tier: { type: String, enum: ['', 'pass', 'near'], default: undefined },
   branch: { type: String, enum: ['', 'primary', 'alt'], default: undefined },
   thresholdsTenths: { type: thresholdsTenthsSchema, default: undefined },
@@ -56,7 +58,7 @@ const unansweredDmMessageSchema = new mongoose.Schema({
 
 const unansweredProposalSchema = new mongoose.Schema({
   raid: { type: String, required: true },
-  tier: { type: String, enum: ['pass', 'near'], required: true },
+  tier: { type: String, enum: ['pass', 'near', 'black'], required: true },
   source: { type: String, enum: ['local', 'public'], default: 'local' },
   reportedByDiscordId: { type: String, default: '' },
   autoGates: { type: [unansweredGateSchema], default: [] },
@@ -66,61 +68,72 @@ const unansweredProposalSchema = new mongoose.Schema({
   lastDmMessages: { type: [unansweredDmMessageSchema], default: [] },
 }, { _id: false });
 
-const whitelistSupAutoStateSchema = new mongoose.Schema({
-  /** Lowercased canonical character name key */
-  nameKey: {
-    type: String,
-    required: true,
-    unique: true,
-  },
-  name: {
-    type: String,
-    required: true,
-    trim: true,
-  },
-  className: {
-    type: String,
-    default: '',
-    trim: true,
-  },
-  gateProgress: {
-    type: [gateProgressSchema],
-    default: [],
-  },
-  /** Active proposal lease preventing duplicate DMs on concurrent syncs */
-  proposalInFlightUntil: {
-    type: Date,
-    default: null,
-  },
-  lastProposalRequestId: {
-    type: String,
-    default: '',
-  },
-  lastProposalAt: {
-    type: Date,
-    default: null,
-  },
-  /** Unanswered proposal schedule for periodic resends until decided or logs age out */
-  unanswered: {
-    type: unansweredProposalSchema,
-    default: undefined,
-  },
-  /** Rejecting a proposal suppresses new proposals until this timestamp */
-  rejectedUntil: {
-    type: Date,
-    default: null,
-  },
-  /** Skipping a near-miss card suppresses further near-miss cards until this timestamp (full passes still propose) */
-  nearMissRejectedUntil: {
-    type: Date,
-    default: null,
-  },
-}, {
-  timestamps: true,
-});
+function buildSupportAutoStateSchema() {
+  return new mongoose.Schema({
+    /** Lowercased canonical character name key */
+    nameKey: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    className: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    gateProgress: {
+      type: [gateProgressSchema],
+      default: [],
+    },
+    /** Active proposal lease preventing duplicate DMs on concurrent syncs */
+    proposalInFlightUntil: {
+      type: Date,
+      default: null,
+    },
+    lastProposalRequestId: {
+      type: String,
+      default: '',
+    },
+    lastProposalAt: {
+      type: Date,
+      default: null,
+    },
+    /** Unanswered proposal schedule for periodic resends until decided or logs age out */
+    unanswered: {
+      type: unansweredProposalSchema,
+      default: undefined,
+    },
+    /** Rejecting a proposal suppresses new proposals until this timestamp */
+    rejectedUntil: {
+      type: Date,
+      default: null,
+    },
+    /** Skipping a near-miss card suppresses further near-miss cards until this timestamp (full passes still propose) */
+    nearMissRejectedUntil: {
+      type: Date,
+      default: null,
+    },
+  }, {
+    timestamps: true,
+  });
+}
 
-export default mongoose.model(
+const WhitelistSupAutoState = mongoose.model(
   'WhitelistSupAutoState',
-  whitelistSupAutoStateSchema,
+  buildSupportAutoStateSchema(),
   'whitelist_sup_auto_states',
 );
+
+/** Separate state collection for auto-blacklist progress, leases, cooldowns, and resends */
+export const BlacklistSupAutoState = mongoose.model(
+  'BlacklistSupAutoState',
+  buildSupportAutoStateSchema(),
+  'blacklist_sup_auto_states',
+);
+
+export default WhitelistSupAutoState;

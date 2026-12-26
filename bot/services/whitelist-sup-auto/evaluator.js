@@ -11,6 +11,7 @@ import {
   SUPPORT_CLASSES,
 } from '../../models/WhitelistSupAutoConfig.js';
 import { t, tPick } from '../i18n/index.js';
+import { isLowGate } from './lowBuffs.js';
 
 export const AGGREGATION_MODE = Object.freeze({
   UNWEIGHTED: 'unweighted',
@@ -629,6 +630,98 @@ export function formatNearMissReason({ gates = [], source = 'local', lang = 'en'
   const opts = Number.isInteger(index) ? { index } : {};
   return tPick('dialogue.approval.artist.nearMissReason', lang, {
     details,
+    source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
+  }, opts);
+}
+
+/**
+ * Sanitize optional support death count forwarded by RaidManage.
+ * @param {unknown} value
+ * @returns {number | undefined}
+ */
+function sanitizeSupportDeaths(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * Evaluate a support encounter candidate for auto-blacklist: at least 2 of 3
+ * buffs under their minimum bar (Bard Identity counts only when both Z1 and Z2
+ * are under bar), confirmed under both plain (unweighted) and damage-weighted
+ * 3-DPS averages so one early-dead DPS cannot drag a good support down.
+ * @param {object} candidate
+ * @param {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }> }} config
+ * @returns {object}
+ */
+export function evaluateBlacklistCandidate(candidate, config) {
+  if (!config?.enabled) return { ok: false, reason: 'disabled' };
+  if (candidate?.isBus === true) return { ok: false, reason: 'bus_log' };
+
+  const raid = resolveEligibleRaid(candidate?.raidKey, candidate?.difficulty);
+  if (!raid) return { ok: false, reason: 'ineligible_raid' };
+
+  const gate = String(candidate?.gate || '').trim().toUpperCase();
+  if (!raid.gates.includes(gate)) return { ok: false, reason: 'invalid_gate' };
+
+  const supportName = String(candidate?.support?.name || '').trim();
+  if (!isRealCharacterName(supportName)) return { ok: false, reason: 'anonymous_name' };
+
+  const specCheck = validateSupportSpec(candidate?.support);
+  if (!specCheck.ok) return { ok: false, reason: specCheck.reason };
+
+  const classThresholds = config.thresholds?.[specCheck.className];
+  const plainResult = evaluateClassSupportBuffs(
+    specCheck.className,
+    candidate?.dpsRows,
+    classThresholds,
+    { aggregationMode: AGGREGATION_MODE.UNWEIGHTED },
+  );
+  if (!plainResult.ok) return plainResult;
+
+  const weightedResult = evaluateClassSupportBuffs(
+    specCheck.className,
+    candidate?.dpsRows,
+    classThresholds,
+    { aggregationMode: AGGREGATION_MODE.WEIGHTED },
+  );
+  if (!weightedResult.ok) return weightedResult;
+
+  const thresholdsTenths = buildThresholdsTenths(specCheck.className, classThresholds);
+  const plainLow = isLowGate({ ...plainResult.metrics, thresholdsTenths });
+  const weightedLow = isLowGate({ ...weightedResult.metrics, thresholdsTenths });
+  if (!plainLow || !weightedLow) {
+    return {
+      ok: false,
+      reason: 'not_low_enough',
+      metrics: plainResult.metrics,
+      formatted: plainResult.formatted,
+    };
+  }
+
+  const deaths = sanitizeSupportDeaths(candidate?.support?.deaths);
+  return {
+    ok: true,
+    raidLabel: raid.label,
+    requiredGates: raid.gates,
+    gate,
+    supportName,
+    className: specCheck.className,
+    metrics: plainResult.metrics,
+    formatted: plainResult.formatted,
+    thresholdsTenths,
+    ...(deaths !== undefined ? { deaths } : {}),
+  };
+}
+
+/**
+ * Pick one playful Artist-voice default reason for an auto-blacklist proposal
+ * from the log source.
+ * @param {{ source?: 'local'|'public', lang?: string, index?: number }} [args]
+ * @returns {string}
+ */
+export function formatAutoBlacklistReason({ source = 'local', lang = 'en', index } = {}) {
+  const sourceKey = source === 'public' ? 'public' : 'local';
+  const opts = Number.isInteger(index) ? { index } : {};
+  return tPick('dialogue.approval.artist.blackReason', lang, {
     source: t(`dialogue.approval.artist.reasonSource.${sourceKey}`, lang),
   }, opts);
 }

@@ -16,10 +16,14 @@ import TrustedUser from '../../models/TrustedUser.js';
 import Watchlist from '../../models/Watchlist.js';
 import Whitelist from '../../models/Whitelist.js';
 import WhitelistSupAutoNearMissBudget, {
+  BlacklistSupAutoBudget,
+  DEFAULT_BLACKLIST_DAILY_CAP,
   DEFAULT_NEAR_MISS_DAILY_CAP,
   formatVnDayKey,
 } from '../../models/WhitelistSupAutoNearMissBudget.js';
-import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
+import WhitelistSupAutoState, {
+  BlacklistSupAutoState,
+} from '../../models/WhitelistSupAutoState.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import { buildNameRosterQuery } from '../../utils/listEntryMap.js';
 import { normalizeNameKey } from '../../utils/names.js';
@@ -29,13 +33,18 @@ import {
 } from '../../handlers/list/services/mutationFlow.js';
 import {
   DEFAULT_AGGREGATION_MODE,
+  evaluateBlacklistCandidate,
   evaluateSupportCandidate,
+  formatAutoBlacklistReason,
   formatAutoWhitelistReason,
   formatNearMissReason,
   formatTenthsPercent,
   resolveEligibleRaid,
 } from './evaluator.js';
-import { getWhitelistSupAutoConfig } from './store.js';
+import {
+  getBlacklistSupAutoConfig,
+  getWhitelistSupAutoConfig,
+} from './store.js';
 import { getGuildLanguage } from '../i18n/index.js';
 
 export const PROPOSAL_LEASE_MS = 60_000;
@@ -216,6 +225,57 @@ export function buildAutoWhitelistApprovalPayload({
 }
 
 /**
+ * Build the PendingApproval payload for an auto-blacklist first send or resend.
+ * @param {object} args
+ * @returns {object}
+ */
+export function buildAutoBlacklistApprovalPayload({
+  requestId,
+  ownerGuildId = '',
+  supportName,
+  autoGates,
+  raidLabel,
+  source,
+  reportedByDiscordId = '',
+  reasonLang,
+  autoSendCount = 1,
+  now,
+}) {
+  const normalizedSource = source === 'public' ? 'public' : 'local';
+  const sourceLabel = normalizedSource === 'public' ? 'Public log' : 'Local log';
+  const logsUrl = (autoGates || []).map((entry) => entry?.logsUrl).find(Boolean) || '';
+  const requesterId = /^\d{15,22}$/.test(String(reportedByDiscordId || '').trim())
+    ? String(reportedByDiscordId).trim()
+    : 'auto-blacklist';
+  const reason = formatAutoBlacklistReason({ source: normalizedSource, lang: reasonLang });
+
+  return {
+    requestId,
+    guildId: ownerGuildId || '',
+    channelId: '',
+    type: 'black',
+    name: supportName,
+    reason,
+    autoProposalTier: '',
+    autoSendCount,
+    autoGates,
+    raid: raidLabel,
+    logsUrl,
+    imageUrl: '',
+    imageMessageId: '',
+    imageChannelId: '',
+    scope: 'global',
+    action: 'add',
+    source: normalizedSource === 'public' ? 'auto-blacklist-public' : 'auto-blacklist-local',
+    requestedByUserId: requesterId,
+    requestedByTag: `Auto-blacklist (${sourceLabel})`,
+    requestedByName: 'Auto-blacklist',
+    requestedByDisplayName: `Auto-blacklist (${sourceLabel})`,
+    createdAt: now,
+  };
+}
+
+/**
  * Build list-collision, pending-approval, and owner-guild lookup helpers shared
  * by the live submitter and the unanswered-card resender.
  * @param {object} deps
@@ -248,9 +308,10 @@ export function createAutoWhitelistGuards({ client = null, ownerGuildId = '', mo
 
   async function hasPendingWhitelistProposal(supportName) {
     const exactRegex = new RegExp(`^${escapeRegex(supportName)}$`, 'i');
+    // Check both lists so one support name never has two open approval cards at once.
     const existing = await PendingModel.findOne({
       action: 'add',
-      type: 'white',
+      type: { $in: ['white', 'black'] },
       name: exactRegex,
     }).select('_id').lean();
     return Boolean(existing);
@@ -342,6 +403,7 @@ function toAutoGates(gates) {
           }
         : {}),
       ...(entry.shortfallHundredths != null ? { shortfallHundredths: entry.shortfallHundredths } : {}),
+      ...(entry.deaths != null ? { deaths: entry.deaths } : {}),
     }));
 }
 
@@ -459,6 +521,7 @@ export function createAutoWhitelistSubmitter({
   sendListAddApprovalToApprovers,
   models = {},
   getConfigFn = getWhitelistSupAutoConfig,
+  getBlacklistConfigFn,
   persistDeliveredApprovalFn = persistDeliveredApproval,
   connectDBFn = connectDB,
   nowFn = () => new Date(),
@@ -472,9 +535,17 @@ export function createAutoWhitelistSubmitter({
     throw new Error('[whitelist-sup-auto] sendListAddApprovalToApprovers is required');
   }
 
+  const resolvedGetBlacklistConfigFn = typeof getBlacklistConfigFn === 'function'
+    ? getBlacklistConfigFn
+    : (getConfigFn === getWhitelistSupAutoConfig
+        ? () => getBlacklistSupAutoConfig({ connectDBFn })
+        : async () => ({ enabled: false }));
+
   const PendingModel = models.PendingApproval || PendingApproval;
   const StateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
+  const BlackStateModel = models.BlacklistSupAutoState || BlacklistSupAutoState;
   const NearMissBudgetModel = models.WhitelistSupAutoNearMissBudget || WhitelistSupAutoNearMissBudget;
+  const BlackBudgetModel = models.BlacklistSupAutoBudget || BlacklistSupAutoBudget;
   const {
     findExistingListCollision,
     hasPendingWhitelistProposal,
@@ -793,10 +864,259 @@ export function createAutoWhitelistSubmitter({
     }
   }
 
+  async function processBlacklistCandidate(candidate, blacklistConfig, whitelistConfig, batchContext) {
+    const { source, weekKey: batchWeekKey, reportedByDiscordId, now, logItems = null } = batchContext;
+    const candidateWeekKey = String(candidate?.weekKey || '').trim() || batchWeekKey;
+    const recordLog = (outcome, meta = {}) => {
+      logItems?.push({
+        supportName: outcome.supportName,
+        raid: outcome.raid || meta.raid || '',
+        gate: outcome.gate || meta.gate || '',
+        status: outcome.status,
+        reason: outcome.reason || '',
+        remainingGates: outcome.remainingGates || null,
+        metrics: meta.metrics || null,
+      });
+      return outcome;
+    };
+
+    const evaluation = evaluateBlacklistCandidate(candidate, blacklistConfig);
+    if (!evaluation.ok) return null;
+
+    // A gate that passes or nearly passes the whitelist never counts for the
+    // blacklist, whatever thresholds are configured on either page.
+    if (whitelistConfig?.thresholds) {
+      const wlCheck = evaluateSupportCandidate(
+        candidate,
+        { ...whitelistConfig, enabled: true },
+        { aggregationMode },
+      );
+      if (wlCheck.ok) return null;
+    }
+
+    const { supportName, className, raidLabel, requiredGates, gate, metrics, thresholdsTenths, deaths } = evaluation;
+    const nameKey = normalizeNameKey(supportName);
+
+    const [collision, hasPending, currentState] = await Promise.all([
+      findExistingListCollision(supportName),
+      hasPendingWhitelistProposal(supportName),
+      BlackStateModel.findOne({ nameKey }).lean(),
+    ]);
+    const isRejected = Boolean(currentState?.rejectedUntil && new Date(currentState.rejectedUntil).getTime() > now.getTime());
+    if (collision || hasPending || isRejected) return null;
+
+    const incomingGate = {
+      weekKey: candidateWeekKey,
+      raid: raidLabel,
+      gate,
+      encounterId: String(candidate?.encounterId || ''),
+      source,
+      thresholdsTenths: {
+        brand: thresholdsTenths.brand,
+        buffAtk: thresholdsTenths.buffAtk,
+        identity: thresholdsTenths.identity,
+        identityZ2: thresholdsTenths.identityZ2 ?? null,
+      },
+      brandTenths: metrics.brandTenths,
+      buffAtkTenths: metrics.buffAtkTenths,
+      identityTenths: metrics.identityTenths,
+      identityZ2Tenths: metrics.identityZ2Tenths ?? null,
+      logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
+      clearedAt: parseClearedAt(candidate),
+      ...(deaths !== undefined ? { deaths } : {}),
+      seenAt: now,
+    };
+    const updatedState = await recordGateProgress(BlackStateModel, {
+      nameKey,
+      fields: { name: supportName, className },
+      incoming: incomingGate,
+      now,
+    });
+
+    const raidGates = (updatedState?.gateProgress || []).filter(
+      (entry) => entry.weekKey === candidateWeekKey && entry.raid === raidLabel,
+    );
+    const recordedGateSet = new Set(raidGates.map((entry) => entry.gate));
+    const remainingGates = requiredGates.filter((required) => !recordedGateSet.has(required));
+    if (remainingGates.length > 0) {
+      return recordLog({
+        supportName,
+        status: 'gate_recorded',
+        listType: 'black',
+        raid: raidLabel,
+        gate,
+        remainingGates,
+      });
+    }
+
+    const autoGates = toAutoGates(raidGates);
+    const activeUnanswered = updatedState?.unanswered && !isUnansweredExpired(updatedState.unanswered, now)
+      ? updatedState.unanswered
+      : null;
+    if (activeUnanswered) {
+      if (shouldReplaceUnanswered(activeUnanswered, { proposalTier: 'black', autoGates, isHistorical: false, now })) {
+        await BlackStateModel.updateOne(
+          { nameKey, 'unanswered.firstSentAt': { $exists: true } },
+          {
+            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
+            $set: {
+              'unanswered.raid': raidLabel,
+              'unanswered.tier': 'black',
+              'unanswered.source': source,
+              'unanswered.reportedByDiscordId': reportedByDiscordId || '',
+              'unanswered.autoGates': autoGates,
+            },
+          },
+        );
+      } else {
+        await BlackStateModel.updateOne(
+          { nameKey },
+          { $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } } },
+        );
+      }
+      return null;
+    }
+
+    const leaseUntil = new Date(now.getTime() + PROPOSAL_LEASE_MS);
+    const claimed = await BlackStateModel.findOneAndUpdate(
+      {
+        nameKey,
+        $or: [
+          { proposalInFlightUntil: null },
+          { proposalInFlightUntil: { $lte: now } },
+        ],
+      },
+      { $set: { proposalInFlightUntil: leaseUntil } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!claimed) return null;
+
+    const releaseLease = () => BlackStateModel.updateOne(
+      { nameKey, proposalInFlightUntil: leaseUntil },
+      { $set: { proposalInFlightUntil: null } },
+    );
+
+    let reservedDayKey = null;
+    try {
+      if (await hasPendingWhitelistProposal(supportName)) {
+        await releaseLease();
+        return null;
+      }
+
+      reservedDayKey = await reserveNearMissDailySlot(BlackBudgetModel, {
+        now,
+        cap: DEFAULT_BLACKLIST_DAILY_CAP,
+      });
+      if (!reservedDayKey) {
+        await releaseLease();
+        return recordLog({
+          supportName,
+          status: 'deferred',
+          reason: 'blacklist_budget_exhausted',
+          listType: 'black',
+          raid: raidLabel,
+          gate,
+        });
+      }
+
+      const requestId = randomUUID();
+      const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
+      const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
+      const payload = buildAutoBlacklistApprovalPayload({
+        requestId,
+        ownerGuildId,
+        supportName,
+        autoGates,
+        raidLabel,
+        source,
+        reportedByDiscordId,
+        reasonLang,
+        autoSendCount: 1,
+        now,
+      });
+
+      const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-blacklist (${sourceLabel})` };
+      const delivery = await deliverAndPersistApproval({
+        PendingApprovalModel: PendingModel,
+        guild: ownerGuild,
+        payload,
+        sendListAddApprovalToApprovers,
+        persistDeliveredApprovalFn,
+        onDelivered: () => { reservedDayKey = null; },
+        logPrefix: '[auto-blacklist]',
+      });
+      if (!delivery?.success) {
+        if (reservedDayKey) {
+          await refundNearMissDailySlot(BlackBudgetModel, reservedDayKey);
+          reservedDayKey = null;
+        }
+        await releaseLease();
+        return recordLog(
+          {
+            supportName,
+            status: 'delivery_failed',
+            reason: delivery?.reason || 'approver_dm_failed',
+            listType: 'black',
+          },
+          { raid: raidLabel, gate },
+        );
+      }
+
+      const cleanUps = await Promise.allSettled([
+        BlackStateModel.updateOne(
+          { nameKey },
+          {
+            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
+            $set: {
+              lastProposalRequestId: requestId,
+              lastProposalAt: now,
+              unanswered: {
+                raid: raidLabel,
+                tier: 'black',
+                source,
+                reportedByDiscordId: reportedByDiscordId || '',
+                autoGates,
+                sentCount: 1,
+                firstSentAt: now,
+                nextSendAt: computeNextResendAt(1, now),
+                lastDmMessages: normalizeDmMessageRefs(delivery?.deliveredDmMessages),
+              },
+            },
+          },
+        ),
+        releaseLease(),
+      ]);
+      for (const { reason } of cleanUps.filter(({ status }) => status === 'rejected')) {
+        logger?.warn?.('[auto-blacklist] State clean-up after a delivered proposal failed:', reason?.message || reason);
+      }
+
+      return recordLog(
+        {
+          supportName,
+          status: 'proposed',
+          listType: 'black',
+          requestId,
+          raid: raidLabel,
+        },
+        { gate },
+      );
+    } catch (err) {
+      if (reservedDayKey) {
+        await refundNearMissDailySlot(BlackBudgetModel, reservedDayKey).catch((refundErr) => {
+          logger?.warn?.('[auto-blacklist] Daily budget refund failed after proposal error:', refundErr?.message || refundErr);
+        });
+      }
+      await releaseLease().catch((releaseErr) => {
+        logger?.warn?.('[auto-blacklist] Lease cleanup failed after proposal error:', releaseErr?.message || releaseErr);
+      });
+      throw err;
+    }
+  }
+
   /**
    * Evaluate a batch of support candidates from Local Reader or Public logs.
    * @param {{ source?: 'local'|'public', weekKey?: string, isHistorical?: boolean, maxProposals?: number, maxHistoricalProposals?: number, candidates: object[] }} batch
-   * @returns {Promise<{ enabled: boolean, results: object[], passProposedCount: number, nearProposedCount: number }>}
+   * @returns {Promise<{ enabled: boolean, whitelistEnabled: boolean, blacklistEnabled: boolean, results: object[], passProposedCount: number, nearProposedCount: number, blacklistProposedCount: number, blacklistBudgetExhausted: boolean }>}
    */
   async function evaluateCandidates(batch = {}) {
     await connectDBFn();
@@ -806,10 +1126,24 @@ export function createAutoWhitelistSubmitter({
     const isHistorical = batch.isHistorical === true;
     const candidates = Array.isArray(batch.candidates) ? batch.candidates : [];
 
-    const sharedConfig = await getConfigFn();
-    if (!sharedConfig.enabled) {
+    const [sharedConfig, blacklistConfig] = await Promise.all([
+      getConfigFn(),
+      resolvedGetBlacklistConfigFn(),
+    ]);
+    const whitelistEnabled = sharedConfig?.enabled === true;
+    const blacklistEnabled = blacklistConfig?.enabled === true;
+    if (!whitelistEnabled && !blacklistEnabled) {
       logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} enabled=false count=${candidates.length}`);
-      return { enabled: false, results: [], passProposedCount: 0, nearProposedCount: 0 };
+      return {
+        enabled: false,
+        whitelistEnabled: false,
+        blacklistEnabled: false,
+        results: [],
+        passProposedCount: 0,
+        nearProposedCount: 0,
+        blacklistProposedCount: 0,
+        blacklistBudgetExhausted: false,
+      };
     }
 
     const reportedByDiscordId = String(batch.reportedByDiscordId || '').trim();
@@ -825,60 +1159,111 @@ export function createAutoWhitelistSubmitter({
     let remainingHistoricalProposals = maxHistoricalProposals;
     let passProposedCount = 0;
     let nearProposedCount = 0;
+    let blacklistProposedCount = 0;
+    let blacklistBudgetExhausted = false;
     const results = [];
     const logItems = [];
     for (const candidate of candidates) {
       const candidateHistorical = isHistorical || candidate?.isHistorical === true;
-      let outcome;
-      try {
-        outcome = await processSingleCandidate(candidate, sharedConfig, {
-          source,
-          weekKey,
-          isHistorical: candidateHistorical,
-          reportedByDiscordId,
-          now,
-          canProposePass: remainingPassProposals === null || remainingPassProposals > 0,
-          canProposeHistorical: remainingHistoricalProposals > 0,
-          logItems,
-        });
-      } catch (err) {
-        const supportName = String(candidate?.support?.name || '').trim();
-        const reason = err?.message || 'candidate_error';
-        logger?.warn?.(
-          `[whitelist-sup-auto] candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
-          reason,
-        );
-        outcome = {
-          supportName,
-          status: 'error',
-          reason,
-        };
-        logItems.push({
-          supportName: supportName || 'unknown',
-          status: 'error',
-          reason,
-          raid: '',
-          gate: String(candidate?.gate || '').trim(),
-        });
-      }
-      if (outcome.status === 'proposed') {
-        if (outcome.tier === 'near') {
-          nearProposedCount += 1;
-        } else {
-          passProposedCount += 1;
-          if (!candidateHistorical && remainingPassProposals !== null) {
-            remainingPassProposals = Math.max(0, remainingPassProposals - 1);
+      if (whitelistEnabled) {
+        let outcome;
+        try {
+          outcome = await processSingleCandidate(candidate, sharedConfig, {
+            source,
+            weekKey,
+            isHistorical: candidateHistorical,
+            reportedByDiscordId,
+            now,
+            canProposePass: remainingPassProposals === null || remainingPassProposals > 0,
+            canProposeHistorical: remainingHistoricalProposals > 0,
+            logItems,
+          });
+        } catch (err) {
+          const supportName = String(candidate?.support?.name || '').trim();
+          const reason = err?.message || 'candidate_error';
+          logger?.warn?.(
+            `[whitelist-sup-auto] candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
+            reason,
+          );
+          outcome = {
+            supportName,
+            status: 'error',
+            reason,
+          };
+          logItems.push({
+            supportName: supportName || 'unknown',
+            status: 'error',
+            reason,
+            raid: '',
+            gate: String(candidate?.gate || '').trim(),
+          });
+        }
+        if (outcome.status === 'proposed') {
+          if (outcome.tier === 'near') {
+            nearProposedCount += 1;
+          } else {
+            passProposedCount += 1;
+            if (!candidateHistorical && remainingPassProposals !== null) {
+              remainingPassProposals = Math.max(0, remainingPassProposals - 1);
+            }
+          }
+          if (candidateHistorical) {
+            remainingHistoricalProposals = Math.max(0, remainingHistoricalProposals - 1);
           }
         }
-        if (candidateHistorical) {
-          remainingHistoricalProposals = Math.max(0, remainingHistoricalProposals - 1);
+        results.push(outcome);
+      }
+
+      if (blacklistEnabled && !candidateHistorical) {
+        let blackOutcome = null;
+        try {
+          blackOutcome = await processBlacklistCandidate(candidate, blacklistConfig, sharedConfig, {
+            source,
+            weekKey,
+            reportedByDiscordId,
+            now,
+            logItems,
+          });
+        } catch (err) {
+          const supportName = String(candidate?.support?.name || '').trim();
+          const reason = err?.message || 'candidate_error';
+          logger?.warn?.(
+            `[auto-blacklist] candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
+            reason,
+          );
+          blackOutcome = {
+            supportName,
+            status: 'error',
+            reason,
+            listType: 'black',
+          };
+          logItems.push({
+            supportName: supportName || 'unknown',
+            status: 'error',
+            reason,
+            raid: '',
+            gate: String(candidate?.gate || '').trim(),
+          });
+        }
+        if (blackOutcome) {
+          if (blackOutcome.status === 'proposed') blacklistProposedCount += 1;
+          if (blackOutcome.reason === 'blacklist_budget_exhausted') blacklistBudgetExhausted = true;
+          results.push(blackOutcome);
         }
       }
-      results.push(outcome);
     }
     const itemsText = logItems.map(formatEvaluateLogItem).join('; ');
     logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} count=${results.length} items=[${itemsText}]`);
-    return { enabled: true, results, passProposedCount, nearProposedCount };
+    return {
+      enabled: true,
+      whitelistEnabled,
+      blacklistEnabled,
+      results,
+      passProposedCount,
+      nearProposedCount,
+      blacklistProposedCount,
+      blacklistBudgetExhausted,
+    };
   }
 
   return { evaluateCandidates };

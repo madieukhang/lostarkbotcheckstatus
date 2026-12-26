@@ -10,7 +10,9 @@ import { randomUUID } from 'node:crypto';
 import { connectDB } from '../../db.js';
 import GuildConfig from '../../models/GuildConfig.js';
 import PendingApproval from '../../models/PendingApproval.js';
-import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
+import WhitelistSupAutoState, {
+  BlacklistSupAutoState,
+} from '../../models/WhitelistSupAutoState.js';
 import {
   deliverAndPersistApproval,
   persistDeliveredApproval,
@@ -18,9 +20,13 @@ import {
 import { buildSupersededApprovalMessage } from '../../handlers/list/approvalCards.js';
 import { getGuildLanguage } from '../i18n/index.js';
 import { createCleanupScheduler } from '../setup/cleanupRuntime.js';
-import { getWhitelistSupAutoConfig } from './store.js';
+import {
+  getBlacklistSupAutoConfig,
+  getWhitelistSupAutoConfig,
+} from './store.js';
 import {
   PROPOSAL_LEASE_MS,
+  buildAutoBlacklistApprovalPayload,
   buildAutoWhitelistApprovalPayload,
   computeNextResendAt,
   createAutoWhitelistGuards,
@@ -60,6 +66,7 @@ export function createAutoWhitelistResender({
   buildSupersededMessageFn = buildSupersededApprovalMessage,
   models = {},
   getConfigFn = getWhitelistSupAutoConfig,
+  getBlacklistConfigFn,
   persistDeliveredApprovalFn = persistDeliveredApproval,
   connectDBFn = connectDB,
   nowFn = () => new Date(),
@@ -71,15 +78,71 @@ export function createAutoWhitelistResender({
     throw new Error('[whitelist-sup-auto] sendListAddApprovalToApprovers is required');
   }
 
+  const resolvedGetBlacklistConfigFn = typeof getBlacklistConfigFn === 'function'
+    ? getBlacklistConfigFn
+    : (getConfigFn === getWhitelistSupAutoConfig
+        ? () => getBlacklistSupAutoConfig({ connectDBFn })
+        : async () => ({ enabled: false }));
+
   const PendingModel = models.PendingApproval || PendingApproval;
-  const StateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
+  const WhiteStateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
+  const BlackStateModel = models.BlacklistSupAutoState || BlacklistSupAutoState;
   const {
     findExistingListCollision,
     hasPendingWhitelistProposal,
     resolveOwnerGuild,
   } = createAutoWhitelistGuards({ client, ownerGuildId, models });
 
-  async function processOneState(candidateDoc, sharedConfig) {
+  // One profile row per list: identical lease, re-verification, delivery, and
+  // superseded-DM steps against each list's own settings and state collection.
+  const resendProfiles = [
+    {
+      key: 'white',
+      StateModel: WhiteStateModel,
+      getConfigFn,
+      checkNearMiss: true,
+      fallbackGuildPrefix: 'Auto-whitelist',
+      logPrefix: '[whitelist-sup-auto]',
+      buildPayload: ({ requestId, supportName, unanswered, source, reasonLang, nextSentCount, now }) =>
+        buildAutoWhitelistApprovalPayload({
+          requestId,
+          ownerGuildId,
+          supportName,
+          proposalTier: unanswered.tier === 'near' ? 'near' : 'pass',
+          autoGates: unanswered.autoGates || [],
+          raidLabel: unanswered.raid || '',
+          source,
+          reportedByDiscordId: unanswered.reportedByDiscordId || '',
+          reasonLang,
+          autoSendCount: nextSentCount,
+          now,
+        }),
+    },
+    {
+      key: 'black',
+      StateModel: BlackStateModel,
+      getConfigFn: resolvedGetBlacklistConfigFn,
+      checkNearMiss: false,
+      fallbackGuildPrefix: 'Auto-blacklist',
+      logPrefix: '[auto-blacklist]',
+      buildPayload: ({ requestId, supportName, unanswered, source, reasonLang, nextSentCount, now }) =>
+        buildAutoBlacklistApprovalPayload({
+          requestId,
+          ownerGuildId,
+          supportName,
+          autoGates: unanswered.autoGates || [],
+          raidLabel: unanswered.raid || '',
+          source,
+          reportedByDiscordId: unanswered.reportedByDiscordId || '',
+          reasonLang,
+          autoSendCount: nextSentCount,
+          now,
+        }),
+    },
+  ];
+
+  async function processOneState(profile, candidateDoc, sharedConfig) {
+    const { StateModel } = profile;
     const nameKey = candidateDoc?.nameKey;
     if (!nameKey) return 'skipped';
 
@@ -115,7 +178,7 @@ export function createAutoWhitelistResender({
 
     try {
       const unanswered = claimed.unanswered;
-      if (unanswered.tier === 'near' && !(sharedConfig.nearMissMarginTenths > 0)) {
+      if (profile.checkNearMiss && unanswered.tier === 'near' && !(sharedConfig.nearMissMarginTenths > 0)) {
         return 'skipped';
       }
 
@@ -128,7 +191,7 @@ export function createAutoWhitelistResender({
 
       const shouldClear = Boolean(collision)
         || isActiveCooldown(claimed.rejectedUntil, now)
-        || (unanswered.tier === 'near' && isActiveCooldown(claimed.nearMissRejectedUntil, now))
+        || (profile.checkNearMiss && unanswered.tier === 'near' && isActiveCooldown(claimed.nearMissRejectedUntil, now))
         || isUnansweredExpired(unanswered, now);
       if (shouldClear) {
         await StateModel.updateOne({ nameKey }, { $unset: { unanswered: '' } });
@@ -150,28 +213,24 @@ export function createAutoWhitelistResender({
       const source = unanswered.source === 'public' ? 'public' : 'local';
       const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
       const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
-      const payload = buildAutoWhitelistApprovalPayload({
+      const payload = profile.buildPayload({
         requestId,
-        ownerGuildId,
         supportName,
-        proposalTier: unanswered.tier === 'near' ? 'near' : 'pass',
-        autoGates: unanswered.autoGates || [],
-        raidLabel: unanswered.raid || '',
+        unanswered,
         source,
-        reportedByDiscordId: unanswered.reportedByDiscordId || '',
         reasonLang,
-        autoSendCount: nextSentCount,
+        nextSentCount,
         now,
       });
 
-      const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
+      const ownerGuild = (await resolveOwnerGuild()) || { name: `${profile.fallbackGuildPrefix} (${sourceLabel})` };
       const delivery = await deliverAndPersistApproval({
         PendingApprovalModel: PendingModel,
         guild: ownerGuild,
         payload,
         sendListAddApprovalToApprovers,
         persistDeliveredApprovalFn,
-        logPrefix: '[whitelist-sup-auto]',
+        logPrefix: profile.logPrefix,
       });
 
       if (!delivery?.success) {
@@ -182,7 +241,7 @@ export function createAutoWhitelistResender({
             { $set: { 'unanswered.nextSendAt': retryAt } },
           );
         } catch (err) {
-          logger?.warn?.('[whitelist-sup-auto] Resend retry state update failed:', err?.message || err);
+          logger?.warn?.(`${profile.logPrefix} Resend retry state update failed:`, err?.message || err);
         }
         return 'failed';
       }
@@ -204,53 +263,74 @@ export function createAutoWhitelistResender({
           },
         );
       } catch (err) {
-        logger?.warn?.('[whitelist-sup-auto] State update after resent proposal failed:', err?.message || err);
+        logger?.warn?.(`${profile.logPrefix} State update after resent proposal failed:`, err?.message || err);
       }
       await releaseLease().catch((err) => {
-        logger?.warn?.('[whitelist-sup-auto] Resend lease release failed:', err?.message || err);
+        logger?.warn?.(`${profile.logPrefix} Resend lease release failed:`, err?.message || err);
       });
 
       if (previousDmMessages.length > 0 && typeof syncApproverDmMessages === 'function') {
         await Promise.resolve(
           syncApproverDmMessages({ approverDmMessages: previousDmMessages }, buildSupersededMessageFn),
         ).catch((err) => {
-          logger?.warn?.('[whitelist-sup-auto] Failed to close previous approver DMs:', err?.message || err);
+          logger?.warn?.(`${profile.logPrefix} Failed to close previous approver DMs:`, err?.message || err);
         });
       }
 
       return 'sent';
     } finally {
       await releaseLease().catch((err) => {
-        logger?.warn?.('[whitelist-sup-auto] Resend lease release failed:', err?.message || err);
+        logger?.warn?.(`${profile.logPrefix} Resend lease release failed:`, err?.message || err);
       });
     }
   }
 
-  async function runResendPass() {
-    const sharedConfig = await getConfigFn();
-    if (!sharedConfig?.enabled) {
-      return { enabled: false, checked: 0, sent: 0, cleared: 0, deferred: 0, skipped: 0, failed: 0 };
-    }
+  async function runProfilePass(profile, summary) {
+    const sharedConfig = await profile.getConfigFn();
+    if (!sharedConfig?.enabled) return false;
 
     await connectDBFn();
     const now = nowFn();
     const dueFilter = {
       'unanswered.nextSendAt': { $lte: now },
-      ...(sharedConfig.nearMissMarginTenths > 0 ? {} : { 'unanswered.tier': { $ne: 'near' } }),
+      ...(profile.checkNearMiss && !(sharedConfig.nearMissMarginTenths > 0)
+        ? { 'unanswered.tier': { $ne: 'near' } }
+        : {}),
       $or: [
         { proposalInFlightUntil: null },
         { proposalInFlightUntil: { $lte: now } },
       ],
     };
     const fetchLimit = Math.max(maxPerRun * 4, maxPerRun);
-    const dueStates = await StateModel.find(dueFilter)
+    const dueStates = await profile.StateModel.find(dueFilter)
       .sort({ 'unanswered.nextSendAt': 1 })
       .limit(fetchLimit)
       .select('nameKey name')
       .lean();
 
+    let attempts = 0;
+    for (const candidateDoc of dueStates) {
+      if (attempts >= maxPerRun) break;
+      summary.checked += 1;
+      try {
+        const outcome = await processOneState(profile, candidateDoc, sharedConfig);
+        if (Object.hasOwn(summary, outcome)) summary[outcome] += 1;
+        if (outcome === 'sent' || outcome === 'failed') attempts += 1;
+      } catch (err) {
+        summary.failed += 1;
+        attempts += 1;
+        logger?.warn?.(
+          `${profile.logPrefix} Resend failed for ${candidateDoc?.name || candidateDoc?.nameKey || '?'}:`,
+          err?.message || err,
+        );
+      }
+    }
+    return true;
+  }
+
+  async function runResendPass() {
     const summary = {
-      enabled: true,
+      enabled: false,
       checked: 0,
       sent: 0,
       cleared: 0,
@@ -259,18 +339,9 @@ export function createAutoWhitelistResender({
       failed: 0,
     };
 
-    for (const candidateDoc of dueStates) {
-      if (summary.sent + summary.failed >= maxPerRun) break;
-      summary.checked += 1;
-      try {
-        const outcome = await processOneState(candidateDoc, sharedConfig);
-        if (Object.hasOwn(summary, outcome)) summary[outcome] += 1;
-      } catch (err) {
-        summary.failed += 1;
-        logger?.warn?.(
-          `[whitelist-sup-auto] Resend failed for ${candidateDoc?.name || candidateDoc?.nameKey || '?'}:`,
-          err?.message || err,
-        );
+    for (const profile of resendProfiles) {
+      if (await runProfilePass(profile, summary)) {
+        summary.enabled = true;
       }
     }
 
@@ -298,6 +369,7 @@ export function startAutoWhitelistResend({
   sendListAddApprovalToApprovers,
   syncApproverDmMessages = null,
   getConfigFn = getWhitelistSupAutoConfig,
+  getBlacklistConfigFn,
   logger = console,
   intervalMs = RESEND_INTERVAL_MS,
   setIntervalFn = setInterval,
@@ -309,6 +381,7 @@ export function startAutoWhitelistResend({
     sendListAddApprovalToApprovers,
     syncApproverDmMessages,
     getConfigFn,
+    getBlacklistConfigFn,
     logger,
   });
   let stopped = false;

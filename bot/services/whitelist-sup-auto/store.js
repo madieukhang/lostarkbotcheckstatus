@@ -14,7 +14,9 @@ import WhitelistSupAutoConfig, {
   buildDefaultBlacklistThresholds,
   buildDefaultSupportThresholds,
 } from '../../models/WhitelistSupAutoConfig.js';
-import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
+import WhitelistSupAutoState, {
+  BlacklistSupAutoState,
+} from '../../models/WhitelistSupAutoState.js';
 import { normalizeNameKey } from '../../utils/names.js';
 import { isValidThresholdValue, normalizeSupportClassName } from './evaluator.js';
 
@@ -481,4 +483,40 @@ export async function clearSupportAutoUnanswered(
     { $unset: { unanswered: '' } },
   );
   return true;
+}
+
+/**
+ * Record a 14-day skip/rejection cooldown on the auto-blacklist state collection,
+ * clearing any pending blacklist resend schedule and gate progress without
+ * touching auto-whitelist state.
+ * @param {string} name
+ * @param {{ now?: Date, cooldownMs?: number, StateModel?: object, connectDBFn?: Function }} [options]
+ * @returns {Promise<Date | null>}
+ */
+export async function stampBlacklistAutoRejectionCooldown(
+  name,
+  {
+    now = new Date(),
+    cooldownMs = DEFAULT_REJECTION_COOLDOWN_MS,
+    StateModel = BlacklistSupAutoState,
+    connectDBFn = connectDB,
+  } = {},
+) {
+  return stampSupportAutoRejectionCooldown(name, { now, cooldownMs, StateModel, connectDBFn });
+}
+
+/**
+ * Clear any pending auto-blacklist resend schedule without touching whitelist state.
+ * @param {string} name
+ * @param {{ StateModel?: object, connectDBFn?: Function }} [options]
+ * @returns {Promise<boolean>}
+ */
+export async function clearBlacklistAutoUnanswered(
+  name,
+  {
+    StateModel = BlacklistSupAutoState,
+    connectDBFn = connectDB,
+  } = {},
+) {
+  return clearSupportAutoUnanswered(name, { StateModel, connectDBFn });
 }

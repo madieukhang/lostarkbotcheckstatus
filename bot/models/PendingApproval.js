@@ -6,6 +6,11 @@
 
 import mongoose from 'mongoose';
 
+const isAutoSupportSource = (source) => {
+  const value = String(source || '');
+  return value.startsWith('auto-whitelist-') || value.startsWith('auto-blacklist-');
+};
+
 const pendingApprovalSchema = new mongoose.Schema({
   /** UUID identifying this approval request */
   requestId: {
@@ -16,18 +21,18 @@ const pendingApprovalSchema = new mongoose.Schema({
 
   guildId: {
     type: String,
-    required: function () { return !String(this.source || '').startsWith('auto-whitelist-'); },
+    required: function () { return !isAutoSupportSource(this.source); },
     default: '',
   },
   channelId: {
     type: String,
-    required: function () { return !String(this.source || '').startsWith('auto-whitelist-'); },
+    required: function () { return !isAutoSupportSource(this.source); },
     default: '',
   },
-  /** Origin of this request: empty/'manual' for Discord commands, or 'auto-whitelist-*' */
+  /** Origin of this request: empty/'manual' for Discord commands, or 'auto-whitelist-*' / 'auto-blacklist-*' */
   source: {
     type: String,
-    enum: ['', 'manual', 'auto-whitelist-local', 'auto-whitelist-public'],
+    enum: ['', 'manual', 'auto-whitelist-local', 'auto-whitelist-public', 'auto-blacklist-local', 'auto-blacklist-public'],
     default: '',
   },
   // type/name required for single add+edit, optional for bulk (rows carry their own)
@@ -82,6 +87,7 @@ const pendingApprovalSchema = new mongoose.Schema({
         default: undefined,
       },
       shortfallHundredths: { type: Number, default: undefined },
+      deaths: { type: Number, default: undefined },
     }, { _id: false })],
     default: undefined,
   },

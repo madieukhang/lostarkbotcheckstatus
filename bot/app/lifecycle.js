@@ -21,7 +21,10 @@ import { backfillTrustedRosterLinks } from '../services/maintenance/trustedBackf
 import { backfillListNameKeys } from '../services/maintenance/nameKeyBackfill.js';
 import { registerCommands } from './command-registration.js';
 import config from '../config.js';
-import { getWhitelistSupAutoConfig } from '../services/whitelist-sup-auto/store.js';
+import {
+  getBlacklistSupAutoConfig,
+  getWhitelistSupAutoConfig,
+} from '../services/whitelist-sup-auto/store.js';
 import { createAutoWhitelistSubmitter } from '../services/whitelist-sup-auto/submitter.js';
 import { startAutoWhitelistResend } from '../services/whitelist-sup-auto/resend.js';
 import { createApprovalServices } from '../handlers/list/services/approvals.js';
@@ -45,6 +48,7 @@ export function startWhitelistSupAutoBridge(client, {
   ownerGuildId = config.ownerGuildId,
   logger = console,
   getConfigFn = getWhitelistSupAutoConfig,
+  getBlacklistConfigFn,
   createSubmitterFn = createAutoWhitelistSubmitter,
   createApprovalServicesFn = createApprovalServices,
   startHttpServerFn = startWhitelistSupAutoHttpServer,
@@ -62,6 +66,12 @@ export function startWhitelistSupAutoBridge(client, {
     return null;
   }
 
+  const resolvedBlacklistConfigFn = typeof getBlacklistConfigFn === 'function'
+    ? getBlacklistConfigFn
+    : (getConfigFn === getWhitelistSupAutoConfig
+        ? getBlacklistSupAutoConfig
+        : async () => ({ enabled: false }));
+
   try {
     // Proposals reach the approvers through the same DM sender as /la-list add.
     const {
@@ -72,12 +82,15 @@ export function startWhitelistSupAutoBridge(client, {
       client,
       ownerGuildId,
       sendListAddApprovalToApprovers,
+      getConfigFn,
+      getBlacklistConfigFn: resolvedBlacklistConfigFn,
     });
     const handle = startHttpServerFn({
       secret: trimmed,
       port,
       host,
       getConfig: getConfigFn,
+      getBlacklistConfig: resolvedBlacklistConfigFn,
       evaluateCandidates: submitter.evaluateCandidates,
       // RaidManage skips its world-event reminders while this server is down.
       getServerStatus: () => readServerStatus({ server: config.targetServers[0] }),
@@ -93,6 +106,7 @@ export function startWhitelistSupAutoBridge(client, {
       sendListAddApprovalToApprovers,
       syncApproverDmMessages,
       getConfigFn,
+      getBlacklistConfigFn: resolvedBlacklistConfigFn,
       logger,
     });
     void handle.ready?.catch((err) => {
