@@ -10,6 +10,7 @@ import { createListAddOverwriteButtonHandler } from '../bot/handlers/list/add/ov
 import GuildConfig from '../bot/models/GuildConfig.js';
 import { quickAddFields, quickAddSubmit } from './helpers/quick-add-submit.js';
 import { createApprovalServices } from '../bot/handlers/list/services/approvals.js';
+import { buildBibleFetchOptions } from '../bot/services/roster/bibleFetch.js';
 import { mockPendingApprovalModel } from './helpers/pending-approval-model.js';
 import { stubEnglishViewer } from './helpers/english-viewer.js';
 
@@ -79,6 +80,26 @@ test('the approver DM always refreshes a saved snapshot and updates the stored c
   assert.equal(result.snapshot.itemLevel, 1750);
 });
 
+test('every request of the roster read before an approval card shares one deadline', async () => {
+  let readOptions;
+  const services = createApprovalServices({
+    client: { users: { fetch: async (id) => ({ id, send: async () => ({ channelId: 'dm', id: 'msg' }) }) } },
+    getUserLanguageFn: async () => 'en',
+    getApproverRecipientIdsFn: () => ['approver'],
+    RosterSnapshotModel: snapshotModel(async () => null),
+    buildRosterCharactersFn: async (_name, options) => {
+      readOptions = options;
+      return { hasValidRoster: false, rosterCharacters: [] };
+    },
+  });
+  await services.sendListAddApprovalToApprovers({ id: 'origin-guild', name: 'Guild' }, PAYLOAD);
+
+  // A hidden roster is read as roster page, profile data, profile page and name search in turn.
+  const signals = Array.from({ length: 4 }, () => buildBibleFetchOptions(readOptions).signal);
+  assert.ok(signals[0] instanceof AbortSignal);
+  assert.equal(new Set(signals).size, 1, 'a later request must not restart the budget');
+});
+
 test('the approver DM still goes out when the snapshot read and the roster read both fail', async () => {
   const sent = [];
   const services = createApprovalServices({
@@ -120,7 +141,7 @@ test('a name never looked up gets its class from one roster read at submit, save
 
   assert.equal(result.success, true);
   assert.equal(rosterReads.length, 1);
-  assert.ok(rosterReads[0].options.timeoutMs > 0, 'the submit read is bounded');
+  assert.ok(rosterReads[0].options.signal instanceof AbortSignal, 'the submit read is bounded');
   assert.deepEqual(saved, [{ characters: roster.rosterCharacters, rosterName: 'burgerxucxich' }]);
   assert.ok(sent[0].embeds[0].toJSON().description.includes('Berserker **['), sent[0].embeds[0].toJSON().description);
   assert.equal(result.snapshot.classId, 'berserker');

@@ -1,5 +1,7 @@
 # Changelog
 
+- Approval cards: the live roster read before the approver DM keeps to 8 seconds in total. A hidden roster takes up to four requests, and each one used to restart the limit, which could hold a card, or an auto-whitelist batch, for much longer.
+
 - `cloud/`: vite 8.3.4 to 8.4.6 in the lockfile (GHSA-p4f5-76q4-ffq7). It is test tooling and is not part of the Worker bundle.
 
 - `/la-whitelist-sup-auto`: panel buttons, forms and the near-miss dropdown acknowledge the click before any database read, and the edit form loads its language and saved values together.

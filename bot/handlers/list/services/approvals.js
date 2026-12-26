@@ -114,7 +114,8 @@ export function buildListAddApprovalActionRow(payload, lang = 'en') {
   return new ActionRowBuilder().addComponents(buttons);
 }
 
-// The add is waiting on this read, so it gets a short budget.
+// The add is waiting on this read, so it gets a short budget. A hidden roster
+// takes several requests, and one signal keeps them all inside it.
 const SUBMIT_ROSTER_READ_TIMEOUT_MS = 8000;
 
 function mergeRefreshedSnapshot(saved, fresh) {
@@ -222,7 +223,7 @@ export function createApprovalServices({
     let roster = null;
     try {
       roster = await buildRosterCharactersFn(name, {
-        timeoutMs: SUBMIT_ROSTER_READ_TIMEOUT_MS,
+        signal: AbortSignal.timeout(SUBMIT_ROSTER_READ_TIMEOUT_MS),
         hiddenRosterFallback: true,
         retryOnRateLimit: false,
       });
