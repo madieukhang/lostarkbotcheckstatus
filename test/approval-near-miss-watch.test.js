@@ -153,3 +153,44 @@ test('skip on near-miss stamps 7-day near-miss cooldown while reject on full pas
   assert.deepEqual(normalCooldowns, ['PassSup']);
   assert.deepEqual(nearCooldowns, ['NearSup']);
 });
+
+test('rejecting an auto-whitelist proposal overlaps cooldown stamp and snapshot lookup', async (t) => {
+  setupEnv(t);
+  mockPendingApprovalModel(t, PendingApproval, nearMissPayload({ requestId: 'near-parallel-1', autoProposalTier: 'near' }));
+  t.mock.method(PendingApproval, 'deleteOne', async () => ({ deletedCount: 1 }));
+
+  let releaseSnapshotWait;
+  const snapshotStarted = new Promise((resolve) => { releaseSnapshotWait = resolve; });
+  const handler = createListAddApprovalButtonHandler({
+    executeListAddToDatabase: async () => assert.fail('Reject must not add'),
+    syncApproverDmMessages: async () => {},
+    broadcastListChange: async () => {},
+    notifyRequesterAboutDecision: async () => {},
+    onAutoWhitelistNearMissRejected: async () => {
+      await Promise.race([
+        snapshotStarted,
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('reject cooldown and snapshot ran serially')), 500).unref();
+        }),
+      ]);
+    },
+    findRosterSnapshot: async () => {
+      releaseSnapshotWait();
+      return null;
+    },
+  });
+
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args.join(' ')));
+
+  await handler({
+    customId: 'listadd_reject:near-parallel-1',
+    user: { id: 'approver-1', tag: 'Approver' },
+    client: { guilds: { cache: new Map() } },
+    message: { id: 'msg-3' },
+    deferUpdate: async () => {},
+    editReply: async () => {},
+  });
+
+  assert.equal(warnings.length, 0, `expected parallel execution without timeout warning, got: ${warnings.join('; ')}`);
+});

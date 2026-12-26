@@ -94,16 +94,19 @@ export function createListAddApprovalButtonHandler({
 
     if (!isApproveAction) {
       await claim.complete();
-      if (isAutoWhitelistRequest(payload)) {
-        const stampCooldown = payload.autoProposalTier === 'near'
-          ? onAutoWhitelistNearMissRejected
-          : onAutoWhitelistRejected;
-        await Promise.resolve(stampCooldown(payload.name)).catch((err) => {
-          console.warn('[whitelist-sup-auto] Failed to stamp rejection cooldown:', err?.message || err);
-        });
-      }
-
-      const snapshot = await findRosterSnapshot(payload.name);
+      const cooldownPromise = isAutoWhitelistRequest(payload)
+        ? Promise.resolve(
+            (payload.autoProposalTier === 'near'
+              ? onAutoWhitelistNearMissRejected
+              : onAutoWhitelistRejected)(payload.name),
+          ).catch((err) => {
+            console.warn('[whitelist-sup-auto] Failed to stamp rejection cooldown:', err?.message || err);
+          })
+        : Promise.resolve();
+      const [, snapshot] = await Promise.all([
+        cooldownPromise,
+        findRosterSnapshot(payload.name),
+      ]);
       const buildRejectedPayload = (targetLang) => buildDecidedApprovalPayload({
         client: interaction.client, payload, outcome: 'rejected', approver: interaction.user.tag, snapshot, lang: targetLang,
       });
