@@ -187,10 +187,20 @@ export function createAutoWhitelistResender({
       ]);
       if (hasPending) return 'deferred';
 
+      const hasSettledUnansweredGate = !profile.checkNearMiss
+        && Boolean(unanswered.weekKey)
+        && Array.isArray(claimed.settledNotLowGates)
+        && Array.isArray(unanswered.autoGates)
+        && unanswered.autoGates.some((gateEntry) => claimed.settledNotLowGates.some((settled) => (
+          settled.weekKey === unanswered.weekKey
+          && settled.raid === unanswered.raid
+          && settled.gate === gateEntry.gate
+        )));
       const shouldClear = Boolean(collision)
         || isActiveCooldown(claimed.rejectedUntil, now)
         || (profile.checkNearMiss && unanswered.tier === 'near' && isActiveCooldown(claimed.nearMissRejectedUntil, now))
-        || isUnansweredExpired(unanswered, now);
+        || isUnansweredExpired(unanswered, now)
+        || hasSettledUnansweredGate;
       if (shouldClear) {
         await StateModel.updateOne({ nameKey }, { $unset: { unanswered: '' } });
         return 'cleared';

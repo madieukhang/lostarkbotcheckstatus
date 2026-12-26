@@ -459,31 +459,90 @@ function isGateSettledNotLow(state, { weekKey, raid, gate, now }) {
   ));
 }
 
-async function recordSettledNotLowGate(StateModel, { nameKey, fields, incoming, now = new Date() }) {
+function buildSettledGateKey(nameKey, weekKey, raid, gate) {
+  return `${nameKey}::${weekKey}::${raid}::${gate}`;
+}
+
+function isDuplicateKeyBulkError(err) {
+  return err?.code === 11000
+    || (Array.isArray(err?.writeErrors) && err.writeErrors.length > 0 && err.writeErrors.every((entry) => entry?.code === 11000));
+}
+
+function buildSettledNotLowBulkOps(settledByName, now) {
   const cutoffDate = new Date(now.getTime() - GATE_PROGRESS_RETENTION_MS);
-  const gateKey = { weekKey: incoming.weekKey, raid: incoming.raid, gate: incoming.gate };
-  const pullAndUpsert = () => StateModel.updateOne(
-    { nameKey },
-    {
-      $set: fields,
-      $setOnInsert: { nameKey },
-      $pull: {
-        gateProgress: { $or: [{ seenAt: { $lt: cutoffDate } }, gateKey] },
-        settledNotLowGates: { $or: [{ seenAt: { $lt: cutoffDate } }, gateKey] },
+  const ops = [];
+  for (const [nameKey, bucket] of settledByName.entries()) {
+    const entries = [...bucket.gates.values()];
+    if (entries.length === 0) continue;
+    const gateKeys = entries.map(({ weekKey, raid, gate }) => ({ weekKey, raid, gate }));
+    ops.push({
+      updateOne: {
+        filter: { nameKey },
+        update: {
+          $set: { name: bucket.name, className: bucket.className },
+          $setOnInsert: { nameKey },
+          $pull: {
+            gateProgress: { $or: [{ seenAt: { $lt: cutoffDate } }, ...gateKeys] },
+            settledNotLowGates: { $or: [{ seenAt: { $lt: cutoffDate } }, ...gateKeys] },
+          },
+        },
+        upsert: true,
       },
-    },
-    { upsert: true },
-  );
-  try {
-    await pullAndUpsert();
-  } catch (err) {
-    if (err?.code !== 11000) throw err;
-    await pullAndUpsert();
+    });
+    ops.push({
+      updateOne: {
+        filter: { nameKey },
+        update: {
+          $push: {
+            settledNotLowGates: { $each: entries, $slice: -MAX_STORED_GATE_ENTRIES },
+          },
+        },
+      },
+    });
+
+    const gatesByWeekRaid = new Map();
+    for (const { weekKey, raid, gate } of entries) {
+      const groupKey = `${weekKey}::${raid}`;
+      if (!gatesByWeekRaid.has(groupKey)) {
+        gatesByWeekRaid.set(groupKey, { weekKey, raid, gates: [] });
+      }
+      gatesByWeekRaid.get(groupKey).gates.push(gate);
+    }
+    for (const { weekKey, raid, gates } of gatesByWeekRaid.values()) {
+      ops.push({
+        updateOne: {
+          filter: {
+            nameKey,
+            'unanswered.weekKey': weekKey,
+            'unanswered.raid': raid,
+            'unanswered.autoGates.gate': { $in: gates },
+          },
+          update: { $unset: { unanswered: '' } },
+        },
+      });
+    }
   }
-  await StateModel.updateOne(
-    { nameKey },
-    { $push: { settledNotLowGates: { $each: [incoming], $slice: -MAX_STORED_GATE_ENTRIES } } },
-  );
+  return ops;
+}
+
+async function flushSettledNotLowGates(StateModel, settledByName, { now = new Date(), logger = console } = {}) {
+  if (!settledByName || settledByName.size === 0) return;
+  const ops = buildSettledNotLowBulkOps(settledByName, now);
+  if (ops.length === 0) return;
+  try {
+    await StateModel.bulkWrite(ops, { ordered: true });
+  } catch (err) {
+    if (isDuplicateKeyBulkError(err)) {
+      try {
+        await StateModel.bulkWrite(ops, { ordered: true });
+        return;
+      } catch (retryErr) {
+        logger?.warn?.('[auto-blacklist] Settled-gate bulkWrite failed after duplicate-key retry:', retryErr?.message || retryErr);
+        return;
+      }
+    }
+    logger?.warn?.('[auto-blacklist] Settled-gate bulkWrite failed:', err?.message || err);
+  }
 }
 
 async function reserveNearMissDailySlot(BudgetModel, { now, cap = DEFAULT_NEAR_MISS_DAILY_CAP }) {
@@ -899,9 +958,72 @@ export function createAutoWhitelistSubmitter({
     }
   }
 
+  function judgeBlacklistCandidate(candidate, blacklistConfig, whitelistConfig) {
+    const evaluation = evaluateBlacklistCandidate(candidate, blacklistConfig);
+    if (!evaluation.ok && evaluation.reason !== 'not_low_enough') {
+      return { kind: 'invalid', evaluation };
+    }
+    // A gate that passes or nearly passes the whitelist never counts for the
+    // blacklist, whatever thresholds are configured on either page.
+    const wlMatched = Boolean(
+      evaluation.ok
+      && whitelistConfig?.thresholds
+      && evaluateSupportCandidate(
+        candidate,
+        { ...whitelistConfig, enabled: true },
+        { aggregationMode },
+      ).ok,
+    );
+    if (!evaluation.ok || wlMatched) {
+      return { kind: 'not_low', evaluation };
+    }
+    return { kind: 'low', evaluation };
+  }
+
+  function collectBlacklistBatchJudgments(candidates, blacklistConfig, whitelistConfig, { weekKey, isHistorical, now }) {
+    const judgedByIndex = new Map();
+    const settledByName = new Map();
+    const settledKeySet = new Set();
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidate = candidates[i];
+      if (isHistorical || candidate?.isHistorical === true) continue;
+      const candidateWeekKey = String(candidate?.weekKey || '').trim() || weekKey;
+      try {
+        const judged = judgeBlacklistCandidate(candidate, blacklistConfig, whitelistConfig);
+        judgedByIndex.set(i, { ...judged, candidateWeekKey });
+        if (judged.kind === 'not_low') {
+          const { supportName, className, raidLabel, gate } = judged.evaluation;
+          const nameKey = normalizeNameKey(supportName);
+          const gateKey = `${candidateWeekKey}::${raidLabel}::${gate}`;
+          if (!settledByName.has(nameKey)) {
+            settledByName.set(nameKey, { name: supportName, className, gates: new Map() });
+          }
+          const bucket = settledByName.get(nameKey);
+          bucket.name = supportName;
+          bucket.className = className;
+          bucket.gates.set(gateKey, { weekKey: candidateWeekKey, raid: raidLabel, gate, seenAt: now });
+          settledKeySet.add(buildSettledGateKey(nameKey, candidateWeekKey, raidLabel, gate));
+        }
+      } catch (err) {
+        judgedByIndex.set(i, { kind: 'error', error: err, candidateWeekKey });
+      }
+    }
+
+    return { judgedByIndex, settledByName, settledKeySet };
+  }
+
   async function processBlacklistCandidate(candidate, blacklistConfig, whitelistConfig, batchContext) {
-    const { source, weekKey: batchWeekKey, reportedByDiscordId, now, logItems = null } = batchContext;
-    const candidateWeekKey = String(candidate?.weekKey || '').trim() || batchWeekKey;
+    const {
+      source,
+      weekKey: batchWeekKey,
+      reportedByDiscordId,
+      now,
+      logItems = null,
+      judged = null,
+      settledKeySet = null,
+    } = batchContext;
+    const candidateWeekKey = judged?.candidateWeekKey || String(candidate?.weekKey || '').trim() || batchWeekKey;
     const recordLog = (outcome, meta = {}) => {
       logItems?.push({
         supportName: outcome.supportName,
@@ -916,37 +1038,16 @@ export function createAutoWhitelistSubmitter({
       return outcome;
     };
 
-    const evaluation = evaluateBlacklistCandidate(candidate, blacklistConfig);
-    if (!evaluation.ok && evaluation.reason !== 'not_low_enough') return null;
+    if (judged?.kind === 'error') throw judged.error;
+    const resolvedJudged = judged || judgeBlacklistCandidate(candidate, blacklistConfig, whitelistConfig);
+    if (resolvedJudged.kind !== 'low') return null;
 
-    // A gate that passes or nearly passes the whitelist never counts for the
-    // blacklist, whatever thresholds are configured on either page.
-    const wlMatched = Boolean(
-      evaluation.ok
-      && whitelistConfig?.thresholds
-      && evaluateSupportCandidate(
-        candidate,
-        { ...whitelistConfig, enabled: true },
-        { aggregationMode },
-      ).ok,
-    );
-
-    const { supportName, className, raidLabel, gate } = evaluation;
+    const { supportName, className, raidLabel, requiredGates, gate, metrics, thresholdsTenths, deaths } = resolvedJudged.evaluation;
     const nameKey = normalizeNameKey(supportName);
-
-    // One valid not-low reading settles week + raid + gate as not low regardless
-    // of arrival order, pulling any partial-log low reading already recorded.
-    if (!evaluation.ok || wlMatched) {
-      await recordSettledNotLowGate(BlackStateModel, {
-        nameKey,
-        fields: { name: supportName, className },
-        incoming: { weekKey: candidateWeekKey, raid: raidLabel, gate, seenAt: now },
-        now,
-      });
+    if (settledKeySet?.has(buildSettledGateKey(nameKey, candidateWeekKey, raidLabel, gate))) {
       return null;
     }
 
-    const { requiredGates, metrics, thresholdsTenths, deaths } = evaluation;
     const [collision, hasPending, currentState, whiteState] = await Promise.all([
       findExistingListCollision(supportName),
       hasPendingWhitelistProposal(supportName),
@@ -1022,6 +1123,7 @@ export function createAutoWhitelistSubmitter({
           {
             $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
             $set: {
+              'unanswered.weekKey': candidateWeekKey,
               'unanswered.raid': raidLabel,
               'unanswered.tier': 'black',
               'unanswered.source': source,
@@ -1133,6 +1235,7 @@ export function createAutoWhitelistSubmitter({
               lastProposalRequestId: requestId,
               lastProposalAt: now,
               unanswered: {
+                weekKey: candidateWeekKey,
                 raid: raidLabel,
                 tier: 'black',
                 source,
@@ -1225,7 +1328,18 @@ export function createAutoWhitelistSubmitter({
     let blacklistBudgetExhausted = false;
     const results = [];
     const logItems = [];
-    for (const candidate of candidates) {
+
+    // Pre-judge current-week candidates in memory and flush all not-low settled
+    // gates in one bulkWrite so a 64-candidate batch pays one DB round-trip.
+    const blacklistBatch = blacklistEnabled
+      ? collectBlacklistBatchJudgments(candidates, blacklistConfig, sharedConfig, { weekKey, isHistorical, now })
+      : null;
+    if (blacklistBatch?.settledByName.size > 0) {
+      await flushSettledNotLowGates(BlackStateModel, blacklistBatch.settledByName, { now, logger });
+    }
+
+    for (let idx = 0; idx < candidates.length; idx += 1) {
+      const candidate = candidates[idx];
       const candidateHistorical = isHistorical || candidate?.isHistorical === true;
       if (whitelistEnabled) {
         let outcome;
@@ -1285,6 +1399,8 @@ export function createAutoWhitelistSubmitter({
             reportedByDiscordId,
             now,
             logItems,
+            judged: blacklistBatch?.judgedByIndex.get(idx) || null,
+            settledKeySet: blacklistBatch?.settledKeySet || null,
           });
         } catch (err) {
           const supportName = String(candidate?.support?.name || '').trim();

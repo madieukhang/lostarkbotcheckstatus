@@ -532,19 +532,25 @@ test('9. a not-low reading settles that gate in both orders, invalid rows settle
   const nowRef = { now: day0 };
   const { submitter, sent } = makeHarness({ nowRef });
 
-  // Order A: partial low G1 -> full good G1 -> low G2 => 0 blacklist cards.
+  // Order A (across separate requests): partial low G1 -> full good G1 -> low G2 => 0 blacklist cards.
   await submitter.evaluateCandidates({
     source: 'public',
     weekKey: '2026-12-09',
-    candidates: [
-      makeCandidate({ name: 'OrderASup', gate: 'G1', encounterId: 'oa1', dpsRows: makeDpsRows(80, 80, 60) }),
-      makeCandidate({ name: 'OrderASup', gate: 'G1', encounterId: 'oa2', dpsRows: makeDpsRows(97, 96, 72) }),
-      makeCandidate({ name: 'OrderASup', gate: 'G2', encounterId: 'oa3', dpsRows: makeDpsRows(80, 80, 60) }),
-    ],
+    candidates: [makeCandidate({ name: 'OrderASup', gate: 'G1', encounterId: 'oa1', dpsRows: makeDpsRows(80, 80, 60) })],
   });
-  assert.equal(sent.filter((item) => item.payload.name === 'OrderASup').length, 0, 'good G1 after low G1 must settle G1 as not low');
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [makeCandidate({ name: 'OrderASup', gate: 'G1', encounterId: 'oa2', dpsRows: makeDpsRows(97, 96, 72) })],
+  });
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [makeCandidate({ name: 'OrderASup', gate: 'G2', encounterId: 'oa3', dpsRows: makeDpsRows(80, 80, 60) })],
+  });
+  assert.equal(sent.filter((item) => item.payload.name === 'OrderASup').length, 0, 'good G1 after low G1 across requests must settle G1 as not low');
 
-  // Order B: full good G1 -> partial low G1 -> low G2 => 0 blacklist cards.
+  // Order B (same batch and across requests): full good G1 -> partial low G1 -> low G2 => 0 blacklist cards.
   await submitter.evaluateCandidates({
     source: 'public',
     weekKey: '2026-12-09',
@@ -555,6 +561,18 @@ test('9. a not-low reading settles that gate in both orders, invalid rows settle
     ],
   });
   assert.equal(sent.filter((item) => item.payload.name === 'OrderBSup').length, 0, 'low G1 after good G1 must stay settled as not low');
+
+  // Same-batch reverse order: low G1 arrives before good G1 in one batch -> still 0 cards.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'SameBatchSup', gate: 'G1', encounterId: 'sb1', dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'SameBatchSup', gate: 'G1', encounterId: 'sb2', dpsRows: makeDpsRows(97, 96, 72) }),
+      makeCandidate({ name: 'SameBatchSup', gate: 'G2', encounterId: 'sb3', dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  assert.equal(sent.filter((item) => item.payload.name === 'SameBatchSup').length, 0, 'in-batch good G1 must settle low G1 regardless of order');
 
   // Invalid row (e.g. broken dpsRows) settles nothing: a subsequent real low clear still proposes.
   await submitter.evaluateCandidates({
@@ -625,4 +643,137 @@ test('10. evaluate summary log counts candidates, tags blacklist items with blac
   assert.equal(logs.length, 1);
   assert.match(logs[0], /count=2\b/, 'log count must report candidate count (2), not results length (3)');
   assert.match(logs[0], /LowLogSup Kazeros Hard G1: black:gate_recorded/, 'blacklist item must be prefixed with black:');
+});
+
+test('11. 20 not-low candidates trigger one bulkWrite instead of per-candidate writes, and bulkWrite failure never blocks whitelist', async (t) => {
+  await storeMod.setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await storeMod.setBlacklistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const day0 = new Date('2026-12-10T00:00:00.000Z');
+  const nowRef = { now: day0 };
+  const warnings = [];
+  const sent = [];
+  const submitter = createAutoWhitelistSubmitter({
+    ownerGuildId: 'owner-guild-1',
+    sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sent.push(payload);
+      return { success: true, deliveredApproverIds: ['a1'], deliveredDmMessages: [] };
+    },
+    getConfigFn: () => storeMod.getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    getBlacklistConfigFn: () => storeMod.getBlacklistSupAutoConfig({ connectDBFn: noopConnect }),
+    connectDBFn: noopConnect,
+    nowFn: () => nowRef.now,
+    resolveReasonLanguageFn: async () => 'vi',
+    logger: { log() {}, warn: (...args) => warnings.push(args.join(' ')), error() {} },
+  });
+
+  const BlackState = stateMod.BlacklistSupAutoState;
+  const origBulkWrite = BlackState.bulkWrite.bind(BlackState);
+  const origUpdateOne = BlackState.updateOne.bind(BlackState);
+  let bulkWriteCalls = 0;
+  let updateOneCalls = 0;
+  t.mock.method(BlackState, 'bulkWrite', async (...args) => {
+    bulkWriteCalls += 1;
+    return origBulkWrite(...args);
+  });
+  t.mock.method(BlackState, 'updateOne', async (...args) => {
+    updateOneCalls += 1;
+    return origUpdateOne(...args);
+  });
+
+  // 20 valid candidates below whitelist bar and not low for blacklist (92/92/60).
+  const twentyCandidates = Array.from({ length: 20 }, (_, i) => makeCandidate({
+    name: `GoodBulkSup${i + 1}`,
+    gate: 'G1',
+    encounterId: `gb-${i + 1}`,
+    dpsRows: makeDpsRows(92, 92, 60),
+  }));
+  await submitter.evaluateCandidates({
+    source: 'local',
+    weekKey: '2026-12-09',
+    candidates: twentyCandidates,
+  });
+
+  assert.equal(bulkWriteCalls, 1, '20 not-low candidates must execute one bulkWrite');
+  assert.equal(updateOneCalls, 0, '20 not-low candidates must not execute per-candidate updateOne writes');
+  const storedCount = await BlackState.countDocuments({ 'settledNotLowGates.weekKey': '2026-12-09' });
+  assert.equal(storedCount, 20, 'all 20 not-low gates must be persisted');
+
+  // If settled-gate bulkWrite fails, log a warning and still let the whitelist half propose cleanly.
+  t.mock.method(BlackState, 'bulkWrite', async () => {
+    throw new Error('simulated_bulk_write_failure');
+  });
+  const res = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'WhiteSurvivesSup', gate: 'G1', encounterId: 'ws1', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(97, 96, 72) }),
+      makeCandidate({ name: 'WhiteSurvivesSup', gate: 'G2', encounterId: 'ws2', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(97, 96, 72) }),
+    ],
+  });
+  assert.equal(res.passProposedCount, 1, 'whitelist proposal must still succeed when blacklist settled bulkWrite fails');
+  assert.equal(sent.filter((p) => p.name === 'WhiteSurvivesSup' && p.type === 'white').length, 1);
+  assert.equal(warnings.some((w) => w.includes('simulated_bulk_write_failure')), true, 'bulkWrite failure must be logged');
+});
+
+test('12. a better log in the same week ends an active unanswered blacklist resend schedule while keeping the open card; next week leaves last week scheduled', async () => {
+  await storeMod.setWhitelistSupAutoEnabled(false, {}, { connectDBFn: noopConnect });
+  await storeMod.setBlacklistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const day0 = new Date('2026-12-10T00:00:00.000Z');
+  const nowRef = { now: day0 };
+  const { submitter, resender, sent } = makeHarness({ nowRef });
+
+  // Support A: low G1 + G2 in week 2026-12-09 -> card sent + unanswered scheduled.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'BetterSameWeekSup', gate: 'G1', encounterId: 'bsw1', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'BetterSameWeekSup', gate: 'G2', encounterId: 'bsw2', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  // Support B: low G1 + G2 in week 2026-12-09 -> card sent + unanswered scheduled.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'BetterNextWeekSup', gate: 'G1', encounterId: 'bnw1', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'BetterNextWeekSup', gate: 'G2', encounterId: 'bnw2', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  assert.equal(sent.length, 2);
+
+  // Full good log of G1 arrives for Support A in the SAME week (2026-12-09):
+  // open PendingApproval remains for approvers, but unanswered schedule ends.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'BetterSameWeekSup', gate: 'G1', encounterId: 'bsw3', clearedAtMs: day0.getTime() + 1000, dpsRows: makeDpsRows(97, 96, 72) }),
+    ],
+  });
+  const openCardA = await PendingApproval.findOne({ name: 'BetterSameWeekSup', type: 'black' }).lean();
+  assert.ok(openCardA, 'open PendingApproval card must remain for approvers to judge');
+  const stateA = await stateMod.BlacklistSupAutoState.findOne({ nameKey: 'bettersameweeksup' }).lean();
+  assert.equal(stateA.unanswered, undefined, 'same-week better log must end unanswered resend schedule');
+
+  // Good log of G1 arrives for Support B in NEXT week (2026-12-16):
+  // last week's justified unanswered schedule must remain active.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-16',
+    candidates: [
+      makeCandidate({ name: 'BetterNextWeekSup', gate: 'G1', encounterId: 'bnw3', clearedAtMs: day0.getTime() + 1000, dpsRows: makeDpsRows(97, 96, 72) }),
+    ],
+  });
+  const stateB = await stateMod.BlacklistSupAutoState.findOne({ nameKey: 'betternextweeksup' }).lean();
+  assert.ok(stateB.unanswered, 'next-week good log must NOT cancel last week unanswered resend schedule');
+
+  // Expire both open cards and run resend pass after 25 hours:
+  // Support A gets 0 resends; Support B gets its Day-1 resend.
+  await PendingApproval.deleteMany({});
+  nowRef.now = new Date(day0.getTime() + DAY_MS + 60 * 60 * 1000);
+  const resendSummary = await resender.runResendPass();
+  assert.equal(resendSummary.sent, 1, 'only Support B must resend');
+  const resentNames = sent.slice(2).map((item) => item.payload.name);
+  assert.deepEqual(resentNames, ['BetterNextWeekSup']);
 });

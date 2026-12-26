@@ -64,6 +64,7 @@ const unansweredDmMessageSchema = new mongoose.Schema({
 }, { _id: false });
 
 const unansweredProposalSchema = new mongoose.Schema({
+  weekKey: { type: String, default: '' },
   raid: { type: String, required: true },
   tier: { type: String, enum: ['pass', 'near', 'black'], required: true },
   source: { type: String, enum: ['local', 'public'], default: 'local' },
