@@ -48,7 +48,7 @@ export function startWhitelistSupAutoBridge(client, {
   ownerGuildId = config.ownerGuildId,
   logger = console,
   getConfigFn = getWhitelistSupAutoConfig,
-  getBlacklistConfigFn,
+  getBlacklistConfigFn = getBlacklistSupAutoConfig,
   createSubmitterFn = createAutoWhitelistSubmitter,
   createApprovalServicesFn = createApprovalServices,
   startHttpServerFn = startWhitelistSupAutoHttpServer,
@@ -66,12 +66,6 @@ export function startWhitelistSupAutoBridge(client, {
     return null;
   }
 
-  const resolvedBlacklistConfigFn = typeof getBlacklistConfigFn === 'function'
-    ? getBlacklistConfigFn
-    : (getConfigFn === getWhitelistSupAutoConfig
-        ? getBlacklistSupAutoConfig
-        : async () => ({ enabled: false }));
-
   try {
     // Proposals reach the approvers through the same DM sender as /la-list add.
     const {
@@ -83,14 +77,14 @@ export function startWhitelistSupAutoBridge(client, {
       ownerGuildId,
       sendListAddApprovalToApprovers,
       getConfigFn,
-      getBlacklistConfigFn: resolvedBlacklistConfigFn,
+      getBlacklistConfigFn,
     });
     const handle = startHttpServerFn({
       secret: trimmed,
       port,
       host,
       getConfig: getConfigFn,
-      getBlacklistConfig: resolvedBlacklistConfigFn,
+      getBlacklistConfig: getBlacklistConfigFn,
       evaluateCandidates: submitter.evaluateCandidates,
       // RaidManage skips its world-event reminders while this server is down.
       getServerStatus: () => readServerStatus({ server: config.targetServers[0] }),
@@ -106,7 +100,7 @@ export function startWhitelistSupAutoBridge(client, {
       sendListAddApprovalToApprovers,
       syncApproverDmMessages,
       getConfigFn,
-      getBlacklistConfigFn: resolvedBlacklistConfigFn,
+      getBlacklistConfigFn,
       logger,
     });
     void handle.ready?.catch((err) => {

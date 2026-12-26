@@ -352,6 +352,7 @@ test('startWhitelistSupAutoBridge stays off when secret is missing or short and 
     host: '127.0.0.1',
     logger,
     getConfigFn: async () => ({ enabled: false }),
+    getBlacklistConfigFn: async () => ({ enabled: false }),
     createSubmitterFn: () => ({ evaluateCandidates: async () => ({ enabled: false, results: [] }) }),
   });
   assert.ok(handle);
@@ -373,6 +374,7 @@ test('startWhitelistSupAutoBridge starts with its production submitter wiring an
     host: '127.0.0.1',
     logger,
     getConfigFn: async () => ({ enabled: false }),
+    getBlacklistConfigFn: async () => ({ enabled: false }),
   });
   assert.deepEqual(errors, []);
   assert.ok(handle, 'the bridge starts without an injected submitter');

@@ -450,6 +450,42 @@ async function recordGateProgress(StateModel, { nameKey, fields, incoming, now =
   ).lean();
 }
 
+function isGateSettledNotLow(state, { weekKey, raid, gate, now }) {
+  return (state?.settledNotLowGates || []).some((entry) => (
+    entry.weekKey === weekKey
+    && entry.raid === raid
+    && entry.gate === gate
+    && (!entry.seenAt || now.getTime() - new Date(entry.seenAt).getTime() <= GATE_PROGRESS_RETENTION_MS)
+  ));
+}
+
+async function recordSettledNotLowGate(StateModel, { nameKey, fields, incoming, now = new Date() }) {
+  const cutoffDate = new Date(now.getTime() - GATE_PROGRESS_RETENTION_MS);
+  const gateKey = { weekKey: incoming.weekKey, raid: incoming.raid, gate: incoming.gate };
+  const pullAndUpsert = () => StateModel.updateOne(
+    { nameKey },
+    {
+      $set: fields,
+      $setOnInsert: { nameKey },
+      $pull: {
+        gateProgress: { $or: [{ seenAt: { $lt: cutoffDate } }, gateKey] },
+        settledNotLowGates: { $or: [{ seenAt: { $lt: cutoffDate } }, gateKey] },
+      },
+    },
+    { upsert: true },
+  );
+  try {
+    await pullAndUpsert();
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+    await pullAndUpsert();
+  }
+  await StateModel.updateOne(
+    { nameKey },
+    { $push: { settledNotLowGates: { $each: [incoming], $slice: -MAX_STORED_GATE_ENTRIES } } },
+  );
+}
+
 async function reserveNearMissDailySlot(BudgetModel, { now, cap = DEFAULT_NEAR_MISS_DAILY_CAP }) {
   const dayKey = formatVnDayKey(now);
   const ensureDoc = () => BudgetModel.updateOne(
@@ -490,7 +526,8 @@ function formatEvaluateLogItem(entry) {
   const name = entry.supportName || '?';
   const raid = entry.raid || '?';
   const gate = entry.gate || '?';
-  const statusTag = entry.reason ? `${entry.status}/${entry.reason}` : entry.status;
+  const rawTag = entry.reason ? `${entry.status}/${entry.reason}` : entry.status;
+  const statusTag = entry.listType === 'black' ? `black:${rawTag}` : rawTag;
   if (entry.reason === 'below_threshold' && entry.metrics) {
     return `${name} ${raid} ${gate}: ${statusTag} (${formatBelowThresholdMetrics(entry.metrics)})`;
   }
@@ -537,9 +574,7 @@ export function createAutoWhitelistSubmitter({
 
   const resolvedGetBlacklistConfigFn = typeof getBlacklistConfigFn === 'function'
     ? getBlacklistConfigFn
-    : (getConfigFn === getWhitelistSupAutoConfig
-        ? () => getBlacklistSupAutoConfig({ connectDBFn })
-        : async () => ({ enabled: false }));
+    : () => getBlacklistSupAutoConfig({ connectDBFn });
 
   const PendingModel = models.PendingApproval || PendingApproval;
   const StateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
@@ -874,6 +909,7 @@ export function createAutoWhitelistSubmitter({
         gate: outcome.gate || meta.gate || '',
         status: outcome.status,
         reason: outcome.reason || '',
+        listType: 'black',
         remainingGates: outcome.remainingGates || null,
         metrics: meta.metrics || null,
       });
@@ -881,29 +917,53 @@ export function createAutoWhitelistSubmitter({
     };
 
     const evaluation = evaluateBlacklistCandidate(candidate, blacklistConfig);
-    if (!evaluation.ok) return null;
+    if (!evaluation.ok && evaluation.reason !== 'not_low_enough') return null;
 
     // A gate that passes or nearly passes the whitelist never counts for the
     // blacklist, whatever thresholds are configured on either page.
-    if (whitelistConfig?.thresholds) {
-      const wlCheck = evaluateSupportCandidate(
+    const wlMatched = Boolean(
+      evaluation.ok
+      && whitelistConfig?.thresholds
+      && evaluateSupportCandidate(
         candidate,
         { ...whitelistConfig, enabled: true },
         { aggregationMode },
-      );
-      if (wlCheck.ok) return null;
-    }
+      ).ok,
+    );
 
-    const { supportName, className, raidLabel, requiredGates, gate, metrics, thresholdsTenths, deaths } = evaluation;
+    const { supportName, className, raidLabel, gate } = evaluation;
     const nameKey = normalizeNameKey(supportName);
 
-    const [collision, hasPending, currentState] = await Promise.all([
+    // One valid not-low reading settles week + raid + gate as not low regardless
+    // of arrival order, pulling any partial-log low reading already recorded.
+    if (!evaluation.ok || wlMatched) {
+      await recordSettledNotLowGate(BlackStateModel, {
+        nameKey,
+        fields: { name: supportName, className },
+        incoming: { weekKey: candidateWeekKey, raid: raidLabel, gate, seenAt: now },
+        now,
+      });
+      return null;
+    }
+
+    const { requiredGates, metrics, thresholdsTenths, deaths } = evaluation;
+    const [collision, hasPending, currentState, whiteState] = await Promise.all([
       findExistingListCollision(supportName),
       hasPendingWhitelistProposal(supportName),
       BlackStateModel.findOne({ nameKey }).lean(),
+      StateModel.findOne({ nameKey }).select('unanswered').lean(),
     ]);
     const isRejected = Boolean(currentState?.rejectedUntil && new Date(currentState.rejectedUntil).getTime() > now.getTime());
-    if (collision || hasPending || isRejected) return null;
+    const isSettledNotLow = isGateSettledNotLow(currentState, {
+      weekKey: candidateWeekKey,
+      raid: raidLabel,
+      gate,
+      now,
+    });
+    const hasActiveWhiteUnanswered = Boolean(
+      whiteState?.unanswered && !isUnansweredExpired(whiteState.unanswered, now),
+    );
+    if (collision || hasPending || isRejected || isSettledNotLow || hasActiveWhiteUnanswered) return null;
 
     const incomingGate = {
       weekKey: candidateWeekKey,
@@ -934,7 +994,9 @@ export function createAutoWhitelistSubmitter({
     });
 
     const raidGates = (updatedState?.gateProgress || []).filter(
-      (entry) => entry.weekKey === candidateWeekKey && entry.raid === raidLabel,
+      (entry) => entry.weekKey === candidateWeekKey
+        && entry.raid === raidLabel
+        && !isGateSettledNotLow(updatedState, { weekKey: candidateWeekKey, raid: raidLabel, gate: entry.gate, now }),
     );
     const recordedGateSet = new Set(raidGates.map((entry) => entry.gate));
     const remainingGates = requiredGates.filter((required) => !recordedGateSet.has(required));
@@ -1241,6 +1303,7 @@ export function createAutoWhitelistSubmitter({
             supportName: supportName || 'unknown',
             status: 'error',
             reason,
+            listType: 'black',
             raid: '',
             gate: String(candidate?.gate || '').trim(),
           });
@@ -1253,7 +1316,7 @@ export function createAutoWhitelistSubmitter({
       }
     }
     const itemsText = logItems.map(formatEvaluateLogItem).join('; ');
-    logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} count=${results.length} items=[${itemsText}]`);
+    logger?.log?.(`[whitelist-sup-auto] evaluate source=${source} week=${weekKey} count=${candidates.length} items=[${itemsText}]`);
     return {
       enabled: true,
       whitelistEnabled,

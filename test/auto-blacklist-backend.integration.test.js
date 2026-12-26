@@ -524,3 +524,105 @@ test('8. sixth blacklist card of a VN day is deferred with blacklistBudgetExhaus
   assert.equal(sent.length, 6);
   assert.equal(sent.at(-1).payload.name, 'DailyBad6');
 });
+
+test('9. a not-low reading settles that gate in both orders, invalid rows settle nothing, and an active whitelist unanswered card blocks blacklist', async () => {
+  await storeMod.setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await storeMod.setBlacklistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const day0 = new Date('2026-12-10T00:00:00.000Z');
+  const nowRef = { now: day0 };
+  const { submitter, sent } = makeHarness({ nowRef });
+
+  // Order A: partial low G1 -> full good G1 -> low G2 => 0 blacklist cards.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'OrderASup', gate: 'G1', encounterId: 'oa1', dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'OrderASup', gate: 'G1', encounterId: 'oa2', dpsRows: makeDpsRows(97, 96, 72) }),
+      makeCandidate({ name: 'OrderASup', gate: 'G2', encounterId: 'oa3', dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  assert.equal(sent.filter((item) => item.payload.name === 'OrderASup').length, 0, 'good G1 after low G1 must settle G1 as not low');
+
+  // Order B: full good G1 -> partial low G1 -> low G2 => 0 blacklist cards.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'OrderBSup', gate: 'G1', encounterId: 'ob1', dpsRows: makeDpsRows(97, 96, 72) }),
+      makeCandidate({ name: 'OrderBSup', gate: 'G1', encounterId: 'ob2', dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'OrderBSup', gate: 'G2', encounterId: 'ob3', dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  assert.equal(sent.filter((item) => item.payload.name === 'OrderBSup').length, 0, 'low G1 after good G1 must stay settled as not low');
+
+  // Invalid row (e.g. broken dpsRows) settles nothing: a subsequent real low clear still proposes.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'InvalidFirstSup', gate: 'G1', encounterId: 'iv1', dpsRows: [] }),
+      makeCandidate({ name: 'InvalidFirstSup', gate: 'G1', encounterId: 'iv2', dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'InvalidFirstSup', gate: 'G2', encounterId: 'iv3', dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  assert.equal(sent.filter((item) => item.payload.name === 'InvalidFirstSup' && item.payload.type === 'black').length, 1);
+
+  // Whitelist card sent and unanswered (PendingApproval expired), then two partial low logs:
+  // must NOT raise a competing blacklist card while the whitelist card awaits resend.
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'WhiteWaitSup', gate: 'G1', encounterId: 'ww1', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(97, 96, 72) }),
+      makeCandidate({ name: 'WhiteWaitSup', gate: 'G2', encounterId: 'ww2', clearedAtMs: day0.getTime(), dpsRows: makeDpsRows(97, 96, 72) }),
+    ],
+  });
+  await PendingApproval.deleteMany({ name: 'WhiteWaitSup' });
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-16',
+    candidates: [
+      makeCandidate({ name: 'WhiteWaitSup', gate: 'G1', encounterId: 'ww3', clearedAtMs: day0.getTime() + 1000, dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'WhiteWaitSup', gate: 'G2', encounterId: 'ww4', clearedAtMs: day0.getTime() + 2000, dpsRows: makeDpsRows(80, 80, 60) }),
+    ],
+  });
+  assert.equal(
+    sent.filter((item) => item.payload.name === 'WhiteWaitSup' && item.payload.type === 'black').length,
+    0,
+    'active unanswered whitelist card must block competing blacklist proposals',
+  );
+});
+
+test('10. evaluate summary log counts candidates, tags blacklist items with black:, and wrapped getConfigFn keeps blacklist active', async () => {
+  await storeMod.setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await storeMod.setBlacklistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const logs = [];
+  const sent = [];
+  const submitter = createAutoWhitelistSubmitter({
+    ownerGuildId: 'owner-guild-1',
+    sendListAddApprovalToApprovers: async (_guild, payload) => {
+      sent.push(payload);
+      return { success: true, deliveredApproverIds: ['a1'], deliveredDmMessages: [] };
+    },
+    // Wrapped whitelist config reader without injecting getBlacklistConfigFn: must NOT silently disable blacklist.
+    getConfigFn: () => storeMod.getWhitelistSupAutoConfig({ connectDBFn: noopConnect }),
+    connectDBFn: noopConnect,
+    nowFn: () => new Date('2026-12-10T00:00:00.000Z'),
+    resolveReasonLanguageFn: async () => 'vi',
+    logger: { log: (msg) => logs.push(msg), warn() {}, error() {} },
+  });
+
+  await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-09',
+    candidates: [
+      makeCandidate({ name: 'LowLogSup', gate: 'G1', encounterId: 'lg1', dpsRows: makeDpsRows(80, 80, 60) }),
+      makeCandidate({ name: 'GoodLogSup', gate: 'G1', encounterId: 'lg2', dpsRows: makeDpsRows(97, 96, 72) }),
+    ],
+  });
+
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /count=2\b/, 'log count must report candidate count (2), not results length (3)');
+  assert.match(logs[0], /LowLogSup Kazeros Hard G1: black:gate_recorded/, 'blacklist item must be prefixed with black:');
+});

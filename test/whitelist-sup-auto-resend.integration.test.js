@@ -647,6 +647,7 @@ test('12. legacy state without unanswered behaves as today and bridge starts and
     host: '127.0.0.1',
     logger: { log() {}, warn() {}, error() {} },
     getConfigFn: async () => ({ enabled: false }),
+    getBlacklistConfigFn: async () => ({ enabled: false }),
     startResendFn: () => {
       started += 1;
       return { stop() { stopped += 1; } };

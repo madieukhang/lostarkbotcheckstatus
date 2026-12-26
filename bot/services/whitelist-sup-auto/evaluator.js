@@ -692,6 +692,10 @@ export function evaluateBlacklistCandidate(candidate, config) {
     return {
       ok: false,
       reason: 'not_low_enough',
+      raidLabel: raid.label,
+      gate,
+      supportName,
+      className: specCheck.className,
       metrics: plainResult.metrics,
       formatted: plainResult.formatted,
     };

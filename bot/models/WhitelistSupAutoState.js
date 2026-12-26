@@ -35,6 +35,13 @@ const gateProgressSchema = new mongoose.Schema({
   seenAt: { type: Date, default: Date.now },
 }, { _id: false });
 
+const settledGateSchema = new mongoose.Schema({
+  weekKey: { type: String, required: true },
+  raid: { type: String, required: true },
+  gate: { type: String, required: true },
+  seenAt: { type: Date, default: Date.now },
+}, { _id: false });
+
 const unansweredGateSchema = new mongoose.Schema({
   gate: { type: String, required: true },
   brandTenths: { type: Number, required: true },
@@ -88,6 +95,11 @@ function buildSupportAutoStateSchema() {
     },
     gateProgress: {
       type: [gateProgressSchema],
+      default: [],
+    },
+    /** Gates settled as not-low so a partial log of the same gate cannot trigger a blacklist card */
+    settledNotLowGates: {
+      type: [settledGateSchema],
       default: [],
     },
     /** Active proposal lease preventing duplicate DMs on concurrent syncs */

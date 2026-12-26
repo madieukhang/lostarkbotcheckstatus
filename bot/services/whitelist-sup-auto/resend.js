@@ -80,9 +80,7 @@ export function createAutoWhitelistResender({
 
   const resolvedGetBlacklistConfigFn = typeof getBlacklistConfigFn === 'function'
     ? getBlacklistConfigFn
-    : (getConfigFn === getWhitelistSupAutoConfig
-        ? () => getBlacklistSupAutoConfig({ connectDBFn })
-        : async () => ({ enabled: false }));
+    : () => getBlacklistSupAutoConfig({ connectDBFn });
 
   const PendingModel = models.PendingApproval || PendingApproval;
   const WhiteStateModel = models.WhitelistSupAutoState || WhitelistSupAutoState;
@@ -369,7 +367,7 @@ export function startAutoWhitelistResend({
   sendListAddApprovalToApprovers,
   syncApproverDmMessages = null,
   getConfigFn = getWhitelistSupAutoConfig,
-  getBlacklistConfigFn,
+  getBlacklistConfigFn = getBlacklistSupAutoConfig,
   logger = console,
   intervalMs = RESEND_INTERVAL_MS,
   setIntervalFn = setInterval,
