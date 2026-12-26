@@ -53,10 +53,6 @@ const SUPPORT_SPEC_SETS = new Map(
   ]),
 );
 
-const FRACTION_SCALE = 1_000_000_000;
-const FRACTION_SCALE_BIG = 1_000_000_000n;
-const MAX_FRACTION_TOLERANCE = 1.000001;
-
 // Weighted shortfall weights scaled by 40: Brand 25% (10), AP buff 42.5% (17),
 // Identity 32.5% (13). With metric gaps in tenths of a percentage point,
 // 10*hB + 17*hA + 13*hI equals 400 * shortfall, compared against 40 * marginTenths.
@@ -192,30 +188,7 @@ export function formatTenthsPercent(tenths) {
   return `${formatTenthsNumber(tenths)}%`;
 }
 
-function parseFractionToScaledBigInt(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  if (value < 0 || value > MAX_FRACTION_TOLERANCE) return null;
-  const clamped = value > 1 ? 1 : value;
-  return BigInt(Math.floor(clamped * FRACTION_SCALE));
-}
-
-function parsePositiveWeight(row) {
-  const totalDmg = parseNonNegativeBigInt(row?.totalDmg);
-  if (totalDmg !== null && totalDmg > 0n) return totalDmg;
-  const dps = Number(row?.dps);
-  if (!Number.isFinite(dps) || dps <= 0) return null;
-  return BigInt(Math.max(1, Math.floor(dps)));
-}
-
-function isFractionDpsRow(row) {
-  return row != null && (
-    row.brandFraction !== undefined
-    || row.buffAtkFraction !== undefined
-    || row.identityFraction !== undefined
-  );
-}
-
-function parseRawDpsRow(row) {
+function parseDpsRow(row) {
   const totalDmg = parseNonNegativeBigInt(row?.totalDmg);
   const brandDmg = parseNonNegativeBigInt(row?.brandDmg);
   const buffAtkDmg = parseNonNegativeBigInt(row?.buffAtkDmg);
@@ -223,33 +196,13 @@ function parseRawDpsRow(row) {
   if (totalDmg === null || totalDmg <= 0n) return null;
   if (brandDmg === null || buffAtkDmg === null || identityDmg === null) return null;
   if (brandDmg > totalDmg || buffAtkDmg > totalDmg || identityDmg > totalDmg) return null;
-  return { kind: 'raw', totalDmg, brand: brandDmg, buffAtk: buffAtkDmg, identity: identityDmg };
-}
-
-function parseFractionDpsRow(row) {
-  const weight = parsePositiveWeight(row);
-  if (weight === null) return null;
-  const brand = parseFractionToScaledBigInt(row?.brandFraction);
-  const buffAtk = parseFractionToScaledBigInt(row?.buffAtkFraction);
-  const identity = parseFractionToScaledBigInt(row?.identityFraction);
-  if (brand === null || buffAtk === null || identity === null) return null;
-  return { kind: 'fraction', weight, brand, buffAtk, identity };
+  return { totalDmg, brand: brandDmg, buffAtk: buffAtkDmg, identity: identityDmg };
 }
 
 function evaluateMetricExact(rows, field, threshold, aggregationMode) {
   let num;
   let den;
-  if (rows[0].kind === 'fraction') {
-    if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
-      num = (rows[0][field] * rows[0].weight)
-        + (rows[1][field] * rows[1].weight)
-        + (rows[2][field] * rows[2].weight);
-      den = (rows[0].weight + rows[1].weight + rows[2].weight) * FRACTION_SCALE_BIG;
-    } else {
-      num = rows[0][field] + rows[1][field] + rows[2][field];
-      den = 3n * FRACTION_SCALE_BIG;
-    }
-  } else if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
+  if (aggregationMode === AGGREGATION_MODE.WEIGHTED) {
     num = rows[0][field] + rows[1][field] + rows[2][field];
     den = rows[0].totalDmg + rows[1].totalDmg + rows[2].totalDmg;
   } else {
@@ -267,9 +220,9 @@ function evaluateMetricExact(rows, field, threshold, aggregationMode) {
 }
 
 /**
- * Evaluate 3 DPS rows (either raw integer damage or LOA Logs [0, 1] fraction
- * doubles) against integer thresholds with zero rounding up.
- * @param {Array<object>} dpsRows
+ * Evaluate 3 DPS rows of raw integer damage against integer thresholds with
+ * zero rounding up.
+ * @param {Array<{ totalDmg: bigint|number|string, brandDmg: bigint|number|string, buffAtkDmg: bigint|number|string, identityDmg: bigint|number|string }>} dpsRows
  * @param {{ brand: number, buffAtk: number, identity: number }} thresholds
  * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
  * @returns {{ ok: boolean, passed?: boolean, reason?: string, metrics?: { brandTenths: number, buffAtkTenths: number, identityTenths: number }, formatted?: { brand: string, buffAtk: string, identity: string } }}
@@ -289,13 +242,7 @@ export function evaluateSupportBuffs(
   ) {
     return { ok: false, reason: 'invalid_thresholds' };
   }
-  const fractionFlags = dpsRows.map(isFractionDpsRow);
-  const allFraction = fractionFlags.every(Boolean);
-  const allRaw = fractionFlags.every((flag) => !flag);
-  if (!allFraction && !allRaw) {
-    return { ok: false, reason: 'invalid_dps_damage' };
-  }
-  const parsed = dpsRows.map(allFraction ? parseFractionDpsRow : parseRawDpsRow);
+  const parsed = dpsRows.map(parseDpsRow);
   if (parsed.some((row) => row === null)) {
     return { ok: false, reason: 'invalid_dps_damage' };
   }

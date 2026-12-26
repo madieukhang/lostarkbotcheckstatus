@@ -30,6 +30,21 @@ function makeDpsRows(percents, totals = [10_000, 10_000, 10_000]) {
   }));
 }
 
+// Three equal rows of a Bard party: Brand and Atk as fractions, Z1 and Z2 as 3-bar tenths of a percent.
+function bardRows(brand, atk, z1b3, z2b3) {
+  return Array(3).fill({
+    totalDmg: 1000,
+    brandDmg: Math.round(brand * 1000),
+    buffAtkDmg: Math.round(atk * 1000),
+    identityDmg: z1b3,
+    bardZ: {
+      effectiveDenom: 1000,
+      z1: { b1: 0, b2: 0, b3: z1b3 },
+      z2: { b1: 0, b2: 0, b3: z2b3 },
+    },
+  });
+}
+
 test('exact BigInt evaluation never rounds 89.96% up to 90% and never truncates true 90.0% to 89.9%', () => {
   // 89.96% across all 3 DPS: must FAIL threshold 90 and display 89.9%, never 90.0%.
   const nearMiss = evaluateSupportBuffs(
@@ -185,73 +200,37 @@ test('support class, positive support-spec guard for all four classes, anonymous
   assert.equal(resolveEligibleRaid('guardian', 'Hard'), null);
 });
 
-test('LOA Logs fraction doubles evaluate without rounding up and reject zero-dps or mixed rows', () => {
+test('a real party reads as its log shows it, near misses never round up, and a row without raw damage fails closed', () => {
+  const thresholds = { brand: 90, buffAtk: 90, identity: 60 };
   // Real Kazeros Hard sample from spec section 5 (party 0).
   const sample = evaluateSupportBuffs(
-    [
-      { dps: 120_000_000, brandFraction: 0.9873, buffAtkFraction: 0.9698, identityFraction: 0.79 },
-      { dps: 115_000_000, brandFraction: 0.9899, buffAtkFraction: 0.9737, identityFraction: 0.8094 },
-      { dps: 110_000_000, brandFraction: 0.9801, buffAtkFraction: 0.9713, identityFraction: 0.8551 },
-    ],
-    { brand: 90, buffAtk: 90, identity: 60 },
+    makeDpsRows({ brand: [98.73, 98.99, 98.01], buffAtk: [96.98, 97.37, 97.13], identity: [79, 80.94, 85.51] }),
+    thresholds,
   );
   assert.equal(sample.ok, true);
   assert.equal(sample.passed, true);
-  assert.deepEqual(sample.formatted, {
-    brand: '98.5%',
-    buffAtk: '97.1%',
-    identity: '81.8%',
-  });
+  assert.deepEqual(sample.formatted, { brand: '98.5%', buffAtk: '97.1%', identity: '81.8%' });
 
-  // Near-miss fraction 0.899999999 must fail 90 and display 89.9%, never 90.0%.
-  const nearMiss = evaluateSupportBuffs(
-    [
-      { dps: 100_000, brandFraction: 0.899999999, buffAtkFraction: 0.9, identityFraction: 0.6 },
-      { dps: 100_000, brandFraction: 0.899999999, buffAtkFraction: 0.9, identityFraction: 0.6 },
-      { dps: 100_000, brandFraction: 0.899999999, buffAtkFraction: 0.9, identityFraction: 0.6 },
-    ],
-    { brand: 90, buffAtk: 90, identity: 60 },
-  );
-  assert.equal(nearMiss.ok, true);
+  // One damage short of 90% must fail 90 and display 89.9%, never 90.0%.
+  const atThreshold = { totalDmg: 1_000_000_000, brandDmg: 900_000_000, buffAtkDmg: 900_000_000, identityDmg: 600_000_000 };
+  const nearMiss = evaluateSupportBuffs(Array(3).fill({ ...atThreshold, brandDmg: 899_999_999 }), thresholds);
   assert.equal(nearMiss.passed, false);
-  assert.equal(nearMiss.formatted.brand, '89.9%');
-  assert.equal(nearMiss.formatted.buffAtk, '90.0%');
-  assert.equal(nearMiss.formatted.identity, '60.0%');
+  assert.deepEqual(nearMiss.formatted, { brand: '89.9%', buffAtk: '90.0%', identity: '60.0%' });
 
-  // Exact 0.9 / 0.9 / 0.6 passes 90 / 90 / 60 cleanly.
-  const exact = evaluateSupportBuffs(
-    [
-      { dps: 100_000, brandFraction: 0.9, buffAtkFraction: 0.9, identityFraction: 0.6 },
-      { dps: 100_000, brandFraction: 0.9, buffAtkFraction: 0.9, identityFraction: 0.6 },
-      { dps: 100_000, brandFraction: 0.9, buffAtkFraction: 0.9, identityFraction: 0.6 },
-    ],
-    { brand: 90, buffAtk: 90, identity: 60 },
-  );
-  assert.equal(exact.ok, true);
+  const exact = evaluateSupportBuffs(Array(3).fill(atThreshold), thresholds);
   assert.equal(exact.passed, true);
   assert.deepEqual(exact.formatted, { brand: '90.0%', buffAtk: '90.0%', identity: '60.0%' });
 
-  // Zero DPS fails closed.
-  const zeroDps = evaluateSupportBuffs(
-    [
-      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
-      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
-      { dps: 0, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
-    ],
-    { brand: 90, buffAtk: 90, identity: 60 },
-  );
-  assert.deepEqual(zeroDps, { ok: false, reason: 'invalid_dps_damage' });
-
-  // Mixed raw and fraction rows fail closed.
-  const mixed = evaluateSupportBuffs(
-    [
-      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
-      { totalDmg: 10_000, brandDmg: 9_500, buffAtkDmg: 9_500, identityDmg: 7_000 },
-      { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
-    ],
-    { brand: 90, buffAtk: 90, identity: 60 },
-  );
-  assert.deepEqual(mixed, { ok: false, reason: 'invalid_dps_damage' });
+  const unusable = {
+    'no damage': { ...atThreshold, totalDmg: 0, brandDmg: 0, buffAtkDmg: 0, identityDmg: 0 },
+    'uptimes as fractions': { dps: 100_000, brandFraction: 0.95, buffAtkFraction: 0.95, identityFraction: 0.7 },
+    'a buff over the total': { ...atThreshold, brandDmg: 1_000_000_001 },
+    'a missing buff': { ...atThreshold, brandDmg: undefined },
+    'no row': null,
+  };
+  for (const [name, row] of Object.entries(unusable)) {
+    assert.deepEqual(evaluateSupportBuffs([atThreshold, row, atThreshold], thresholds), { ok: false, reason: 'invalid_dps_damage' }, name);
+  }
 });
 
 test('evaluateSupportCandidate rejects disabled config and bus logs, and formats reason clearly', () => {
@@ -296,10 +275,10 @@ test('evaluateSupportCandidate rejects disabled config and bus logs, and formats
 test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z2 threshold, and formats breakdown', () => {
   // Screenshot case: 18.5% 2-bar + 61.8% 3-bar -> 12.333% + 61.8% = 74.1% effective 3-bar.
   const goodBardRows = [0, 1, 2].map(() => ({
-    dps: 120_000_000,
-    brandFraction: 0.95,
-    buffAtkFraction: 0.96,
-    identityFraction: 0.803,
+    totalDmg: 1000,
+    brandDmg: 950,
+    buffAtkDmg: 960,
+    identityDmg: 803,
     bardZ: {
       effectiveDenom: 1000,
       z1: { b1: 0, b2: 185, b3: 618 },
@@ -321,10 +300,10 @@ test('Bard Z1/Z2 effective 3-bar math blocks 1-bar spammers, enforces separate Z
 
   // 1-bar spammer: 80.0% raw Z1 (all 1-bar) -> only 26.6% effective 3-bar -> fails 60%.
   const spammerRows = [0, 1, 2].map(() => ({
-    dps: 120_000_000,
-    brandFraction: 0.95,
-    buffAtkFraction: 0.96,
-    identityFraction: 0.8,
+    totalDmg: 1000,
+    brandDmg: 950,
+    buffAtkDmg: 960,
+    identityDmg: 800,
     bardZ: {
       effectiveDenom: 1000,
       z1: { b1: 800, b2: 0, b3: 0 },
@@ -420,17 +399,6 @@ test('shared altBranch passes high-identity supports across all four classes whe
   }
 
   // Bard 90/90/90/90 (3-bar effective) misses 95/95 primary but passes 90/90/80/80 alt branch.
-  const bardRows = (brand, atk, z1b3, z2b3) => [0, 1, 2].map(() => ({
-    dps: 120_000_000,
-    brandFraction: brand,
-    buffAtkFraction: atk,
-    identityFraction: z1b3 / 1000,
-    bardZ: {
-      effectiveDenom: 1000,
-      z1: { b1: 0, b2: 0, b3: z1b3 },
-      z2: { b1: 0, b2: 0, b3: z2b3 },
-    },
-  }));
   const goodBard = evaluateSupportCandidate({
     raidKey: 'kazeros',
     difficulty: 'Hard',
@@ -597,18 +565,6 @@ test('near-miss compares primary and enabled altBranch, and Bard Z2 below thresh
   assert.equal(altCloser.matchedBranch, 'alt');
   assert.deepEqual(altCloser.thresholdsTenths, { brand: 900, buffAtk: 900, identity: 800 });
   assert.equal(altCloser.shortfallHundredths, 21);
-
-  const bardRows = (brand, atk, z1b3, z2b3) => [0, 1, 2].map(() => ({
-    dps: 120_000_000,
-    brandFraction: brand,
-    buffAtkFraction: atk,
-    identityFraction: z1b3 / 1000,
-    bardZ: {
-      effectiveDenom: 1000,
-      z1: { b1: 0, b2: 0, b3: z1b3 },
-      z2: { b1: 0, b2: 0, b3: z2b3 },
-    },
-  }));
 
   // Bard with Z2 59.9% (< 60 primary and < 80 alt) MUST fail even though Brand/Atk/Z1 are 99%.
   const lowZ2Both = evaluateSupportCandidate({

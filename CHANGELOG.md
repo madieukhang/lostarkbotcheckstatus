@@ -1,5 +1,7 @@
 # Changelog
 
+- Internal: the auto-list evaluator reads raw damage rows only. RaidManage no longer sends uptimes as fractions; a page left open from before that gets its logs refused instead of judged on the old formula.
+
 - Auto-blacklist cards have six openings and seven default reasons to pick from, in all three languages, like the whitelist ones.
 
 - `/la-autolist` replaces `/la-whitelist-sup-auto` and has a second page: an auto-blacklist for supports whose buffs stay low in every gate of a clear (at least two of Brand 90, Atk 90, Identity 50). It is off by default, has its own settings, and nothing is added without an approval: the card offers Blacklist, Watchlist or Skip, names the low buffs, and shows the support's deaths when the log records them.
