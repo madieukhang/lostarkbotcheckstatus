@@ -41,16 +41,11 @@ const NEAR_MISS_COOLDOWN_DAYS = Math.round(DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_
  * @param {object} payload - the pending request
  * @returns {boolean}
  */
-export function isAutoWhitelistRequest(payload) {
+function isAutoWhitelistRequest(payload) {
   return String(payload?.source || '').startsWith('auto-whitelist-');
 }
 
-/**
- * Whether a request was raised by the support auto-blacklist.
- * @param {object} payload - the pending request
- * @returns {boolean}
- */
-export function isAutoBlacklistRequest(payload) {
+function isAutoBlacklistRequest(payload) {
   return String(payload?.source || '').startsWith('auto-blacklist-');
 }
 

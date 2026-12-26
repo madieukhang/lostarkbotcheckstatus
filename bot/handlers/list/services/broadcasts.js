@@ -224,8 +224,9 @@ export function buildBroadcastFields({
   // A blacklist notice shows the bars and the deaths its card showed; a
   // whitelist one shows the buffs alone.
   const isBlacklistProposal = proposalKind === 'black';
+  const buffFieldKind = isBlacklistProposal ? proposalKind : '';
   const artistBuffField = action === 'added'
-    ? buildAutoGatesBuffField(autoGates, lang, { kind: isBlacklistProposal ? proposalKind : '' })
+    ? buildAutoGatesBuffField(autoGates, lang, { kind: buffFieldKind })
     : null;
   const reasonField = buildListEntryReasonField({
     reason: entry.reason,

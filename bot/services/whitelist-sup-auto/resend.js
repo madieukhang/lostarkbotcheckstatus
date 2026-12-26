@@ -101,20 +101,10 @@ export function createAutoWhitelistResender({
       checkNearMiss: true,
       fallbackGuildPrefix: 'Auto-whitelist',
       logPrefix: '[whitelist-sup-auto]',
-      buildPayload: ({ requestId, supportName, unanswered, source, reasonLang, nextSentCount, now }) =>
-        buildAutoWhitelistApprovalPayload({
-          requestId,
-          ownerGuildId,
-          supportName,
-          proposalTier: unanswered.tier === 'near' ? 'near' : 'pass',
-          autoGates: unanswered.autoGates || [],
-          raidLabel: unanswered.raid || '',
-          source,
-          reportedByDiscordId: unanswered.reportedByDiscordId || '',
-          reasonLang,
-          autoSendCount: nextSentCount,
-          now,
-        }),
+      buildPayload: (base, unanswered) => buildAutoWhitelistApprovalPayload({
+        ...base,
+        proposalTier: unanswered.tier === 'near' ? 'near' : 'pass',
+      }),
     },
     {
       key: 'black',
@@ -123,19 +113,7 @@ export function createAutoWhitelistResender({
       checkNearMiss: false,
       fallbackGuildPrefix: 'Auto-blacklist',
       logPrefix: '[auto-blacklist]',
-      buildPayload: ({ requestId, supportName, unanswered, source, reasonLang, nextSentCount, now }) =>
-        buildAutoBlacklistApprovalPayload({
-          requestId,
-          ownerGuildId,
-          supportName,
-          autoGates: unanswered.autoGates || [],
-          raidLabel: unanswered.raid || '',
-          source,
-          reportedByDiscordId: unanswered.reportedByDiscordId || '',
-          reasonLang,
-          autoSendCount: nextSentCount,
-          now,
-        }),
+      buildPayload: (base) => buildAutoBlacklistApprovalPayload(base),
     },
   ];
 
@@ -223,13 +201,16 @@ export function createAutoWhitelistResender({
       const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
       const payload = profile.buildPayload({
         requestId,
+        ownerGuildId,
         supportName,
-        unanswered,
+        autoGates: unanswered.autoGates || [],
+        raidLabel: unanswered.raid || '',
         source,
+        reportedByDiscordId: unanswered.reportedByDiscordId || '',
         reasonLang,
-        nextSentCount,
+        autoSendCount: nextSentCount,
         now,
-      });
+      }, unanswered);
 
       const ownerGuild = (await resolveOwnerGuild()) || { name: `${profile.fallbackGuildPrefix} (${sourceLabel})` };
       const delivery = await deliverAndPersistApproval({

@@ -480,18 +480,7 @@ function pickCloserShortfall(primaryShortfall, altShortfall) {
     : primaryShortfall;
 }
 
-/**
- * Evaluate a full support encounter candidate against the shared config.
- * Passes when a gate satisfies either the class primary thresholds or (when
- * enabled) the shared high-identity alternate branch. When neither passes and
- * `config.nearMissMarginTenths > 0`, returns `tier: 'near'` if the smaller
- * weighted shortfall across eligible branches stays within the margin.
- * @param {object} candidate
- * @param {{ enabled: boolean, nearMissMarginTenths?: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch?: { enabled?: boolean, brand: number, buffAtk: number, identity: number, identityZ2?: number } }} config
- * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
- * @returns {object}
- */
-export function evaluateSupportCandidate(candidate, config, options = {}) {
+function validateCandidateHeader(candidate, config) {
   if (!config?.enabled) return { ok: false, reason: 'disabled' };
   if (candidate?.isBus === true) return { ok: false, reason: 'bus_log' };
 
@@ -507,9 +496,34 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   const specCheck = validateSupportSpec(candidate?.support);
   if (!specCheck.ok) return { ok: false, reason: specCheck.reason };
 
-  const classThresholds = config.thresholds?.[specCheck.className];
+  return {
+    ok: true,
+    raid,
+    gate,
+    supportName,
+    className: specCheck.className,
+    classThresholds: config.thresholds?.[specCheck.className],
+  };
+}
+
+/**
+ * Evaluate a full support encounter candidate against the shared config.
+ * Passes when a gate satisfies either the class primary thresholds or (when
+ * enabled) the shared high-identity alternate branch. When neither passes and
+ * `config.nearMissMarginTenths > 0`, returns `tier: 'near'` if the smaller
+ * weighted shortfall across eligible branches stays within the margin.
+ * @param {object} candidate
+ * @param {{ enabled: boolean, nearMissMarginTenths?: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch?: { enabled?: boolean, brand: number, buffAtk: number, identity: number, identityZ2?: number } }} config
+ * @param {{ aggregationMode?: 'unweighted'|'weighted' }} [options]
+ * @returns {object}
+ */
+export function evaluateSupportCandidate(candidate, config, options = {}) {
+  const header = validateCandidateHeader(candidate, config);
+  if (!header.ok) return header;
+  const { raid, gate, supportName, className, classThresholds } = header;
+
   const buffResult = evaluateClassSupportBuffs(
-    specCheck.className,
+    className,
     candidate?.dpsRows,
     classThresholds,
     options,
@@ -519,9 +533,9 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
   // The alternate branch is read only when the class thresholds miss.
   const altThresholds = buffResult.passed
     ? null
-    : resolveAltThresholds(specCheck.className, config.altBranch);
+    : resolveAltThresholds(className, config.altBranch);
   const altResult = altThresholds
-    ? evaluateClassSupportBuffs(specCheck.className, candidate?.dpsRows, altThresholds, options)
+    ? evaluateClassSupportBuffs(className, candidate?.dpsRows, altThresholds, options)
     : null;
   if (altResult && !altResult.ok) return altResult;
 
@@ -531,7 +545,7 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
     requiredGates: raid.gates,
     gate,
     supportName,
-    className: specCheck.className,
+    className,
     metrics: buffResult.metrics,
     formatted: buffResult.formatted,
   };
@@ -544,7 +558,7 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
       passed: true,
       tier: 'pass',
       matchedBranch,
-      thresholdsTenths: buildThresholdsTenths(specCheck.className, matchedThresholds),
+      thresholdsTenths: buildThresholdsTenths(className, matchedThresholds),
       shortfallHundredths: 0,
       metricShortfallsTenths: { brand: 0, buffAtk: 0, identity: 0 },
     };
@@ -556,9 +570,9 @@ export function evaluateSupportCandidate(candidate, config, options = {}) {
     ? config.nearMissMarginTenths
     : 0;
   if (marginTenths > 0) {
-    const primaryShortfall = evaluateBranchShortfall(specCheck.className, buffResult, classThresholds, 'primary');
+    const primaryShortfall = evaluateBranchShortfall(className, buffResult, classThresholds, 'primary');
     const altShortfall = altResult
-      ? evaluateBranchShortfall(specCheck.className, altResult, altThresholds, 'alt')
+      ? evaluateBranchShortfall(className, altResult, altThresholds, 'alt')
       : null;
     const best = pickCloserShortfall(primaryShortfall, altShortfall);
     if (best && best.weightedScaled > 0 && best.weightedScaled <= SHORTFALL_SCALE_PER_TENTH * marginTenths) {
@@ -653,24 +667,12 @@ function sanitizeSupportDeaths(value) {
  * @returns {object}
  */
 export function evaluateBlacklistCandidate(candidate, config) {
-  if (!config?.enabled) return { ok: false, reason: 'disabled' };
-  if (candidate?.isBus === true) return { ok: false, reason: 'bus_log' };
+  const header = validateCandidateHeader(candidate, config);
+  if (!header.ok) return header;
+  const { raid, gate, supportName, className, classThresholds } = header;
 
-  const raid = resolveEligibleRaid(candidate?.raidKey, candidate?.difficulty);
-  if (!raid) return { ok: false, reason: 'ineligible_raid' };
-
-  const gate = String(candidate?.gate || '').trim().toUpperCase();
-  if (!raid.gates.includes(gate)) return { ok: false, reason: 'invalid_gate' };
-
-  const supportName = String(candidate?.support?.name || '').trim();
-  if (!isRealCharacterName(supportName)) return { ok: false, reason: 'anonymous_name' };
-
-  const specCheck = validateSupportSpec(candidate?.support);
-  if (!specCheck.ok) return { ok: false, reason: specCheck.reason };
-
-  const classThresholds = config.thresholds?.[specCheck.className];
   const plainResult = evaluateClassSupportBuffs(
-    specCheck.className,
+    className,
     candidate?.dpsRows,
     classThresholds,
     { aggregationMode: AGGREGATION_MODE.UNWEIGHTED },
@@ -678,14 +680,14 @@ export function evaluateBlacklistCandidate(candidate, config) {
   if (!plainResult.ok) return plainResult;
 
   const weightedResult = evaluateClassSupportBuffs(
-    specCheck.className,
+    className,
     candidate?.dpsRows,
     classThresholds,
     { aggregationMode: AGGREGATION_MODE.WEIGHTED },
   );
   if (!weightedResult.ok) return weightedResult;
 
-  const thresholdsTenths = buildThresholdsTenths(specCheck.className, classThresholds);
+  const thresholdsTenths = buildThresholdsTenths(className, classThresholds);
   const plainLow = isLowGate({ ...plainResult.metrics, thresholdsTenths });
   const weightedLow = isLowGate({ ...weightedResult.metrics, thresholdsTenths });
   if (!plainLow || !weightedLow) {
@@ -695,7 +697,7 @@ export function evaluateBlacklistCandidate(candidate, config) {
       raidLabel: raid.label,
       gate,
       supportName,
-      className: specCheck.className,
+      className,
       metrics: plainResult.metrics,
       formatted: plainResult.formatted,
     };
@@ -708,7 +710,7 @@ export function evaluateBlacklistCandidate(candidate, config) {
     requiredGates: raid.gates,
     gate,
     supportName,
-    className: specCheck.className,
+    className,
     metrics: plainResult.metrics,
     formatted: plainResult.formatted,
     thresholdsTenths,

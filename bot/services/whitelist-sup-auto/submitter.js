@@ -646,6 +646,185 @@ export function createAutoWhitelistSubmitter({
     resolveOwnerGuild,
   } = createAutoWhitelistGuards({ client, ownerGuildId, models });
 
+  async function syncUnansweredProgress(
+    TargetStateModel,
+    { activeUnanswered, nameKey, candidateWeekKey, raidLabel, proposalTier, source, reportedByDiscordId, autoGates, isHistorical, now },
+  ) {
+    if (shouldReplaceUnanswered(activeUnanswered, { proposalTier, autoGates, isHistorical, now })) {
+      // Guard with unanswered.firstSentAt so a concurrent approve/reject $unset
+      // cannot turn this $set into a half-populated unanswered subdocument.
+      await TargetStateModel.updateOne(
+        { nameKey, 'unanswered.firstSentAt': { $exists: true } },
+        {
+          $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
+          $set: {
+            'unanswered.weekKey': candidateWeekKey,
+            'unanswered.raid': raidLabel,
+            'unanswered.tier': proposalTier,
+            'unanswered.source': source,
+            'unanswered.reportedByDiscordId': reportedByDiscordId || '',
+            'unanswered.autoGates': autoGates,
+          },
+        },
+      );
+      return;
+    }
+    await TargetStateModel.updateOne(
+      { nameKey },
+      { $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } } },
+    );
+  }
+
+  async function deliverLeasedProposal({
+    TargetStateModel,
+    nameKey,
+    supportName,
+    candidateWeekKey,
+    raidLabel,
+    proposalTier,
+    source,
+    reportedByDiscordId,
+    autoGates,
+    now,
+    budget = null,
+    guildFallbackPrefix,
+    logPrefix,
+    budgetErrorLabel = 'Daily budget',
+    buildPayload,
+  }) {
+    // Atomically claim the proposal lease so concurrent syncs from party mates
+    // cannot send duplicate approver DMs for the same cleared raid.
+    const leaseUntil = new Date(now.getTime() + PROPOSAL_LEASE_MS);
+    const claimed = await TargetStateModel.findOneAndUpdate(
+      {
+        nameKey,
+        $or: [
+          { proposalInFlightUntil: null },
+          { proposalInFlightUntil: { $lte: now } },
+        ],
+      },
+      { $set: { proposalInFlightUntil: leaseUntil } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!claimed) return { ok: false, kind: 'in_flight' };
+
+    // Clear only the lease this sync holds: once it lapses, another sync may
+    // have claimed a new one.
+    const releaseLease = () => TargetStateModel.updateOne(
+      { nameKey, proposalInFlightUntil: leaseUntil },
+      { $set: { proposalInFlightUntil: null } },
+    );
+
+    let reservedDayKey = null;
+    try {
+      if (await hasPendingWhitelistProposal(supportName)) {
+        await releaseLease();
+        return { ok: false, kind: 'pending_exists' };
+      }
+
+      if (budget) {
+        reservedDayKey = await reserveNearMissDailySlot(budget.model, { now, cap: budget.cap });
+        if (!reservedDayKey) {
+          await releaseLease();
+          return { ok: false, kind: 'budget_exhausted' };
+        }
+      }
+
+      const requestId = randomUUID();
+      const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
+      const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
+      const payload = buildPayload({ requestId, reasonLang });
+      const ownerGuild = (await resolveOwnerGuild()) || { name: `${guildFallbackPrefix} (${sourceLabel})` };
+      const delivery = await deliverAndPersistApproval({
+        PendingApprovalModel: PendingModel,
+        guild: ownerGuild,
+        payload,
+        sendListAddApprovalToApprovers,
+        persistDeliveredApprovalFn,
+        // Once DMs are delivered to approvers, keep the daily slot spent even if
+        // post-delivery persistence throws.
+        onDelivered: () => { reservedDayKey = null; },
+        logPrefix,
+      });
+      if (!delivery?.success) {
+        if (reservedDayKey) {
+          await refundNearMissDailySlot(budget.model, reservedDayKey);
+          reservedDayKey = null;
+        }
+        await releaseLease();
+        return { ok: false, kind: 'delivery_failed', reason: delivery?.reason || 'approver_dm_failed' };
+      }
+
+      // Pull only this raid's gates for this week; gates from other raids or weeks stay.
+      // The card is already with the approvers, so a failed write here must not turn the
+      // result into an error the caller's budget would not count.
+      const cleanUps = await Promise.allSettled([
+        TargetStateModel.updateOne(
+          { nameKey },
+          {
+            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
+            $set: {
+              lastProposalRequestId: requestId,
+              lastProposalAt: now,
+              unanswered: {
+                weekKey: candidateWeekKey,
+                raid: raidLabel,
+                tier: proposalTier,
+                source,
+                reportedByDiscordId: reportedByDiscordId || '',
+                autoGates,
+                sentCount: 1,
+                firstSentAt: now,
+                nextSendAt: computeNextResendAt(1, now),
+                lastDmMessages: normalizeDmMessageRefs(delivery?.deliveredDmMessages),
+              },
+            },
+          },
+        ),
+        releaseLease(),
+      ]);
+      for (const { reason } of cleanUps.filter(({ status }) => status === 'rejected')) {
+        logger?.warn?.(`${logPrefix} State clean-up after a delivered proposal failed:`, reason?.message || reason);
+      }
+
+      return { ok: true, requestId };
+    } catch (err) {
+      if (reservedDayKey && budget) {
+        await refundNearMissDailySlot(budget.model, reservedDayKey).catch((refundErr) => {
+          logger?.warn?.(`${logPrefix} ${budgetErrorLabel} refund failed after proposal error:`, refundErr?.message || refundErr);
+        });
+      }
+      await releaseLease().catch((releaseErr) => {
+        logger?.warn?.(`${logPrefix} Lease cleanup failed after proposal error:`, releaseErr?.message || releaseErr);
+      });
+      throw err;
+    }
+  }
+
+  function recordCandidateFailure(candidate, err, { source, weekKey, logItems, logPrefix, listType = '' }) {
+    const supportName = String(candidate?.support?.name || '').trim();
+    const reason = err?.message || 'candidate_error';
+    logger?.warn?.(
+      `${logPrefix} candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
+      reason,
+    );
+    const outcome = {
+      supportName,
+      status: 'error',
+      reason,
+      ...(listType ? { listType } : {}),
+    };
+    logItems.push({
+      supportName: supportName || 'unknown',
+      status: 'error',
+      reason,
+      ...(listType ? { listType } : {}),
+      raid: '',
+      gate: String(candidate?.gate || '').trim(),
+    });
+    return outcome;
+  }
+
   async function processSingleCandidate(candidate, sharedConfig, batchContext) {
     const {
       source,
@@ -781,28 +960,18 @@ export function createAutoWhitelistSubmitter({
     }));
     if (gateBlock) {
       if (gateBlock.reason === 'awaiting_resend') {
-        if (shouldReplaceUnanswered(activeUnanswered, { proposalTier, autoGates, isHistorical, now })) {
-          // Guard with unanswered.firstSentAt so a concurrent approve/reject $unset
-          // cannot turn this $set into a half-populated unanswered subdocument.
-          await StateModel.updateOne(
-            { nameKey, 'unanswered.firstSentAt': { $exists: true } },
-            {
-              $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
-              $set: {
-                'unanswered.raid': raidLabel,
-                'unanswered.tier': proposalTier,
-                'unanswered.source': source,
-                'unanswered.reportedByDiscordId': reportedByDiscordId || '',
-                'unanswered.autoGates': autoGates,
-              },
-            },
-          );
-        } else {
-          await StateModel.updateOne(
-            { nameKey },
-            { $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } } },
-          );
-        }
+        await syncUnansweredProgress(StateModel, {
+          activeUnanswered,
+          nameKey,
+          candidateWeekKey,
+          raidLabel,
+          proposalTier,
+          source,
+          reportedByDiscordId,
+          autoGates,
+          isHistorical,
+          now,
+        });
       }
       return recordLog({
         supportName,
@@ -814,56 +983,22 @@ export function createAutoWhitelistSubmitter({
       });
     }
 
-    // Atomically claim the proposal lease so concurrent syncs from party mates
-    // cannot send duplicate approver DMs for the same cleared raid.
-    const leaseUntil = new Date(now.getTime() + PROPOSAL_LEASE_MS);
-    const claimed = await StateModel.findOneAndUpdate(
-      {
-        nameKey,
-        $or: [
-          { proposalInFlightUntil: null },
-          { proposalInFlightUntil: { $lte: now } },
-        ],
-      },
-      { $set: { proposalInFlightUntil: leaseUntil } },
-      { returnDocument: 'after' },
-    ).lean();
-    if (!claimed) {
-      return recordLog({ supportName, status: 'skipped', reason: 'proposal_in_flight' }, { raid: raidLabel, gate });
-    }
-    // Clear only the lease this sync holds: once it lapses, another sync may
-    // have claimed a new one.
-    const releaseLease = () => StateModel.updateOne(
-      { nameKey, proposalInFlightUntil: leaseUntil },
-      { $set: { proposalInFlightUntil: null } },
-    );
-
-    let reservedNearMissDayKey = null;
-    try {
-      if (await hasPendingWhitelistProposal(supportName)) {
-        await releaseLease();
-        return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
-      }
-
-      if (proposalTier === 'near') {
-        reservedNearMissDayKey = await reserveNearMissDailySlot(NearMissBudgetModel, { now });
-        if (!reservedNearMissDayKey) {
-          await releaseLease();
-          return recordLog({
-            supportName,
-            status: 'deferred',
-            reason: 'near_miss_budget_exhausted',
-            tier: 'near',
-            raid: raidLabel,
-            gate,
-          });
-        }
-      }
-
-      const requestId = randomUUID();
-      const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
-      const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
-      const payload = buildAutoWhitelistApprovalPayload({
+    const result = await deliverLeasedProposal({
+      TargetStateModel: StateModel,
+      nameKey,
+      supportName,
+      candidateWeekKey,
+      raidLabel,
+      proposalTier,
+      source,
+      reportedByDiscordId,
+      autoGates,
+      now,
+      budget: proposalTier === 'near' ? { model: NearMissBudgetModel, cap: DEFAULT_NEAR_MISS_DAILY_CAP } : null,
+      guildFallbackPrefix: 'Auto-whitelist',
+      logPrefix: '[whitelist-sup-auto]',
+      budgetErrorLabel: 'Near-miss budget',
+      buildPayload: ({ requestId, reasonLang }) => buildAutoWhitelistApprovalPayload({
         requestId,
         ownerGuildId,
         supportName,
@@ -875,87 +1010,21 @@ export function createAutoWhitelistSubmitter({
         reasonLang,
         autoSendCount: 1,
         now,
-      });
-
-      const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-whitelist (${sourceLabel})` };
-      const delivery = await deliverAndPersistApproval({
-        PendingApprovalModel: PendingModel,
-        guild: ownerGuild,
-        payload,
-        sendListAddApprovalToApprovers,
-        persistDeliveredApprovalFn,
-        // Once DMs are delivered to approvers, keep the daily slot spent even if
-        // post-delivery persistence throws.
-        onDelivered: () => { reservedNearMissDayKey = null; },
-        logPrefix: '[whitelist-sup-auto]',
-      });
-      if (!delivery?.success) {
-        if (reservedNearMissDayKey) {
-          await refundNearMissDailySlot(NearMissBudgetModel, reservedNearMissDayKey);
-          reservedNearMissDayKey = null;
-        }
-        await releaseLease();
-        return recordLog(
-          {
-            supportName,
-            status: 'delivery_failed',
-            reason: delivery?.reason || 'approver_dm_failed',
-          },
-          { raid: raidLabel, gate },
-        );
-      }
-      // Pull only this raid's gates for this week; gates from other raids or weeks stay.
-      // The card is already with the approvers, so a failed write here must not turn the
-      // result into an error the caller's budget would not count.
-      const cleanUps = await Promise.allSettled([
-        StateModel.updateOne(
-          { nameKey },
-          {
-            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
-            $set: {
-              lastProposalRequestId: requestId,
-              lastProposalAt: now,
-              unanswered: {
-                raid: raidLabel,
-                tier: proposalTier,
-                source,
-                reportedByDiscordId: reportedByDiscordId || '',
-                autoGates,
-                sentCount: 1,
-                firstSentAt: now,
-                nextSendAt: computeNextResendAt(1, now),
-                lastDmMessages: normalizeDmMessageRefs(delivery?.deliveredDmMessages),
-              },
-            },
-          },
-        ),
-        releaseLease(),
-      ]);
-      for (const { reason } of cleanUps.filter(({ status }) => status === 'rejected')) {
-        logger?.warn?.('[whitelist-sup-auto] State clean-up after a delivered proposal failed:', reason?.message || reason);
-      }
-
-      return recordLog(
-        {
-          supportName,
-          status: 'proposed',
-          tier: proposalTier,
-          requestId,
-          raid: raidLabel,
-        },
-        { gate },
-      );
-    } catch (err) {
-      if (reservedNearMissDayKey) {
-        await refundNearMissDailySlot(NearMissBudgetModel, reservedNearMissDayKey).catch((refundErr) => {
-          logger?.warn?.('[whitelist-sup-auto] Near-miss budget refund failed after proposal error:', refundErr?.message || refundErr);
-        });
-      }
-      await releaseLease().catch((releaseErr) => {
-        logger?.warn?.('[whitelist-sup-auto] Lease cleanup failed after proposal error:', releaseErr?.message || releaseErr);
-      });
-      throw err;
+      }),
+    });
+    if (!result.ok) {
+      const failureOutcomes = {
+        in_flight: { supportName, status: 'skipped', reason: 'proposal_in_flight' },
+        pending_exists: { supportName, status: 'skipped', reason: 'pending_exists' },
+        budget_exhausted: { supportName, status: 'deferred', reason: 'near_miss_budget_exhausted', tier: 'near', raid: raidLabel, gate },
+        delivery_failed: { supportName, status: 'delivery_failed', reason: result.reason },
+      };
+      return recordLog(failureOutcomes[result.kind], { raid: raidLabel, gate });
     }
+    return recordLog(
+      { supportName, status: 'proposed', tier: proposalTier, requestId: result.requestId, raid: raidLabel },
+      { gate },
+    );
   }
 
   function judgeBlacklistCandidate(candidate, blacklistConfig, whitelistConfig) {
@@ -1013,19 +1082,10 @@ export function createAutoWhitelistSubmitter({
     return { judgedByIndex, settledByName, settledKeySet };
   }
 
-  async function processBlacklistCandidate(candidate, blacklistConfig, whitelistConfig, batchContext) {
-    const {
-      source,
-      weekKey: batchWeekKey,
-      reportedByDiscordId,
-      now,
-      logItems = null,
-      judged = null,
-      settledKeySet = null,
-    } = batchContext;
-    const candidateWeekKey = judged?.candidateWeekKey || String(candidate?.weekKey || '').trim() || batchWeekKey;
+  async function processBlacklistCandidate(candidate, { source, reportedByDiscordId, now, logItems, judged, settledKeySet }) {
+    const { candidateWeekKey } = judged;
     const recordLog = (outcome, meta = {}) => {
-      logItems?.push({
+      logItems.push({
         supportName: outcome.supportName,
         raid: outcome.raid || meta.raid || '',
         gate: outcome.gate || meta.gate || '',
@@ -1038,13 +1098,12 @@ export function createAutoWhitelistSubmitter({
       return outcome;
     };
 
-    if (judged?.kind === 'error') throw judged.error;
-    const resolvedJudged = judged || judgeBlacklistCandidate(candidate, blacklistConfig, whitelistConfig);
-    if (resolvedJudged.kind !== 'low') return null;
+    if (judged.kind === 'error') throw judged.error;
+    if (judged.kind !== 'low') return null;
 
-    const { supportName, className, raidLabel, requiredGates, gate, metrics, thresholdsTenths, deaths } = resolvedJudged.evaluation;
+    const { supportName, className, raidLabel, requiredGates, gate, metrics, thresholdsTenths, deaths } = judged.evaluation;
     const nameKey = normalizeNameKey(supportName);
-    if (settledKeySet?.has(buildSettledGateKey(nameKey, candidateWeekKey, raidLabel, gate))) {
+    if (settledKeySet.has(buildSettledGateKey(nameKey, candidateWeekKey, raidLabel, gate))) {
       return null;
     }
 
@@ -1117,76 +1176,37 @@ export function createAutoWhitelistSubmitter({
       ? updatedState.unanswered
       : null;
     if (activeUnanswered) {
-      if (shouldReplaceUnanswered(activeUnanswered, { proposalTier: 'black', autoGates, isHistorical: false, now })) {
-        await BlackStateModel.updateOne(
-          { nameKey, 'unanswered.firstSentAt': { $exists: true } },
-          {
-            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
-            $set: {
-              'unanswered.weekKey': candidateWeekKey,
-              'unanswered.raid': raidLabel,
-              'unanswered.tier': 'black',
-              'unanswered.source': source,
-              'unanswered.reportedByDiscordId': reportedByDiscordId || '',
-              'unanswered.autoGates': autoGates,
-            },
-          },
-        );
-      } else {
-        await BlackStateModel.updateOne(
-          { nameKey },
-          { $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } } },
-        );
-      }
+      await syncUnansweredProgress(BlackStateModel, {
+        activeUnanswered,
+        nameKey,
+        candidateWeekKey,
+        raidLabel,
+        proposalTier: 'black',
+        source,
+        reportedByDiscordId,
+        autoGates,
+        isHistorical: false,
+        now,
+      });
       return null;
     }
 
-    const leaseUntil = new Date(now.getTime() + PROPOSAL_LEASE_MS);
-    const claimed = await BlackStateModel.findOneAndUpdate(
-      {
-        nameKey,
-        $or: [
-          { proposalInFlightUntil: null },
-          { proposalInFlightUntil: { $lte: now } },
-        ],
-      },
-      { $set: { proposalInFlightUntil: leaseUntil } },
-      { returnDocument: 'after' },
-    ).lean();
-    if (!claimed) return null;
-
-    const releaseLease = () => BlackStateModel.updateOne(
-      { nameKey, proposalInFlightUntil: leaseUntil },
-      { $set: { proposalInFlightUntil: null } },
-    );
-
-    let reservedDayKey = null;
-    try {
-      if (await hasPendingWhitelistProposal(supportName)) {
-        await releaseLease();
-        return null;
-      }
-
-      reservedDayKey = await reserveNearMissDailySlot(BlackBudgetModel, {
-        now,
-        cap: DEFAULT_BLACKLIST_DAILY_CAP,
-      });
-      if (!reservedDayKey) {
-        await releaseLease();
-        return recordLog({
-          supportName,
-          status: 'deferred',
-          reason: 'blacklist_budget_exhausted',
-          listType: 'black',
-          raid: raidLabel,
-          gate,
-        });
-      }
-
-      const requestId = randomUUID();
-      const sourceLabel = source === 'public' ? 'Public log' : 'Local log';
-      const reasonLang = await resolveReasonLanguageFn(ownerGuildId);
-      const payload = buildAutoBlacklistApprovalPayload({
+    const result = await deliverLeasedProposal({
+      TargetStateModel: BlackStateModel,
+      nameKey,
+      supportName,
+      candidateWeekKey,
+      raidLabel,
+      proposalTier: 'black',
+      source,
+      reportedByDiscordId,
+      autoGates,
+      now,
+      budget: { model: BlackBudgetModel, cap: DEFAULT_BLACKLIST_DAILY_CAP },
+      guildFallbackPrefix: 'Auto-blacklist',
+      logPrefix: '[auto-blacklist]',
+      budgetErrorLabel: 'Daily budget',
+      buildPayload: ({ requestId, reasonLang }) => buildAutoBlacklistApprovalPayload({
         requestId,
         ownerGuildId,
         supportName,
@@ -1197,85 +1217,31 @@ export function createAutoWhitelistSubmitter({
         reasonLang,
         autoSendCount: 1,
         now,
-      });
-
-      const ownerGuild = (await resolveOwnerGuild()) || { name: `Auto-blacklist (${sourceLabel})` };
-      const delivery = await deliverAndPersistApproval({
-        PendingApprovalModel: PendingModel,
-        guild: ownerGuild,
-        payload,
-        sendListAddApprovalToApprovers,
-        persistDeliveredApprovalFn,
-        onDelivered: () => { reservedDayKey = null; },
-        logPrefix: '[auto-blacklist]',
-      });
-      if (!delivery?.success) {
-        if (reservedDayKey) {
-          await refundNearMissDailySlot(BlackBudgetModel, reservedDayKey);
-          reservedDayKey = null;
-        }
-        await releaseLease();
+      }),
+    });
+    if (!result.ok) {
+      if (result.kind === 'budget_exhausted') {
+        return recordLog({
+          supportName,
+          status: 'deferred',
+          reason: 'blacklist_budget_exhausted',
+          listType: 'black',
+          raid: raidLabel,
+          gate,
+        });
+      }
+      if (result.kind === 'delivery_failed') {
         return recordLog(
-          {
-            supportName,
-            status: 'delivery_failed',
-            reason: delivery?.reason || 'approver_dm_failed',
-            listType: 'black',
-          },
+          { supportName, status: 'delivery_failed', reason: result.reason, listType: 'black' },
           { raid: raidLabel, gate },
         );
       }
-
-      const cleanUps = await Promise.allSettled([
-        BlackStateModel.updateOne(
-          { nameKey },
-          {
-            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
-            $set: {
-              lastProposalRequestId: requestId,
-              lastProposalAt: now,
-              unanswered: {
-                weekKey: candidateWeekKey,
-                raid: raidLabel,
-                tier: 'black',
-                source,
-                reportedByDiscordId: reportedByDiscordId || '',
-                autoGates,
-                sentCount: 1,
-                firstSentAt: now,
-                nextSendAt: computeNextResendAt(1, now),
-                lastDmMessages: normalizeDmMessageRefs(delivery?.deliveredDmMessages),
-              },
-            },
-          },
-        ),
-        releaseLease(),
-      ]);
-      for (const { reason } of cleanUps.filter(({ status }) => status === 'rejected')) {
-        logger?.warn?.('[auto-blacklist] State clean-up after a delivered proposal failed:', reason?.message || reason);
-      }
-
-      return recordLog(
-        {
-          supportName,
-          status: 'proposed',
-          listType: 'black',
-          requestId,
-          raid: raidLabel,
-        },
-        { gate },
-      );
-    } catch (err) {
-      if (reservedDayKey) {
-        await refundNearMissDailySlot(BlackBudgetModel, reservedDayKey).catch((refundErr) => {
-          logger?.warn?.('[auto-blacklist] Daily budget refund failed after proposal error:', refundErr?.message || refundErr);
-        });
-      }
-      await releaseLease().catch((releaseErr) => {
-        logger?.warn?.('[auto-blacklist] Lease cleanup failed after proposal error:', releaseErr?.message || releaseErr);
-      });
-      throw err;
+      return null;
     }
+    return recordLog(
+      { supportName, status: 'proposed', listType: 'black', requestId: result.requestId, raid: raidLabel },
+      { gate },
+    );
   }
 
   /**
@@ -1355,23 +1321,11 @@ export function createAutoWhitelistSubmitter({
             logItems,
           });
         } catch (err) {
-          const supportName = String(candidate?.support?.name || '').trim();
-          const reason = err?.message || 'candidate_error';
-          logger?.warn?.(
-            `[whitelist-sup-auto] candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
-            reason,
-          );
-          outcome = {
-            supportName,
-            status: 'error',
-            reason,
-          };
-          logItems.push({
-            supportName: supportName || 'unknown',
-            status: 'error',
-            reason,
-            raid: '',
-            gate: String(candidate?.gate || '').trim(),
+          outcome = recordCandidateFailure(candidate, err, {
+            source,
+            weekKey,
+            logItems,
+            logPrefix: '[whitelist-sup-auto]',
           });
         }
         if (outcome.status === 'proposed') {
@@ -1393,35 +1347,21 @@ export function createAutoWhitelistSubmitter({
       if (blacklistEnabled && !candidateHistorical) {
         let blackOutcome = null;
         try {
-          blackOutcome = await processBlacklistCandidate(candidate, blacklistConfig, sharedConfig, {
+          blackOutcome = await processBlacklistCandidate(candidate, {
             source,
-            weekKey,
             reportedByDiscordId,
             now,
             logItems,
-            judged: blacklistBatch?.judgedByIndex.get(idx) || null,
-            settledKeySet: blacklistBatch?.settledKeySet || null,
+            judged: blacklistBatch.judgedByIndex.get(idx),
+            settledKeySet: blacklistBatch.settledKeySet,
           });
         } catch (err) {
-          const supportName = String(candidate?.support?.name || '').trim();
-          const reason = err?.message || 'candidate_error';
-          logger?.warn?.(
-            `[auto-blacklist] candidate failed source=${source} week=${weekKey} support=${supportName || 'unknown'}:`,
-            reason,
-          );
-          blackOutcome = {
-            supportName,
-            status: 'error',
-            reason,
+          blackOutcome = recordCandidateFailure(candidate, err, {
+            source,
+            weekKey,
+            logItems,
+            logPrefix: '[auto-blacklist]',
             listType: 'black',
-          };
-          logItems.push({
-            supportName: supportName || 'unknown',
-            status: 'error',
-            reason,
-            listType: 'black',
-            raid: '',
-            gate: String(candidate?.gate || '').trim(),
           });
         }
         if (blackOutcome) {
