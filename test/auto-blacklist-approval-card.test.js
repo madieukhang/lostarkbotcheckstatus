@@ -126,7 +126,7 @@ test('three languages define the blacklist texts, without dashes', () => {
     for (const key of ['title', 'gateLow', 'thresholdLabel', 'footer', 'deaths.name', 'deaths.line', 'deaths.tail', 'buttons.skip', 'hero.variants.0', 'hero.variants.1']) {
       const value = t(`dialogue.approval.artist.black.${key}`, lang);
       assert.notEqual(value, `dialogue.approval.artist.black.${key}`, `${lang} ${key}`);
-      assert.doesNotMatch(value, /[–—]/, `${lang} ${key}`);
+      assert.doesNotMatch(value, /[\u2013\u2014]/, `${lang} ${key}`);
     }
     assert.match(t('dialogue.approval.artist.blackReason.variants.0', lang), /\{source\}/);
   }

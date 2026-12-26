@@ -158,9 +158,9 @@ async function buildRosterCharactersOnce(name, options) {
       // upsertRosterSnapshots stores and every card reads back.
       const parsedMeta = parseCharacterMetaFromHtml(html) || null;
       const pageName = extractPageCharacterName(document);
-      targetMeta = parsedMeta
-        ? (isValidCharacterName(pageName) ? { ...parsedMeta, name: pageName } : parsedMeta)
-        : null;
+      targetMeta = parsedMeta && isValidCharacterName(pageName)
+        ? { ...parsedMeta, name: pageName }
+        : parsedMeta;
       const world = targetMeta?.world || '';
       const rosterChars = stampRosterWorld(
         await parseRosterCharactersFromHtml(html, document),

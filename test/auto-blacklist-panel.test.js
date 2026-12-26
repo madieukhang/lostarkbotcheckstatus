@@ -139,7 +139,7 @@ test('every language fills the blacklist page without a raw key, an open variabl
   for (const { code } of SUPPORTED_LANGUAGES) {
     for (const confirmReset of [false, true]) {
       const text = JSON.stringify(embedOf(buildWhitelistSupAutoPanel(blackConfig(), code, { list: 'black', confirmReset })));
-      assert.doesNotMatch(text, /dialogue\.|\{\w+\}|[–—]/, code);
+      assert.doesNotMatch(text, /dialogue\.|\{\w+\}|[\u2013\u2014]/, code);
     }
   }
 });

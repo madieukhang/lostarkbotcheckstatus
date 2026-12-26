@@ -170,42 +170,38 @@ export function normalizeDmMessageRefs(dmMessages) {
     }));
 }
 
-/**
- * Build the PendingApproval payload shared by first-send proposals and resends.
- * @param {object} args
- * @returns {object}
- */
-export function buildAutoWhitelistApprovalPayload({
+const isActiveCooldown = (until, now) => Boolean(until && new Date(until).getTime() > now.getTime());
+
+function buildAutoApprovalPayload({
   requestId,
   ownerGuildId = '',
   supportName,
-  proposalTier,
+  type,
+  reason,
+  autoProposalTier = '',
   autoGates,
   raidLabel,
   source,
   reportedByDiscordId = '',
-  reasonLang,
   autoSendCount = 1,
   now,
+  sourceKeyPrefix,
+  labelPrefix,
 }) {
   const normalizedSource = source === 'public' ? 'public' : 'local';
   const sourceLabel = normalizedSource === 'public' ? 'Public log' : 'Local log';
   const logsUrl = (autoGates || []).map((entry) => entry?.logsUrl).find(Boolean) || '';
-  const requesterId = /^\d{15,22}$/.test(String(reportedByDiscordId || '').trim())
-    ? String(reportedByDiscordId).trim()
-    : 'auto-whitelist';
-  const reason = proposalTier === 'near'
-    ? formatNearMissReason({ gates: autoGates, source: normalizedSource, lang: reasonLang })
-    : formatAutoWhitelistReason({ source: normalizedSource, lang: reasonLang });
+  const trimmedReporter = String(reportedByDiscordId || '').trim();
+  const requesterId = /^\d{15,22}$/.test(trimmedReporter) ? trimmedReporter : sourceKeyPrefix;
 
   return {
     requestId,
     guildId: ownerGuildId || '',
     channelId: '',
-    type: 'white',
+    type,
     name: supportName,
     reason,
-    autoProposalTier: proposalTier,
+    autoProposalTier,
     autoSendCount,
     autoGates,
     raid: raidLabel,
@@ -215,13 +211,34 @@ export function buildAutoWhitelistApprovalPayload({
     imageChannelId: '',
     scope: 'global',
     action: 'add',
-    source: normalizedSource === 'public' ? 'auto-whitelist-public' : 'auto-whitelist-local',
+    source: `${sourceKeyPrefix}-${normalizedSource}`,
     requestedByUserId: requesterId,
-    requestedByTag: `Auto-whitelist (${sourceLabel})`,
-    requestedByName: 'Auto-whitelist',
-    requestedByDisplayName: `Auto-whitelist (${sourceLabel})`,
+    requestedByTag: `${labelPrefix} (${sourceLabel})`,
+    requestedByName: labelPrefix,
+    requestedByDisplayName: `${labelPrefix} (${sourceLabel})`,
     createdAt: now,
   };
+}
+
+/**
+ * Build the PendingApproval payload shared by first-send proposals and resends.
+ * @param {object} args
+ * @returns {object}
+ */
+export function buildAutoWhitelistApprovalPayload(args) {
+  const normalizedSource = args.source === 'public' ? 'public' : 'local';
+  const reason = args.proposalTier === 'near'
+    ? formatNearMissReason({ gates: args.autoGates, source: normalizedSource, lang: args.reasonLang })
+    : formatAutoWhitelistReason({ source: normalizedSource, lang: args.reasonLang });
+
+  return buildAutoApprovalPayload({
+    ...args,
+    type: 'white',
+    reason,
+    autoProposalTier: args.proposalTier,
+    sourceKeyPrefix: 'auto-whitelist',
+    labelPrefix: 'Auto-whitelist',
+  });
 }
 
 /**
@@ -229,50 +246,18 @@ export function buildAutoWhitelistApprovalPayload({
  * @param {object} args
  * @returns {object}
  */
-export function buildAutoBlacklistApprovalPayload({
-  requestId,
-  ownerGuildId = '',
-  supportName,
-  autoGates,
-  raidLabel,
-  source,
-  reportedByDiscordId = '',
-  reasonLang,
-  autoSendCount = 1,
-  now,
-}) {
-  const normalizedSource = source === 'public' ? 'public' : 'local';
-  const sourceLabel = normalizedSource === 'public' ? 'Public log' : 'Local log';
-  const logsUrl = (autoGates || []).map((entry) => entry?.logsUrl).find(Boolean) || '';
-  const requesterId = /^\d{15,22}$/.test(String(reportedByDiscordId || '').trim())
-    ? String(reportedByDiscordId).trim()
-    : 'auto-blacklist';
-  const reason = formatAutoBlacklistReason({ source: normalizedSource, lang: reasonLang });
+export function buildAutoBlacklistApprovalPayload(args) {
+  const normalizedSource = args.source === 'public' ? 'public' : 'local';
+  const reason = formatAutoBlacklistReason({ source: normalizedSource, lang: args.reasonLang });
 
-  return {
-    requestId,
-    guildId: ownerGuildId || '',
-    channelId: '',
+  return buildAutoApprovalPayload({
+    ...args,
     type: 'black',
-    name: supportName,
     reason,
     autoProposalTier: '',
-    autoSendCount,
-    autoGates,
-    raid: raidLabel,
-    logsUrl,
-    imageUrl: '',
-    imageMessageId: '',
-    imageChannelId: '',
-    scope: 'global',
-    action: 'add',
-    source: normalizedSource === 'public' ? 'auto-blacklist-public' : 'auto-blacklist-local',
-    requestedByUserId: requesterId,
-    requestedByTag: `Auto-blacklist (${sourceLabel})`,
-    requestedByName: 'Auto-blacklist',
-    requestedByDisplayName: `Auto-blacklist (${sourceLabel})`,
-    createdAt: now,
-  };
+    sourceKeyPrefix: 'auto-blacklist',
+    labelPrefix: 'Auto-blacklist',
+  });
 }
 
 /**
@@ -405,6 +390,39 @@ function toAutoGates(gates) {
       ...(entry.shortfallHundredths != null ? { shortfallHundredths: entry.shortfallHundredths } : {}),
       ...(entry.deaths != null ? { deaths: entry.deaths } : {}),
     }));
+}
+
+function buildIncomingGate(candidate, {
+  weekKey,
+  raidLabel,
+  gate,
+  source,
+  metrics,
+  thresholdsTenths,
+  now,
+  extra = {},
+}) {
+  return {
+    weekKey,
+    raid: raidLabel,
+    gate,
+    encounterId: String(candidate?.encounterId || ''),
+    source,
+    ...extra,
+    thresholdsTenths: {
+      brand: thresholdsTenths.brand,
+      buffAtk: thresholdsTenths.buffAtk,
+      identity: thresholdsTenths.identity,
+      identityZ2: thresholdsTenths.identityZ2 ?? null,
+    },
+    brandTenths: metrics.brandTenths,
+    buffAtkTenths: metrics.buffAtkTenths,
+    identityTenths: metrics.identityTenths,
+    identityZ2Tenths: metrics.identityZ2Tenths ?? null,
+    logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
+    clearedAt: parseClearedAt(candidate),
+    seenAt: now,
+  };
 }
 
 /**
@@ -885,42 +903,32 @@ export function createAutoWhitelistSubmitter({
       hasPendingWhitelistProposal(supportName),
       StateModel.findOne({ nameKey }).lean(),
     ]);
-    const isActive = (until) => Boolean(until && new Date(until).getTime() > now.getTime());
-    const nearMissCooldownActive = isActive(currentState?.nearMissRejectedUntil);
+    const nearMissCooldownActive = isActiveCooldown(currentState?.nearMissRejectedUntil, now);
     // First match wins.
     const skipReason = [
       collision,
       hasPending && 'pending_exists',
-      isActive(currentState?.rejectedUntil) && 'rejection_cooldown',
+      isActiveCooldown(currentState?.rejectedUntil, now) && 'rejection_cooldown',
       gateTier === 'near' && nearMissCooldownActive && 'near_miss_cooldown',
     ].find(Boolean);
     if (skipReason) {
       return recordLog({ supportName, status: 'skipped', reason: skipReason }, { raid: raidLabel, gate });
     }
 
-    const incomingGate = {
+    const incomingGate = buildIncomingGate(candidate, {
       weekKey: candidateWeekKey,
-      raid: raidLabel,
+      raidLabel,
       gate,
-      encounterId: String(candidate?.encounterId || ''),
       source,
-      tier: gateTier,
-      branch: matchedBranch,
-      thresholdsTenths: {
-        brand: thresholdsTenths.brand,
-        buffAtk: thresholdsTenths.buffAtk,
-        identity: thresholdsTenths.identity,
-        identityZ2: thresholdsTenths.identityZ2 ?? null,
+      metrics,
+      thresholdsTenths,
+      now,
+      extra: {
+        tier: gateTier,
+        branch: matchedBranch,
+        shortfallHundredths,
       },
-      shortfallHundredths,
-      brandTenths: metrics.brandTenths,
-      buffAtkTenths: metrics.buffAtkTenths,
-      identityTenths: metrics.identityTenths,
-      identityZ2Tenths: metrics.identityZ2Tenths ?? null,
-      logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
-      clearedAt: parseClearedAt(candidate),
-      seenAt: now,
-    };
+    });
     const updatedState = await recordGateProgress(StateModel, {
       nameKey,
       fields: { name: supportName, className },
@@ -1113,7 +1121,7 @@ export function createAutoWhitelistSubmitter({
       BlackStateModel.findOne({ nameKey }).lean(),
       StateModel.findOne({ nameKey }).select('unanswered').lean(),
     ]);
-    const isRejected = Boolean(currentState?.rejectedUntil && new Date(currentState.rejectedUntil).getTime() > now.getTime());
+    const isRejected = isActiveCooldown(currentState?.rejectedUntil, now);
     const isSettledNotLow = isGateSettledNotLow(currentState, {
       weekKey: candidateWeekKey,
       raid: raidLabel,
@@ -1125,27 +1133,16 @@ export function createAutoWhitelistSubmitter({
     );
     if (collision || hasPending || isRejected || isSettledNotLow || hasActiveWhiteUnanswered) return null;
 
-    const incomingGate = {
+    const incomingGate = buildIncomingGate(candidate, {
       weekKey: candidateWeekKey,
-      raid: raidLabel,
+      raidLabel,
       gate,
-      encounterId: String(candidate?.encounterId || ''),
       source,
-      thresholdsTenths: {
-        brand: thresholdsTenths.brand,
-        buffAtk: thresholdsTenths.buffAtk,
-        identity: thresholdsTenths.identity,
-        identityZ2: thresholdsTenths.identityZ2 ?? null,
-      },
-      brandTenths: metrics.brandTenths,
-      buffAtkTenths: metrics.buffAtkTenths,
-      identityTenths: metrics.identityTenths,
-      identityZ2Tenths: metrics.identityZ2Tenths ?? null,
-      logsUrl: typeof candidate?.logsUrl === 'string' ? candidate.logsUrl.trim() : '',
-      clearedAt: parseClearedAt(candidate),
-      ...(deaths !== undefined ? { deaths } : {}),
-      seenAt: now,
-    };
+      metrics,
+      thresholdsTenths,
+      now,
+      extra: deaths !== undefined ? { deaths } : {},
+    });
     const updatedState = await recordGateProgress(BlackStateModel, {
       nameKey,
       fields: { name: supportName, className },
@@ -1220,23 +1217,24 @@ export function createAutoWhitelistSubmitter({
       }),
     });
     if (!result.ok) {
-      if (result.kind === 'budget_exhausted') {
-        return recordLog({
+      const failureOutcomes = {
+        budget_exhausted: {
           supportName,
           status: 'deferred',
           reason: 'blacklist_budget_exhausted',
           listType: 'black',
           raid: raidLabel,
           gate,
-        });
-      }
-      if (result.kind === 'delivery_failed') {
-        return recordLog(
-          { supportName, status: 'delivery_failed', reason: result.reason, listType: 'black' },
-          { raid: raidLabel, gate },
-        );
-      }
-      return null;
+        },
+        delivery_failed: {
+          supportName,
+          status: 'delivery_failed',
+          reason: result.reason,
+          listType: 'black',
+        },
+      };
+      const outcome = failureOutcomes[result.kind];
+      return outcome ? recordLog(outcome, { raid: raidLabel, gate }) : null;
     }
     return recordLog(
       { supportName, status: 'proposed', listType: 'black', requestId: result.requestId, raid: raidLabel },

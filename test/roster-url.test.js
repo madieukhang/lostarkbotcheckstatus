@@ -769,6 +769,7 @@ test('buildRosterCharacters reuses hidden-roster header meta and CP in one reque
   assert.equal(result.targetItemLevel, 1770);
   assert.equal(result.targetCombatScore, '≈4626.86');
   assert.equal(result.targetClassName, 'Artist');
+  assert.equal(result.targetMeta?.name, 'HiddenCP');
   assert.deepEqual(result.rosterCharacters, [{
     name: 'HiddenCP',
     classId: 'yinyangshi',
