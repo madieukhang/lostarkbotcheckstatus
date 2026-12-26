@@ -123,15 +123,15 @@ const altLine = (payload) => tableLines(payload)[5];
 const lastCall = (interaction) => interaction.calls.at(-1);
 const modalInputs = (modal) => modal.toJSON().components.map(({ component }) => component);
 
-test('/la-whitelist-sup-auto is registered and listed in help only for the owner server', () => {
-  assert.equal(buildCommands().some(({ name }) => name === 'la-whitelist-sup-auto'), false);
-  assert.equal(buildOwnerCommands().some(({ name }) => name === 'la-whitelist-sup-auto'), true);
+test('/la-autolist is registered and listed in help only for the owner server', () => {
+  assert.equal(buildCommands().some(({ name }) => name === 'la-autolist'), false);
+  assert.equal(buildOwnerCommands().some(({ name }) => name === 'la-autolist'), true);
 
   for (const { code } of SUPPORTED_LANGUAGES) {
     const publicLines = t('help.overview.groups', code).flatMap(({ lines }) => lines);
     const ownerLines = t('help.overview.ownerGroup', code).lines;
-    assert.equal(publicLines.some((line) => line.includes('/la-whitelist-sup-auto')), false, `${code} public help`);
-    assert.equal(ownerLines.some((line) => line.includes('/la-whitelist-sup-auto')), true, `${code} owner help`);
+    assert.equal(publicLines.some((line) => line.includes('/la-autolist')), false, `${code} public help`);
+    assert.equal(ownerLines.some((line) => line.includes('/la-autolist')), true, `${code} owner help`);
   }
 });
 
@@ -153,12 +153,13 @@ test('the panel offers one edit button per class, a switch naming its target sta
   const on = buildWhitelistSupAutoPanel(makeConfig({ enabled: true }), 'en');
 
   assert.deepEqual(idsOf(off), [
+    ['wlsupauto:open:white', 'wlsupauto:open:black'],
     ['wlsupauto:edit:Bard', 'wlsupauto:edit:Paladin', 'wlsupauto:edit:Artist', 'wlsupauto:edit:Valkyrie', 'wlsupauto:edit:alt'],
     ['wlsupauto:toggle:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh'],
     ['wlsupauto-select:margin'],
   ]);
-  assert.equal(idsOf(on)[1][0], 'wlsupauto:toggle:off');
-  assert.equal(idsOf(on)[1][1], 'wlsupauto:alt:off');
+  assert.equal(idsOf(on)[2][0], 'wlsupauto:toggle:off');
+  assert.equal(idsOf(on)[2][1], 'wlsupauto:alt:off');
   assert.ok(embedOf(off).description.includes(t('dialogue.whitelistSupAuto.panel.off', 'en')));
   assert.ok(embedOf(on).description.includes(t('dialogue.whitelistSupAuto.panel.on', 'en')));
   assert.notEqual(embedOf(off).color, embedOf(on).color);
@@ -213,7 +214,7 @@ test('the command shows the panel to an officer in the owner server and turns ev
   const officer = makeInteraction();
   await handlers.handleCommand(officer);
   assert.equal(officer.calls[0][0], 'deferReply');
-  assert.deepEqual(idsOf(lastCall(officer)[1])[1], ['wlsupauto:toggle:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh']);
+  assert.deepEqual(idsOf(lastCall(officer)[1])[2], ['wlsupauto:toggle:on', 'wlsupauto:alt:off', 'wlsupauto:reset', 'wlsupauto:refresh']);
 
   for (const stranger of [makeInteraction({ userId: 'user-member' }), makeInteraction({ guildId: 'guild-other' })]) {
     await handlers.handleCommand(stranger);
@@ -231,7 +232,7 @@ test('the switch saves the state its button names and redraws the panel', async 
 
   assert.deepEqual(store.state.writes, [['enabled', true, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.equal(idsOf(lastCall(interaction)[1])[1][0], 'wlsupauto:toggle:off');
+  assert.equal(idsOf(lastCall(interaction)[1])[2][0], 'wlsupauto:toggle:off');
 });
 
 test('the refresh button redraws the panel from the shared config and writes nothing', async () => {
@@ -246,7 +247,7 @@ test('the refresh button redraws the panel from the shared config and writes not
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply'], 'acknowledged before the config read');
   const [, payload] = lastCall(interaction);
   assert.deepEqual(thresholdLines(payload)[2].match(/\d+(?=%`)/g), ['97', '91', '70'], 'another officer\'s change shows up');
-  assert.equal(idsOf(payload)[1][0], 'wlsupauto:toggle:off');
+  assert.equal(idsOf(payload)[2][0], 'wlsupauto:toggle:off');
   assert.deepEqual(store.state.writes, []);
 });
 
@@ -346,14 +347,14 @@ test('reset asks first, restores the defaults on confirm, and keeps them on canc
   const cancel = makeInteraction({ customId: 'wlsupauto:reset-cancel' });
   await handlers.handleButton(cancel);
   assert.deepEqual(cancel.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.equal(idsOf(lastCall(cancel)[1]).length, 3, 'class buttons, switches and the near-miss level');
+  assert.equal(idsOf(lastCall(cancel)[1]).length, 4, 'pages, class buttons, switches and the near-miss level');
   assert.deepEqual(store.state.writes, []);
 
   const confirm = makeInteraction({ customId: 'wlsupauto:reset-confirm' });
   await handlers.handleButton(confirm);
   assert.deepEqual(store.state.writes, [['reset', { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(thresholdLines(lastCall(confirm)[1])[0].match(/\d+(?=%`)/g), ['90', '90', '60', '60']);
-  assert.equal(idsOf(lastCall(confirm)[1])[1][0], 'wlsupauto:toggle:off');
+  assert.equal(idsOf(lastCall(confirm)[1])[2][0], 'wlsupauto:toggle:off');
 });
 
 test('a click or a form from someone who is no longer an approver writes nothing', async () => {
@@ -437,9 +438,9 @@ test('controls and field titles carry an icon', () => {
 
   const switched = makeConfig({ enabled: true, altBranch: { ...DEFAULT_ALT, enabled: false } });
   const controls = [
-    ...rowsOf(panel)[1],
-    rowsOf(panel)[0].at(-1),
-    ...rowsOf(buildWhitelistSupAutoPanel(switched, 'en'))[1].slice(0, 2),
+    ...rowsOf(panel)[2],
+    rowsOf(panel)[1].at(-1),
+    ...rowsOf(buildWhitelistSupAutoPanel(switched, 'en'))[2].slice(0, 2),
     ...rowsOf(buildWhitelistSupAutoPanel(makeConfig(), 'en', { confirmReset: true }))[0],
   ];
   assert.equal(controls.length, 9);
@@ -615,7 +616,7 @@ test('the alt switch saves the state its button names and redraws the panel', as
 
   assert.deepEqual(store.state.writes, [['altEnabled', false, { userId: OFFICER, userTag: `${OFFICER}#0` }]]);
   assert.deepEqual(interaction.calls.map(([name]) => name), ['deferUpdate', 'editReply']);
-  assert.equal(idsOf(lastCall(interaction)[1])[1][1], 'wlsupauto:alt:on');
+  assert.equal(idsOf(lastCall(interaction)[1])[2][1], 'wlsupauto:alt:on');
 });
 
 test('the alt edit button opens a four-field form filled with the shared values', async () => {

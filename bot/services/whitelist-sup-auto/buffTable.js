@@ -1,7 +1,7 @@
 /**
  * services/whitelist-sup-auto/buffTable.js
  * The buff table of the auto-whitelist surfaces: a header line of buff icons,
- * then one line per row (a support class on the /la-whitelist-sup-auto panel,
+ * then one line per row (a support class on the /la-autolist panel,
  * a gate on an approval card) with its values in code spans under the icons.
  */
 

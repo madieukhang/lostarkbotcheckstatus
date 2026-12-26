@@ -181,7 +181,7 @@ const en = {
       description: 'Show bot usage statistics',
     },
     whitelistSupAuto: {
-      description: 'Officer/Senior: configure support auto-whitelist thresholds (silent)',
+      description: 'Officer/Senior: set up the support auto-whitelist and auto-blacklist (silent)',
     },
     remote: {
       description: 'Senior: view/control bot config for any server (silent)',
@@ -363,7 +363,7 @@ const en = {
           '`/la-remote action:evidencechannel channel:#...`: Set the evidence archive channel (I store screenshots here so links do not expire)',
           '`/la-remote action:syncimages`: Move old direct-link screenshots into the evidence archive. See the dropdown for details.',
           '`/la-remote action:leave guild:<server>`: Bot owner, remove the bot from a server after a confirmation; saved data stays and the owner server is protected',
-          '`/la-whitelist-sup-auto`: Officer/Senior, configure support auto-whitelist switch, Brand / Atk / Identity thresholds and near-miss max gap. A card nobody answers is sent again',
+          '`/la-autolist`: Officer/Senior, set up the support auto-whitelist and auto-blacklist: switches, Brand / Atk / Identity thresholds, near-miss max gap. A card nobody answers is sent again',
         ],
       },
     },

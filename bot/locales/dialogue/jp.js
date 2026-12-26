@@ -759,7 +759,7 @@ export default {
       },
     },
     ownerServerOnly: { title: 'オーナーサーバー限定ですの', description: 'この設定パネルはオーナーサーバーでのみ開けますわ。' },
-    approverOnly: { title: 'Officer / Senior 限定ですの', description: 'サポート自動ホワイトリストの設定を変えられるのは Officer と Senior だけですわ。' },
+    approverOnly: { title: 'Officer / Senior 限定ですの', description: 'サポート自動リストの設定を変えられるのは Officer と Senior だけですわ。' },
     invalidInput: { title: '0-100 の整数で入力してくださいませ', description: '**{fields}** の値が無効ですの（0-100 の整数のみ）。変更は保存しておりませんわ。' },
     fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity', identityZ1: 'Identity Z1', identityZ2: 'Identity Z2' },
     panel: {
@@ -770,6 +770,14 @@ export default {
       thresholds: 'しきい値（すべて達成）',
       notes: { name: 'メモ', value: '• 列の並び: {order}\n• 同パーティ DPS 3 人の平均（切り上げなし: 89.9% は 90% 未満）\n• サポートビルドのみ対象: {builds}\n• Bard: {z1} Identity 列は Z1 (Serenade of Courage)、{z2} は Z2 (Major Chord) で別しきい値。どちらも実効 3 段換算（1 段 × 1/3 + 2 段 × 2/3 + 3 段）' },
       lastChange: '最終更新',
+    },
+    blackPanel: {
+      title: 'サポート自動 Blacklist 提案',
+      summary: 'オンの間、1 回のクリアのすべての関門で、3 つのバフのうち 2 つ以上がこの最低基準を下回ったサポートを、Blacklist 候補として承認者へお送りしますわ。承認なしで追加されることはありませんの。',
+      thresholds: 'バフの最低基準',
+      notes: { value: '• 列の順番: {order}。\n• Bard の Identity は、{z1} Z1 と {z2} Z2 の両方が基準を下回ったときだけ低いと数えますわ。\n• Artist は 3 人の DPS の平均を、均等とダメージ量の 2 通りで計算しますの。両方が低いときだけ対象ですので、DPS が早く倒れてもサポートの評価は下がりませんわ。\n• 対象はサポートビルドのみ: {builds}。\n• リスト登録済みの名前、信頼済みユーザー、RaidManage に登録されたキャラクターは提案しませんの。' },
+      reset: '4 クラスすべてを {defaults} に戻しますわ。オン/オフはそのままですの。',
+      formTitle: '{class} の最低基準を編集',
     },
     alt: { name: 'サブ条件' },
     buttons: { turnOn: 'オンにする', turnOff: 'オフにする', altEdit: 'サブ条件', altOn: 'サブ条件をオン', altOff: 'サブ条件をオフ', reset: 'デフォルトに戻す', resetConfirm: 'リセット確定', resetCancel: 'キャンセル', refresh: '再読み込み' },

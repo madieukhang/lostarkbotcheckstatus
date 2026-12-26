@@ -1,10 +1,11 @@
 /**
  * handlers/setup/whitelistSupAuto.js
- * /la-whitelist-sup-auto: the private panel where officers and seniors in the
- * owner server switch support auto-whitelist proposals and the shared alt
- * branch on or off, and edit the Brand / Atk / Identity thresholds of each
- * support class and of the alt branch. Every button and form reads the shared
- * config again, so the panel keeps no session state.
+ * /la-autolist: the private panel where officers and seniors in the owner
+ * server set up the support auto-whitelist and auto-blacklist, a page each:
+ * the switch, and the Brand / Atk / Identity thresholds of each support class.
+ * The whitelist page also has the shared alt branch and the near-miss max gap.
+ * Every button and form names its page in its id and reads the shared settings
+ * again, so the panel keeps no session state.
  */
 
 import {
@@ -31,15 +32,21 @@ import {
 import {
   ALLOWED_NEAR_MISS_MARGIN_TENTHS,
   DEFAULT_ALT_BRANCH,
+  DEFAULT_BLACKLIST_THRESHOLDS,
   DEFAULT_SUPPORT_THRESHOLDS,
   SUPPORT_CLASSES,
+  buildDefaultBlacklistThresholds,
   buildDefaultSupportThresholds,
 } from '../../models/WhitelistSupAutoConfig.js';
 import { getUserLanguage, t } from '../../services/i18n/index.js';
 import { SUPPORT_SPECS_BY_CLASS } from '../../services/whitelist-sup-auto/evaluator.js';
 import {
+  getBlacklistSupAutoConfig,
   getWhitelistSupAutoConfig,
+  resetBlacklistSupAutoThresholds,
   resetWhitelistSupAutoThresholds,
+  setBlacklistClassThresholds,
+  setBlacklistSupAutoEnabled,
   setSupportClassThresholds,
   setWhitelistSupAutoAltEnabled,
   setWhitelistSupAutoAltThresholds,
@@ -97,8 +104,6 @@ const TABLE_KEYS = Object.freeze([...THRESHOLD_KEYS, ...EXTRA_COLUMNS.map(({ key
 // name: Bard's identity column is Z1, told apart from Z2.
 const FIELD_NAME_KEY = Object.freeze({ Bard: Object.freeze({ identity: 'identityZ1' }) });
 
-const CLASS_DEFAULTS = buildDefaultSupportThresholds();
-
 // The shared alternate branch: one row of thresholds every support class may
 // meet in place of its own row, gate by gate. It has every column, and Bard
 // reads its Identity as Z1 and its Z2 column as Major Chord.
@@ -113,10 +118,7 @@ const fieldKeyOf = (className, key) => FIELD_NAME_KEY[className]?.[key] ?? key;
 const THRESHOLD_PATTERN = /^\d{1,3}$/;
 const THRESHOLD_MAX = 100;
 
-const STATE_STYLE = Object.freeze({
-  on: { icon: '🟢', color: COLORS.success },
-  off: { icon: '⚪', color: COLORS.muted },
-});
+const STATE_ICONS = Object.freeze({ on: '🟢', off: '⚪' });
 
 // The switch names the state a click saves, so a click on a stale panel
 // cannot flip the feature the wrong way.
@@ -130,15 +132,54 @@ const ALT_BUTTON = Object.freeze({
   off: { labelKey: 'altOff', style: ButtonStyle.Secondary, emoji: ALT_ICON },
 });
 
-// What a threshold form can save: one support class, or the shared alt branch.
-const FORM_TARGETS = Object.freeze([...SUPPORT_CLASSES, ALT_TARGET]);
+// The two pages of the panel. `idPart` marks the page in the id of a control:
+// an id without one is the whitelist's, as on panels opened before the second
+// page existed. `targets` are what a page's threshold form can save.
+const PAGES = Object.freeze({
+  white: {
+    idPart: '',
+    icon: '✅',
+    onColor: COLORS.success,
+    texts: 'panel',
+    resetText: 'reset.description',
+    formTitle: 'modal.title',
+    defaults: DEFAULT_SUPPORT_THRESHOLDS,
+    classDefaults: buildDefaultSupportThresholds(),
+    targets: Object.freeze([...SUPPORT_CLASSES, ALT_TARGET]),
+  },
+  black: {
+    idPart: 'black:',
+    icon: '⛔',
+    onColor: COLORS.danger,
+    texts: 'blackPanel',
+    resetText: 'blackPanel.reset',
+    formTitle: 'blackPanel.formTitle',
+    defaults: DEFAULT_BLACKLIST_THRESHOLDS,
+    classDefaults: buildDefaultBlacklistThresholds(),
+    targets: SUPPORT_CLASSES,
+  },
+});
+const PAGE_KEYS = Object.freeze(Object.keys(PAGES));
+const hasAltBranch = (page) => page.targets.includes(ALT_TARGET);
 
-// The arguments a button action takes. An id outside them is ignored, and so
-// is a form naming another target, since a form id comes from the client.
-const ACTION_ARGUMENTS = Object.freeze({
-  edit: FORM_TARGETS,
-  toggle: Object.freeze(['on', 'off']),
-  alt: Object.freeze(['on', 'off']),
+// The page a control's id names, and what follows it in the id.
+function readControlId(customId, prefix) {
+  const rest = customId.slice(prefix.length);
+  const { idPart } = PAGES.black;
+  return rest.startsWith(idPart)
+    ? { list: 'black', rest: rest.slice(idPart.length) }
+    : { list: 'white', rest };
+}
+
+// The arguments a button action takes on a page. An id outside them is
+// ignored, and so is a form naming another target, since ids come from the
+// client.
+const ON_OFF = Object.freeze(['on', 'off']);
+const actionArgumentsOf = (page) => ({
+  edit: page.targets,
+  toggle: ON_OFF,
+  alt: hasAltBranch(page) ? ON_OFF : [],
+  open: PAGE_KEYS,
 });
 
 const text = (key, lang, vars) => t(`dialogue.whitelistSupAuto.${key}`, lang, vars);
@@ -166,12 +207,12 @@ function thresholdText(row, lang) {
   return THRESHOLD_KEYS.map((key) => `${text(`fields.${key}`, lang)} \`${row[key]}%\``).join(' · ');
 }
 
-// Every default the reset restores: the shared columns, then each class's own
-// extra thresholds named with their class.
-function defaultsText(lang) {
+// Every default a page's reset restores: the shared columns, then each class's
+// own extra thresholds named with their class.
+function defaultsText({ defaults, classDefaults }, lang) {
   const extras = Object.entries(CLASS_EXTRA_THRESHOLDS).flatMap(([className, extraThresholds]) => extraThresholds
-    .map(({ key }) => `${className} ${text(`fields.${key}`, lang)} \`${CLASS_DEFAULTS[className][key]}%\``));
-  return [thresholdText(DEFAULT_SUPPORT_THRESHOLDS, lang), ...extras].join(' · ');
+    .map(({ key }) => `${className} ${text(`fields.${key}`, lang)} \`${classDefaults[className][key]}%\``));
+  return [thresholdText(defaults, lang), ...extras].join(' · ');
 }
 
 // The alt branch defaults the reset restores, over every column.
@@ -199,46 +240,59 @@ function supportBuildList() {
   }).join(', ');
 }
 
-function classButton(className) {
+function classButton(page, className) {
   const button = new ButtonBuilder()
-    .setCustomId(`${BUTTON_PREFIX}edit:${className}`)
+    .setCustomId(`${BUTTON_PREFIX}${page.idPart}edit:${className}`)
     .setLabel(className)
     .setStyle(ButtonStyle.Secondary);
   const emoji = getClassEmoji(className);
   return emoji ? button.setEmoji(emoji) : button;
 }
 
-function actionButton(action, labelKey, style, emoji, lang) {
+function actionButton(page, action, labelKey, style, emoji, lang) {
   return new ButtonBuilder()
-    .setCustomId(`${BUTTON_PREFIX}${action}`)
+    .setCustomId(`${BUTTON_PREFIX}${page.idPart}${action}`)
     .setLabel(text(`buttons.${labelKey}`, lang))
     .setEmoji(emoji)
     .setStyle(style);
 }
 
 // A switch button that names the state its click saves.
-function switchButton(action, enabled, styles, lang) {
+function switchButton(page, action, enabled, styles, lang) {
   const target = enabled ? 'off' : 'on';
   const { labelKey, style, emoji } = styles[target];
-  return actionButton(`${action}:${target}`, labelKey, style, emoji, lang);
+  return actionButton(page, `${action}:${target}`, labelKey, style, emoji, lang);
 }
 
-// Row 1 edits thresholds (each class, then the alt branch); row 2 holds the
-// switches and the panel actions; row 3 picks the near-miss max gap. Each row
-// stays within Discord's five-component limit.
-function panelRows(panelConfig, lang) {
+// One button per page, with the open one highlighted.
+function pageRow(list, lang) {
+  return new ActionRowBuilder().addComponents(PAGE_KEYS.map((key) => new ButtonBuilder()
+    .setCustomId(`${BUTTON_PREFIX}open:${key}`)
+    .setLabel(t(`dialogue.broadcast.list.${key}`, lang))
+    .setEmoji(PAGES[key].icon)
+    .setStyle(key === list ? ButtonStyle.Primary : ButtonStyle.Secondary)));
+}
+
+// Row 1 switches pages; row 2 edits thresholds (each class, then the alt
+// branch); row 3 holds the switches and the panel actions; row 4, on the
+// whitelist page, picks the near-miss max gap. Each row stays within Discord's
+// five-component limit.
+function panelRows(list, panelConfig, lang) {
+  const page = PAGES[list];
+  const withAlt = hasAltBranch(page);
   return [
-    new ActionRowBuilder().addComponents(
-      ...SUPPORT_CLASSES.map(classButton),
-      actionButton(`edit:${ALT_TARGET}`, 'altEdit', ButtonStyle.Secondary, ALT_ICON, lang),
-    ),
-    new ActionRowBuilder().addComponents(
-      switchButton('toggle', panelConfig.enabled, TOGGLE_BUTTON, lang),
-      switchButton('alt', panelConfig.altBranch.enabled, ALT_BUTTON, lang),
-      actionButton('reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
-      actionButton('refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
-    ),
-    marginRow(panelConfig.nearMissMarginTenths, lang),
+    pageRow(list, lang),
+    new ActionRowBuilder().addComponents([
+      ...SUPPORT_CLASSES.map((className) => classButton(page, className)),
+      ...(withAlt ? [actionButton(page, `edit:${ALT_TARGET}`, 'altEdit', ButtonStyle.Secondary, ALT_ICON, lang)] : []),
+    ]),
+    new ActionRowBuilder().addComponents([
+      switchButton(page, 'toggle', panelConfig.enabled, TOGGLE_BUTTON, lang),
+      ...(withAlt ? [switchButton(page, 'alt', panelConfig.altBranch.enabled, ALT_BUTTON, lang)] : []),
+      actionButton(page, 'reset', 'reset', ButtonStyle.Secondary, '🔄', lang),
+      actionButton(page, 'refresh', 'refresh', ButtonStyle.Secondary, '🔃', lang),
+    ]),
+    ...(withAlt ? [marginRow(panelConfig.nearMissMarginTenths, lang)] : []),
   ];
 }
 
@@ -258,11 +312,11 @@ function marginRow(marginTenths, lang) {
   );
 }
 
-function resetConfirmRows(lang) {
+function resetConfirmRows(page, lang) {
   return [
     new ActionRowBuilder().addComponents(
-      actionButton('reset-confirm', 'resetConfirm', ButtonStyle.Danger, '🔄', lang),
-      actionButton('reset-cancel', 'resetCancel', ButtonStyle.Secondary, '↩️', lang),
+      actionButton(page, 'reset-confirm', 'resetConfirm', ButtonStyle.Danger, '🔄', lang),
+      actionButton(page, 'reset-cancel', 'resetCancel', ButtonStyle.Secondary, '↩️', lang),
     ),
   ];
 }
@@ -270,37 +324,39 @@ function resetConfirmRows(lang) {
 const stateOf = (enabled) => (enabled ? 'on' : 'off');
 
 /**
- * The panel card and its buttons for one read of the shared config.
- * @param {{enabled: boolean, nearMissMarginTenths: number, thresholds: Record<string, {brand: number, buffAtk: number, identity: number, identityZ2?: number}>, altBranch: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized config from the store
+ * One page of the panel and its buttons, for one read of that list's settings.
+ * @param {{enabled: boolean, nearMissMarginTenths?: number, thresholds: Record<string, {brand: number, buffAtk: number, identity: number, identityZ2?: number}>, altBranch?: {enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number}, updatedByUserId: string, updatedAt: Date | null}} panelConfig - normalized settings from the store
  * @param {string} lang - viewer language
- * @param {{confirmReset?: boolean}} [options] - show the reset question in place of the controls
+ * @param {{confirmReset?: boolean, list?: 'white'|'black'}} [options] - show
+ *   the reset question in place of the controls, and the page to draw
  * @returns {{embeds: import('discord.js').EmbedBuilder[], components: ActionRowBuilder[]}}
  */
-export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = false } = {}) {
+export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = false, list = 'white' } = {}) {
+  const page = PAGES[list];
+  const altBranch = hasAltBranch(page) ? panelConfig.altBranch : null;
   const state = stateOf(panelConfig.enabled);
-  const { icon, color } = STATE_STYLE[state];
   const statusParts = [
-    `${icon} **${text(`panel.${state}`, lang)}**`,
-    `${ALT_ICON} **${text(`panel.${stateOf(panelConfig.altBranch.enabled)}`, lang)}**`,
+    `${STATE_ICONS[state]} **${text(`panel.${state}`, lang)}**`,
+    ...(altBranch ? [`${ALT_ICON} **${text(`panel.${stateOf(altBranch.enabled)}`, lang)}**`] : []),
   ];
   const lastChange = panelConfig.updatedByUserId
     ? `<@${panelConfig.updatedByUserId}> ${relativeTime(panelConfig.updatedAt)}`.trim()
     : '';
   const rows = tableRows(panelConfig.thresholds);
-  const altRow = Object.fromEntries(TABLE_KEYS.map((key) => [key, String(panelConfig.altBranch[key])]));
-  const widths = buffColumnWidths([...Object.values(rows), altRow], TABLE_KEYS);
+  const altRow = altBranch && Object.fromEntries(TABLE_KEYS.map((key) => [key, String(altBranch[key])]));
+  const widths = buffColumnWidths([...Object.values(rows), altRow].filter(Boolean), TABLE_KEYS);
   const fields = [
     {
-      name: `📊 ${text('panel.thresholds', lang)}`,
+      name: `📊 ${text(`${page.texts}.thresholds`, lang)}`,
       value: [
         buffTableHeader(TABLE_KEYS, widths),
         ...SUPPORT_CLASSES.map((className) => classLine(className, rows[className], widths)),
-        buffTableRow(ALT_ICON, altRow, TABLE_KEYS, widths),
+        ...(altRow ? [buffTableRow(ALT_ICON, altRow, TABLE_KEYS, widths)] : []),
       ].join('\n'),
     },
     {
       name: `📌 ${text('panel.notes.name', lang)}`,
-      value: text('panel.notes.value', lang, {
+      value: text(`${page.texts}.notes.value`, lang, {
         order: buffOrder(lang),
         builds: supportBuildList(),
         z1: buffIcon('identity'),
@@ -311,19 +367,19 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
     {
       name: `⚠️ ${text('reset.title', lang)}`,
       value: confirmReset
-        ? text('reset.description', lang, { defaults: defaultsText(lang), altDefaults: altDefaultsText(lang) })
+        ? text(page.resetText, lang, { defaults: defaultsText(page, lang), altDefaults: altDefaultsText(lang) })
         : '',
     },
   ].filter(({ value }) => value);
   const embed = createArtistEmbed()
-    .setTitle(`✅ ${text('panel.title', lang)}`)
+    .setTitle(`${page.icon} ${text(`${page.texts}.title`, lang)}`)
     // Both switch states are short, so they share one line.
-    .setDescription([statusParts.join(' · '), text('panel.summary', lang)].join('\n'))
+    .setDescription([statusParts.join(' · '), text(`${page.texts}.summary`, lang)].join('\n'))
     .addFields(fields)
-    .setColor(confirmReset ? COLORS.warning : color);
+    .setColor([confirmReset && COLORS.warning, panelConfig.enabled && page.onColor, COLORS.muted].find(Boolean));
   return {
     embeds: [embed],
-    components: confirmReset ? resetConfirmRows(lang) : panelRows(panelConfig, lang),
+    components: confirmReset ? resetConfirmRows(page, lang) : panelRows(list, panelConfig, lang),
   };
 }
 
@@ -334,12 +390,14 @@ export function buildWhitelistSupAutoPanel(panelConfig, lang, { confirmReset = f
  * @param {string} className - support class the form saves to, or 'alt'
  * @param {{brand: number, buffAtk: number, identity: number, identityZ2?: number}} row - current thresholds, filled in
  * @param {string} lang - viewer language
+ * @param {'white'|'black'} [list='white'] - the list the form saves to
  * @returns {ModalBuilder}
  */
-export function buildThresholdModal(className, row, lang) {
+export function buildThresholdModal(className, row, lang, list = 'white') {
+  const page = PAGES[list];
   return new ModalBuilder()
-    .setCustomId(`${MODAL_PREFIX}${className}`)
-    .setTitle(text('modal.title', lang, { class: formNameOf(className, lang) }))
+    .setCustomId(`${MODAL_PREFIX}${page.idPart}${className}`)
+    .setTitle(text(page.formTitle, lang, { class: formNameOf(className, lang) }))
     .addLabelComponents(formKeysOf(className).map((key) => new LabelBuilder()
       .setLabel(text(`modal.labels.${fieldKeyOf(className, key)}`, lang))
       .setTextInputComponent(new TextInputBuilder()
@@ -382,6 +440,10 @@ export function parseThresholdInputs(raw, keys = THRESHOLD_KEYS) {
  * @param {Function} [deps.setAltThresholds] - saves the alt branch thresholds
  * @param {Function} [deps.setNearMissMargin] - saves the near-miss max gap in tenths
  * @param {Function} [deps.resetThresholds] - restores every class's and the alt branch's defaults
+ * @param {Function} [deps.getBlackConfig] - reads the auto-blacklist settings
+ * @param {Function} [deps.setBlackEnabled] - saves the auto-blacklist switch
+ * @param {Function} [deps.setBlackThresholds] - saves one class's auto-blacklist bars
+ * @param {Function} [deps.resetBlackThresholds] - restores the auto-blacklist bars
  * @param {(userId: string) => boolean} [deps.canEdit] - whether the user may change the config
  * @param {(userId: string) => Promise<string>} [deps.getLang] - the user's language
  * @param {string} [deps.ownerGuildId] - the only server the panel answers in
@@ -395,6 +457,10 @@ export function createWhitelistSupAutoHandlers({
   setAltThresholds = setWhitelistSupAutoAltThresholds,
   setNearMissMargin = setWhitelistSupAutoNearMissMargin,
   resetThresholds = resetWhitelistSupAutoThresholds,
+  getBlackConfig = getBlacklistSupAutoConfig,
+  setBlackEnabled = setBlacklistSupAutoEnabled,
+  setBlackThresholds = setBlacklistClassThresholds,
+  resetBlackThresholds = resetBlacklistSupAutoThresholds,
   canEdit = isOfficerOrSenior,
   getLang = (userId) => getUserLanguage(userId, { UserPreferenceModel: UserPreference }),
   ownerGuildId = config.ownerGuildId,
@@ -406,6 +472,12 @@ export function createWhitelistSupAutoHandlers({
     { key: 'ownerServerOnly', refuses: (interaction) => interaction.guildId !== ownerGuildId },
     { key: 'approverOnly', refuses: (interaction) => !canEdit(interaction.user.id) },
   ];
+
+  // What each page reads and saves.
+  const SETTINGS = {
+    white: { read: getConfig, setEnabled, setThresholds, reset: resetThresholds },
+    black: { read: getBlackConfig, setEnabled: setBlackEnabled, setThresholds: setBlackThresholds, reset: resetBlackThresholds },
+  };
 
   const langOf = (interaction) => getLang(interaction.user.id);
 
@@ -425,35 +497,36 @@ export function createWhitelistSupAutoHandlers({
 
   // Both redraws acknowledge the button first, since a database call can
   // outlast Discord's three-second window.
-  async function redraw(interaction, options) {
+  async function redraw(interaction, list, options) {
     await deferUpdate(interaction);
-    await showPanel(interaction, getConfig, options);
+    await showPanel(interaction, SETTINGS[list].read, { ...options, list });
   }
 
-  async function saveAndRedraw(interaction, save) {
+  async function saveAndRedraw(interaction, list, save) {
     await deferUpdate(interaction);
-    await showPanel(interaction, () => save({ userId: interaction.user.id, userTag: interaction.user.tag }));
+    await showPanel(interaction, () => save({ userId: interaction.user.id, userTag: interaction.user.tag }), { list });
   }
 
   // A submitted form saves to the alt branch or to its class.
-  const saveForm = (target, thresholds, audit) => (target === ALT_TARGET
+  const saveForm = (list, target, thresholds, audit) => (target === ALT_TARGET
     ? setAltThresholds(thresholds, audit)
-    : setThresholds(target, thresholds, audit));
+    : SETTINGS[list].setThresholds(target, thresholds, audit));
 
   const BUTTON_ACTIONS = {
     // A form cannot follow a deferral, so its two reads run together.
-    edit: async (interaction, target) => {
-      const [panelConfig, lang] = await Promise.all([getConfig(), langOf(interaction)]);
-      await interaction.showModal(buildThresholdModal(target, formRowOf(panelConfig, target), lang));
+    edit: async (interaction, list, target) => {
+      const [panelConfig, lang] = await Promise.all([SETTINGS[list].read(), langOf(interaction)]);
+      await interaction.showModal(buildThresholdModal(target, formRowOf(panelConfig, target), lang, list));
     },
-    toggle: (interaction, target) => saveAndRedraw(interaction, (audit) => setEnabled(target === 'on', audit)),
-    alt: (interaction, target) => saveAndRedraw(interaction, (audit) => setAltEnabled(target === 'on', audit)),
-    reset: (interaction) => redraw(interaction, { confirmReset: true }),
-    'reset-confirm': (interaction) => saveAndRedraw(interaction, resetThresholds),
-    'reset-cancel': (interaction) => redraw(interaction),
-    // Reads the shared config again, so changes another officer saved show up
-    // without running the command again.
-    refresh: (interaction) => redraw(interaction),
+    toggle: (interaction, list, target) => saveAndRedraw(interaction, list, (audit) => SETTINGS[list].setEnabled(target === 'on', audit)),
+    alt: (interaction, list, target) => saveAndRedraw(interaction, list, (audit) => setAltEnabled(target === 'on', audit)),
+    reset: (interaction, list) => redraw(interaction, list, { confirmReset: true }),
+    'reset-confirm': (interaction, list) => saveAndRedraw(interaction, list, SETTINGS[list].reset),
+    'reset-cancel': (interaction, list) => redraw(interaction, list),
+    // Reads the shared settings again, so changes another officer saved show
+    // up without running the command again.
+    refresh: (interaction, list) => redraw(interaction, list),
+    open: (interaction, list, target) => redraw(interaction, target),
   };
 
   /** Show the panel to an officer or senior in the owner server. */
@@ -465,17 +538,18 @@ export function createWhitelistSupAutoHandlers({
 
   /** Run the panel button named by the custom id after the access check. */
   async function handleButton(interaction) {
-    const [action, argument] = interaction.customId.slice(BUTTON_PREFIX.length).split(':');
-    const accepted = ACTION_ARGUMENTS[action];
+    const { list, rest } = readControlId(interaction.customId, BUTTON_PREFIX);
+    const [action, argument] = rest.split(':');
+    const accepted = actionArgumentsOf(PAGES[list])[action];
     if (!Object.hasOwn(BUTTON_ACTIONS, action) || (accepted && !accepted.includes(argument))) return;
     if (await turnAway(interaction, replyAlert)) return;
-    await BUTTON_ACTIONS[action](interaction, argument);
+    await BUTTON_ACTIONS[action](interaction, list, argument);
   }
 
   /** Save a submitted threshold form, or name the fields that did not parse. */
   async function handleModal(interaction) {
-    const target = interaction.customId.slice(MODAL_PREFIX.length);
-    if (!FORM_TARGETS.includes(target)) return;
+    const { list, rest: target } = readControlId(interaction.customId, MODAL_PREFIX);
+    if (!PAGES[list].targets.includes(target)) return;
     if (await turnAway(interaction, replyAlert)) return;
     const keys = formKeysOf(target);
     const { thresholds, invalid } = parseThresholdInputs(Object.fromEntries(
@@ -487,7 +561,7 @@ export function createWhitelistSupAutoHandlers({
       await replyAlert(interaction, { kind: NoticeKind.INPUT, ...text('invalidInput', lang, { fields }) });
       return;
     }
-    await saveAndRedraw(interaction, (audit) => saveForm(target, thresholds, audit));
+    await saveAndRedraw(interaction, list, (audit) => saveForm(list, target, thresholds, audit));
   }
 
   /** Save the near-miss level picked in the dropdown after the access check. */
@@ -498,7 +572,7 @@ export function createWhitelistSupAutoHandlers({
     const marginTenths = ALLOWED_NEAR_MISS_MARGIN_TENTHS.find((tenths) => String(tenths) === picked);
     if (marginTenths === undefined) return;
     if (await turnAway(interaction, replyAlert)) return;
-    await saveAndRedraw(interaction, (audit) => setNearMissMargin(marginTenths, audit));
+    await saveAndRedraw(interaction, 'white', (audit) => setNearMissMargin(marginTenths, audit));
   }
 
   return { handleCommand, handleButton, handleModal, handleSelect };

@@ -533,7 +533,7 @@ const OWNER_COMMAND_DEFS = [
   ['la-stats', statsCommand],
   ['la-remote', remoteCommand],
   ['la-reset', resetCommand],
-  ['la-whitelist-sup-auto', whitelistSupAutoCommand],
+  ['la-autolist', whitelistSupAutoCommand],
 ];
 
 export function buildCommands() {

@@ -986,7 +986,7 @@ export default {
       },
     },
     ownerServerOnly: { title: 'Owner server only', description: 'This panel is only available in the owner server.' },
-    approverOnly: { title: 'Officers & Seniors only', description: 'Only Officers and Seniors can change auto-whitelist settings.' },
+    approverOnly: { title: 'Officers & Seniors only', description: 'Only Officers and Seniors can change the auto-list settings.' },
     invalidInput: { title: 'Enter whole numbers from 0 to 100', description: 'Invalid value for **{fields}** (whole numbers 0-100 only). Nothing was saved.' },
     fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity', identityZ1: 'Identity Z1', identityZ2: 'Identity Z2' },
     panel: {
@@ -997,6 +997,14 @@ export default {
       thresholds: 'Thresholds (all required)',
       notes: { name: 'Notes', value: '• Column order: {order}.\n• 3-DPS party average, never rounded up (89.9% does not pass 90%).\n• Support builds only: {builds}.\n• Bard: {z1} Identity is Z1 (Serenade of Courage) and {z2} is Z2 (Major Chord), with its own threshold. Both count effective 3-bar uptime: 1/3 of 1-bar + 2/3 of 2-bar + 3-bar.' },
       lastChange: 'Last updated',
+    },
+    blackPanel: {
+      title: 'Support auto-blacklist',
+      summary: 'While on, a support with at least 2 of the 3 buffs under these minimums in every gate of one clear is sent to the approvers for the blacklist. Nobody is added without an approval.',
+      thresholds: 'Minimum buffs',
+      notes: { value: '• Column order: {order}.\n• For Bard, Identity counts as low only when both {z1} Z1 and {z2} Z2 are under their minimum.\n• Artist averages the 3 DPS in two ways, evenly and by damage. Both must be low, so one DPS dying early cannot drag a support down.\n• Support builds only: {builds}.\n• Never proposed: names already on a list, trusted users, and characters registered in RaidManage.' },
+      reset: 'All 4 classes go back to {defaults}. The on/off switch stays as it is.',
+      formTitle: 'Edit {class} minimums',
     },
     alt: { name: 'Alt branch' },
     buttons: { turnOn: 'Turn on', turnOff: 'Turn off', altEdit: 'Alt branch', altOn: 'Enable alt branch', altOff: 'Disable alt branch', reset: 'Reset defaults', resetConfirm: 'Confirm reset', resetCancel: 'Cancel', refresh: 'Refresh' },

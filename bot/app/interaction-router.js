@@ -198,7 +198,7 @@ export function createButtonRoutes(listHandlers) {
   return [
     {
       prefixes: [WHITELIST_SUP_AUTO_IDS.buttonPrefix],
-      label: '[la-whitelist-sup-auto] Button error:',
+      label: '[la-autolist] Button error:',
       handle: handleWhitelistSupAutoButton,
     },
     {
@@ -315,7 +315,7 @@ export function createSelectRoutes(listHandlers) {
     },
     {
       exact: WHITELIST_SUP_AUTO_IDS.marginSelect,
-      label: '[la-whitelist-sup-auto] Select error:',
+      label: '[la-autolist] Select error:',
       handle: handleWhitelistSupAutoSelect,
     },
   ];
@@ -340,7 +340,7 @@ export function createModalRoutes(listHandlers) {
     },
     {
       prefixes: [WHITELIST_SUP_AUTO_IDS.modalPrefix],
-      label: '[la-whitelist-sup-auto] Form error:',
+      label: '[la-autolist] Form error:',
       handle: handleWhitelistSupAutoModal,
     },
     {
@@ -376,7 +376,7 @@ export function createCommandRoutes({ systemHandlers, listHandlers }) {
     'la-stats': handleStatsCommand,
     'la-setup': handleSetupCommand,
     'la-remote': handleSetupRemoteCommand,
-    'la-whitelist-sup-auto': handleWhitelistSupAutoCommand,
+    'la-autolist': handleWhitelistSupAutoCommand,
     'la-help': handleHelpCommand,
     'la-language-switch': handleLanguageSwitchCommand,
   };

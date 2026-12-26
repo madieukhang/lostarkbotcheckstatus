@@ -10,7 +10,7 @@
  *     roster card.
  *   - `assets/support-icons/` fills `SUPPORT_ICON_EMOJI_MAP`
  *     (`bot/models/SupportIcon.js`) with the buff and build icons of the
- *     `/la-whitelist-sup-auto` panel, keyed by `SUPPORT_ICON_KEYS`.
+ *     `/la-autolist` panel, keyed by `SUPPORT_ICON_KEYS`.
  *
  * Ported from sister bot RaidManage (`bot/services/emoji-bootstrap.js`)
  * to ESM. RaidManage's separate bot-expression branch is outside its scope.

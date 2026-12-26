@@ -788,7 +788,7 @@ export default {
       },
     },
     ownerServerOnly: { title: 'Chỉ dùng ở owner server', description: 'Bảng cài đặt này chỉ mở được trong owner server thôi nhé.' },
-    approverOnly: { title: 'Chỉ Officer hoặc Senior', description: 'Chỉ Officer và Senior mới chỉnh được cấu hình tự đề xuất whitelist cho support.' },
+    approverOnly: { title: 'Chỉ Officer hoặc Senior', description: 'Chỉ Officer và Senior mới chỉnh được cấu hình tự đề xuất cho support.' },
     invalidInput: { title: 'Nhập số nguyên từ 0 đến 100 nhé', description: 'Giá trị ở **{fields}** chưa hợp lệ (chỉ nhận số nguyên 0-100). Tớ chưa lưu thay đổi nào.' },
     fields: { brand: 'Brand', buffAtk: 'Atk', identity: 'Identity', identityZ1: 'Identity Z1', identityZ2: 'Identity Z2' },
     panel: {
@@ -799,6 +799,14 @@ export default {
       thresholds: 'Ngưỡng buff (phải đạt tất cả)',
       notes: { name: 'Lưu ý', value: '• Thứ tự cột: {order}.\n• Tính trung bình 3 DPS cùng party, không làm tròn lên (89.9% không đạt 90%).\n• Chỉ tính nhánh support: {builds}.\n• Bard: cột {z1} Identity là Z1 (Serenade of Courage), còn {z2} là Z2 (Major Chord) với ngưỡng riêng. Cả hai tính theo uptime 3-bar quy đổi: 1/3 thời gian 1-bar + 2/3 thời gian 2-bar + thời gian 3-bar.' },
       lastChange: 'Cập nhật gần nhất',
+    },
+    blackPanel: {
+      title: 'Tự đề xuất Blacklist Support',
+      summary: 'Khi bật, support có ít nhất 2 trong 3 chỉ số dưới mức này ở mọi gate của một lần clear sẽ được gửi qua approver duyệt vào blacklist. Không tự thêm nếu chưa có người duyệt.',
+      thresholds: 'Mức buff tối thiểu',
+      notes: { value: '• Thứ tự cột: {order}.\n• Với Bard, Identity chỉ tính là thấp khi cả {z1} Z1 và {z2} Z2 đều dưới mức.\n• Artist tính trung bình 3 DPS theo hai cách, chia đều và theo lượng damage. Cả hai đều phải thấp, để một DPS chết sớm không kéo điểm của support.\n• Chỉ tính nhánh support: {builds}.\n• Không đề xuất người đã có trong danh sách, người tin cậy và nhân vật đã đăng ký bên RaidManage.' },
+      reset: 'Cả 4 class sẽ quay về {defaults}. Nút bật/tắt vẫn giữ nguyên nhé.',
+      formTitle: 'Chỉnh mức tối thiểu {class}',
     },
     alt: { name: 'Nhánh phụ' },
     buttons: { turnOn: 'Bật', turnOff: 'Tắt', altEdit: 'Nhánh phụ', altOn: 'Bật nhánh phụ', altOff: 'Tắt nhánh phụ', reset: 'Về mặc định', resetConfirm: 'Xác nhận đặt lại', resetCancel: 'Hủy', refresh: 'Làm mới' },
