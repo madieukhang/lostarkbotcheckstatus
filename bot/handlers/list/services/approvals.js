@@ -15,6 +15,7 @@ import {
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 
 import {
+  autoProposalKind,
   buildListAddApprovalEmbed,
   formatRequesterValue,
   getApproverRecipientIds,
@@ -61,14 +62,19 @@ export function createApprovalMessageUpdater({ interaction, payload, lang, syncA
   };
 }
 
-// The decision buttons by proposal tier. A near-miss lets the approver pick
-// the list (Whitelist or Watchlist) or skip it; every other request is
-// approved or rejected as filed.
+// The decision buttons by proposal kind. A near miss and a blacklist proposal
+// let the approver pick the list or skip it; every other request is approved
+// or rejected as filed.
 const DECISION_BUTTONS = Object.freeze({
   near: Object.freeze([
     { action: 'approve', labelKey: 'dialogue.approval.artist.near.buttons.whitelist', emoji: '✅', style: ButtonStyle.Success },
     { action: 'approvewatch', labelKey: 'dialogue.approval.artist.near.buttons.watchlist', emoji: '⚠️', style: ButtonStyle.Primary },
     { action: 'reject', labelKey: 'dialogue.approval.artist.near.buttons.skip', style: ButtonStyle.Secondary },
+  ]),
+  black: Object.freeze([
+    { action: 'approve', labelKey: 'dialogue.approval.artist.black.buttons.blacklist', emoji: '⛔', style: ButtonStyle.Danger },
+    { action: 'approvewatch', labelKey: 'dialogue.approval.artist.black.buttons.watchlist', emoji: '⚠️', style: ButtonStyle.Primary },
+    { action: 'reject', labelKey: 'dialogue.approval.artist.black.buttons.skip', style: ButtonStyle.Secondary },
   ]),
   default: Object.freeze([
     { action: 'approve', labelKey: 'common.actions.approve', style: ButtonStyle.Success },
@@ -80,14 +86,14 @@ const DECISION_BUTTONS = Object.freeze({
  * Build the persistent action row for a single pending approval DM card.
  * Shared by initial delivery and post-edit redraws so every approver DM
  * keeps identical decision, Edit, and optional View evidence controls. A
- * near-miss proposal (autoProposalTier 'near') offers Whitelist, Watchlist
- * and Skip in place of Approve and Reject.
+ * near miss offers Whitelist, Watchlist and Skip in place of Approve and
+ * Reject, and a blacklist proposal Blacklist, Watchlist and Skip.
  * @param {object} payload - pending approval document
  * @param {string} [lang='en'] - viewer language
  * @returns {ActionRowBuilder}
  */
 export function buildListAddApprovalActionRow(payload, lang = 'en') {
-  const decisions = payload.autoProposalTier === 'near' ? DECISION_BUTTONS.near : DECISION_BUTTONS.default;
+  const decisions = DECISION_BUTTONS[autoProposalKind(payload)] ?? DECISION_BUTTONS.default;
   const buttons = decisions.map(({ action, labelKey, emoji, style }) => {
     const button = new ButtonBuilder()
       .setCustomId(`listadd_${action}:${payload.requestId}`)

@@ -23,10 +23,11 @@ import { normalizeNameKey } from '../../../utils/names.js';
 import { codeSpanText, escapeLinkBrackets, storedText } from '../../../utils/discordText.js';
 import {
   buildAutoGatesBuffField,
+  buildSupportDeathsField,
   describeListEntryEdit,
   formatListEditSummary,
   getListContext,
-  isAutoWhitelistRequest,
+  autoProposalKind,
   listTypeIcon,
 } from '../helpers.js';
 import { createBroadcastChannelResolver } from './broadcastChannels.js';
@@ -179,6 +180,7 @@ export function buildBroadcastFields({
   previous = {},
   previousReason,
   autoGates = null,
+  proposalKind = '',
   reasonEdited = false,
 }) {
   // Server is a roster-level fact, so a sibling's snapshot answers for
@@ -219,8 +221,11 @@ export function buildBroadcastFields({
       : null,
   ].filter(Boolean);
 
+  // A blacklist notice shows the bars and the deaths its card showed; a
+  // whitelist one shows the buffs alone.
+  const isBlacklistProposal = proposalKind === 'black';
   const artistBuffField = action === 'added'
-    ? buildAutoGatesBuffField(autoGates, lang)
+    ? buildAutoGatesBuffField(autoGates, lang, { kind: isBlacklistProposal ? proposalKind : '' })
     : null;
   const reasonField = buildListEntryReasonField({
     reason: entry.reason,
@@ -234,6 +239,7 @@ export function buildBroadcastFields({
   });
   return [
     artistBuffField,
+    isBlacklistProposal ? buildSupportDeathsField(autoGates, lang) : null,
     reasonField,
     ...padInlineRow(inlineFields),
     altsField,
@@ -306,7 +312,8 @@ export function buildBroadcastPayload({
     ? describeBroadcastEdit({ entry, previousEntry, type, previousType, lang })
     : null;
   const isEnrich = action === 'enriched';
-  const isArtistAdded = action === 'added' && isAutoWhitelistRequest({ source });
+  const proposalKind = action === 'added' ? autoProposalKind({ source }) : '';
+  const isArtistAdded = Boolean(proposalKind);
   const newAlts = newAltNames.filter(Boolean);
   const entryKey = normalizeNameKey(entry.name);
   const totalTracked = (entry.allCharacters || [])
@@ -335,6 +342,7 @@ export function buildBroadcastPayload({
     previous: edit?.previous,
     previousReason: edit?.previousReason,
     autoGates: isArtistAdded ? autoGates : null,
+    proposalKind,
     reasonEdited: isArtistAdded && Boolean(reasonEdited),
   });
 

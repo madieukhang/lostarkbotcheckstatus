@@ -435,6 +435,27 @@ export default {
         footer: 'Whitelist、Watchlist、見送りから選んでくださいませ。見送ると、この名前のあと一歩カードは {days} 日間お送りしませんわ。',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: '見送り' },
       },
+      black: {
+        title: '⛔ Blacklist の提案 · {name}',
+        hero: {
+          variants: [
+            'Artist が **{raid}** のログを見たところ、{name} のバフはすべての関門で低めでしたわ。下の表を見て判断してくださいませ。',
+            '**{raid}** では、どの関門でも {name} のバフに最低基準を下回るものがありましたの。判断はお任せいたしますわ。',
+          ],
+        },
+        gateLow: '（低い: {buffs}）',
+        thresholdLabel: '（最低基準）',
+        deaths: { name: '死亡回数', line: '{gate}: {count} 回', tail: 'サポートが倒れている間はバフも下がりますので、ログをご確認くださいませ。' },
+        footer: 'Blacklist、Watchlist、見送りから選んでくださいませ。見送ると、この名前の Blacklist 提案は {days} 日間お送りしませんわ。',
+        buttons: { blacklist: 'Blacklist', watchlist: 'Watchlist', skip: '見送り' },
+      },
+      blackReason: {
+        variants: [
+          'Artist がログを確認したところ、すべての関門でバフが低めでしたわ（{source}）',
+          'Artist が見たログでは、どの関門もバフが最低基準を下回っておりましたの（{source}）',
+          'レイドを通してバフが薄く、各関門で最低基準に届きませんでしたわ（{source}）',
+        ],
+      },
       z2Warning: {
         name: 'Z2 が Z1 より大きく低下',
         line: '{gate} Z1 {z1}% · Z2 {z2}%（{gap} ポイント低い）',

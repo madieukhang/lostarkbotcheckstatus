@@ -21,8 +21,10 @@ import {
 } from './entryCardFields.js';
 import { getListContext } from './listContext.js';
 export {
+  autoProposalKind,
   isAutoWhitelistRequest,
   buildAutoGatesBuffField,
+  buildSupportDeathsField,
   buildListAddApprovalEmbed,
   buildDecidedApprovalPayload,
   buildApprovalResultRow,

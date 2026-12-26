@@ -459,6 +459,27 @@ export default {
         footer: 'Chọn Whitelist, Watchlist hoặc Bỏ qua. Nếu bỏ qua, Artist sẽ không gửi thẻ gần đạt của tên này trong {days} ngày.',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Bỏ qua' },
       },
+      black: {
+        title: '⛔ Đề xuất Blacklist · {name}',
+        hero: {
+          variants: [
+            'Artist lục log **{raid}** thấy {name} giữ buff thấp ở mọi gate. Cậu xem bảng bên dưới rồi tự quyết nhé.',
+            'Trong log **{raid}**, gate nào {name} cũng có buff dưới mức tối thiểu. Artist gửi lên để cậu tự quyết.',
+          ],
+        },
+        gateLow: '(thấp: {buffs})',
+        thresholdLabel: '(mức tối thiểu)',
+        deaths: { name: 'Số lần chết', line: '{gate}: {count} lần', tail: 'Support chết thì buff cũng tụt theo, cậu xem lại log giúp Artist nhé.' },
+        footer: 'Chọn Blacklist, Watchlist hoặc Bỏ qua. Nếu bỏ qua, Artist sẽ không đề xuất blacklist tên này trong {days} ngày.',
+        buttons: { blacklist: 'Blacklist', watchlist: 'Watchlist', skip: 'Bỏ qua' },
+      },
+      blackReason: {
+        variants: [
+          'Artist soi log thấy buff thấp ở mọi gate ({source})',
+          'Buff dưới mức tối thiểu ở mọi gate, theo log Artist xem được ({source})',
+          'Cả trận buff phủ thưa, gate nào cũng dưới mức tối thiểu ({source})',
+        ],
+      },
       z2Warning: {
         name: 'Z2 tụt xa Z1',
         line: '{gate} Z1 {z1}% · Z2 {z2}% (thấp hơn {gap} điểm)',

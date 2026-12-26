@@ -537,6 +537,27 @@ export default {
         footer: 'Pick Whitelist, Watchlist or Skip. After a skip, Artist sends no near-miss card for this name for {days} days.',
         buttons: { whitelist: 'Whitelist', watchlist: 'Watchlist', skip: 'Skip' },
       },
+      black: {
+        title: '⛔ Blacklist proposal · {name}',
+        hero: {
+          variants: [
+            'Artist dug through the **{raid}** logs and found {name} low on buffs in every gate. Check the table below and make the call.',
+            'In **{raid}**, {name} had buffs under the minimum in every gate. Artist leaves the call to you.',
+          ],
+        },
+        gateLow: '(low: {buffs})',
+        thresholdLabel: '(minimum)',
+        deaths: { name: 'Deaths', line: '{gate}: {count}', tail: 'Buffs drop when the support is dead, so please check the log.' },
+        footer: 'Pick Blacklist, Watchlist or Skip. After a skip, Artist sends no blacklist card for this name for {days} days.',
+        buttons: { blacklist: 'Blacklist', watchlist: 'Watchlist', skip: 'Skip' },
+      },
+      blackReason: {
+        variants: [
+          'Artist checked the logs and the buffs were low in every gate ({source})',
+          'Buffs under the minimum in every gate, from the log Artist read ({source})',
+          'Thin buff coverage all raid, under the minimum in each gate ({source})',
+        ],
+      },
       z2Warning: {
         name: 'Z2 far below Z1',
         line: '{gate} Z1 {z1}% · Z2 {z2}% ({gap} points lower)',

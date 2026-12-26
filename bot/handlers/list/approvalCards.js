@@ -21,6 +21,7 @@ import {
 } from '../../utils/discordText.js';
 import { t, tPick } from '../../services/i18n/index.js';
 import { buffColumnWidths, buffTableHeader, buffTableRow } from '../../services/whitelist-sup-auto/buffTable.js';
+import { lowBuffKeys } from '../../services/whitelist-sup-auto/lowBuffs.js';
 import { formatVnDayKey } from '../../models/WhitelistSupAutoNearMissBudget.js';
 import {
   DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS,
@@ -42,6 +43,28 @@ const NEAR_MISS_COOLDOWN_DAYS = Math.round(DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_
  */
 export function isAutoWhitelistRequest(payload) {
   return String(payload?.source || '').startsWith('auto-whitelist-');
+}
+
+/**
+ * Whether a request was raised by the support auto-blacklist.
+ * @param {object} payload - the pending request
+ * @returns {boolean}
+ */
+export function isAutoBlacklistRequest(payload) {
+  return String(payload?.source || '').startsWith('auto-blacklist-');
+}
+
+/**
+ * The kind of proposal a request is, which picks its card, its buttons and what
+ * a decision writes. It follows the source, because an approver who picks
+ * another list changes `type`.
+ * @param {object} payload - the pending request
+ * @returns {'pass'|'near'|'black'|''} '' for a member's request
+ */
+export function autoProposalKind(payload) {
+  if (isAutoBlacklistRequest(payload)) return 'black';
+  if (!isAutoWhitelistRequest(payload)) return '';
+  return payload.autoProposalTier === 'near' ? 'near' : 'pass';
 }
 
 // A stable number from the request id, so every approver and every redraw of
@@ -116,7 +139,7 @@ const gateTenthsOf = (gate) => ({
 const THRESHOLD_ROW_LABELS = Object.freeze({ primary: '📏', alt: '🔀' });
 
 // One threshold row per branch any gate used, class thresholds first.
-function thresholdRowsOf(gates, lang) {
+function thresholdRowsOf(gates, suffixOf) {
   const byBranch = new Map();
   for (const gate of gates) {
     const branch = gate.branch === 'alt' ? 'alt' : 'primary';
@@ -127,7 +150,7 @@ function thresholdRowsOf(gates, lang) {
     .map((branch) => ({
       label: THRESHOLD_ROW_LABELS[branch],
       values: tenthsRow(byBranch.get(branch)),
-      suffix: t(`dialogue.approval.artist.near.thresholdLabels.${branch}`, lang),
+      suffix: suffixOf(branch),
     }));
 }
 
@@ -141,26 +164,47 @@ function gateShortfallSuffix(gate, lang) {
   });
 }
 
+// The low buffs of a blacklist gate, by the same rule that raised the card.
+function lowBuffsSuffix(gate, lang) {
+  const buffs = lowBuffKeys(gate).map((key) => t(`dialogue.whitelistSupAuto.fields.${key}`, lang));
+  return buffs.length ? t('dialogue.approval.artist.black.gateLow', lang, { buffs: buffs.join(', ') }) : '';
+}
+
+// What a table adds to its gate rows and to the threshold rows under them; a
+// style without an entry shows the gate rows alone.
+const BUFF_TABLE_STYLES = Object.freeze({
+  near: {
+    gateSuffix: gateShortfallSuffix,
+    thresholdSuffix: (lang) => (branch) => t(`dialogue.approval.artist.near.thresholdLabels.${branch}`, lang),
+  },
+  black: {
+    gateSuffix: lowBuffsSuffix,
+    thresholdSuffix: (lang) => () => t('dialogue.approval.artist.black.thresholdLabel', lang),
+  },
+});
+
 /**
- * Build the per-gate buff table field for a support auto-whitelist proposal
+ * Build the per-gate buff table field for a support auto-list proposal
  * or its Notify broadcast, sorted G1 first. Returns null when no gate rows
  * are present so callers can fall back to the stored reason string.
  * @param {Array<object>|null|undefined} autoGates - stored gate buff averages
  * @param {string} [lang='en'] - locale for the field title
- * @param {{ withThresholds?: boolean }} [options] - add the near-miss
- *   threshold rows under the gate rows and inline weighted shortfalls on short gates
+ * @param {{ kind?: string }} [options] - the proposal kind: 'near' adds its
+ *   threshold rows and the weighted shortfall of short gates, 'black' its bars
+ *   and the names of the low buffs
  * @returns {{name: string, value: string, inline: boolean}|null}
  */
-export function buildAutoGatesBuffField(autoGates, lang = 'en', { withThresholds = false } = {}) {
+export function buildAutoGatesBuffField(autoGates, lang = 'en', { kind = '' } = {}) {
   const gates = sortedGates(autoGates);
   if (gates.length === 0) return null;
+  const style = BUFF_TABLE_STYLES[kind];
   const rows = [
     ...gates.map((gate) => ({
       label: `\`${codeSpanText(gate.gate)}\``,
       values: tenthsRow(gateTenthsOf(gate)),
-      suffix: withThresholds ? gateShortfallSuffix(gate, lang) : '',
+      suffix: style ? style.gateSuffix(gate, lang) : '',
     })),
-    ...(withThresholds ? thresholdRowsOf(gates, lang) : []),
+    ...(style ? thresholdRowsOf(gates, style.thresholdSuffix(lang)) : []),
   ];
   const keys = ['brand', 'buffAtk', 'identity', ...(rows.some((row) => row.values.identityZ2) ? ['identityZ2'] : [])];
   const widths = buffColumnWidths(rows.map((row) => row.values), keys);
@@ -180,19 +224,43 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en', { withThresholds
   };
 }
 
-// An auto-whitelist proposal's buff table: one row per gate, G1 first, under
-// the same header icons as the /la-whitelist-sup-auto panel. The reason that
+/**
+ * The deaths of a blacklist proposal's support, for the gates whose log
+ * recorded any, or null. A dead support buffs nobody, so the approver weighs it.
+ * @param {Array<object>|null|undefined} autoGates - stored gate rows
+ * @param {string} lang - locale of the card
+ * @returns {{name: string, value: string, inline: boolean}|null}
+ */
+export function buildSupportDeathsField(autoGates, lang) {
+  const lines = sortedGates(autoGates)
+    .filter((gate) => gate.deaths > 0)
+    .map((gate) => t('dialogue.approval.artist.black.deaths.line', lang, {
+      gate: `\`${codeSpanText(gate.gate)}\``,
+      count: gate.deaths,
+    }));
+  if (lines.length === 0) return null;
+  return {
+    name: `💀 ${t('dialogue.approval.artist.black.deaths.name', lang)}`,
+    value: [...lines, t('dialogue.approval.artist.black.deaths.tail', lang)].join('\n'),
+    inline: false,
+  };
+}
+
+// An auto-list proposal's buff table: one row per gate, G1 first, under
+// the same header icons as the /la-autolist panel. The reason that
 // Approve would save sits right below it: the short default, or the
 // approver's note once edited. Proposals saved before the gates were stored
 // fall back to their reason text.
-// A near-miss proposal adds the threshold rows and inline weighted shortfall per short gate.
-function autoGatesFields(context, { near = false } = {}) {
+// The line under the table is advice on Z2 for a whitelist proposal, and the
+// deaths for a blacklist one.
+function autoGatesFields(context) {
   const gates = context.payload?.autoGates;
-  const buffField = buildAutoGatesBuffField(gates, context.lang, { withThresholds: near });
+  const kind = autoProposalKind(context.payload);
+  const buffField = buildAutoGatesBuffField(gates, context.lang, { kind });
   if (!buffField) return [reasonField(context)];
   return [
     buffField,
-    buildBardZ2WarningField(gates, context.lang),
+    (kind === 'black' ? buildSupportDeathsField : buildBardZ2WarningField)(gates, context.lang),
     context.payload?.reasonEdited
       ? reasonField(context, 'dialogue.approval.artist.fields.note')
       : reasonField(context),
@@ -231,7 +299,7 @@ function appendRequesterDate(base, autoGates, lang) {
 
 // Artist as the requester, with clickable links for every gate log and its clear date when present.
 function artistRequesterValue({ payload, lang }) {
-  if (payload.source !== 'auto-whitelist-public') return t('dialogue.approval.artist.requester.local', lang);
+  if (!payload.source.endsWith('-public')) return t('dialogue.approval.artist.requester.local', lang);
   const gateLinks = sortedGates(payload.autoGates).filter((gate) => isSafeLogsUrl(gate?.logsUrl));
   const distinctUrls = new Set(gateLinks.map((gate) => gate.logsUrl));
   let base;
@@ -315,11 +383,32 @@ const APPROVAL_CARD_VIEWS = Object.freeze({
     }, { index: seedOf(payload.requestId) }),
     footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.near.footer', lang, { days: NEAR_MISS_COOLDOWN_DAYS })}`,
     color: () => COLORS.warning,
-    reasonFields: (context) => autoGatesFields(context, { near: true }),
+    reasonFields: autoGatesFields,
     requester: artistRequesterValue,
     showsList: false,
     showsRequestId: false,
   },
+  // A support whose buffs stayed under the bars: the approver picks Blacklist,
+  // Watchlist or Skip, so this card has no List field either.
+  artistBlack: {
+    title: ({ payload, lang }) => t('dialogue.approval.artist.black.title', lang, { name: escapeLinkBrackets(payload.name) }),
+    hero: ({ payload, snapshot, lang }) => tPick('dialogue.approval.artist.black.hero', lang, {
+      name: formatLinkedCharacter(payload.name, snapshot),
+      raid: escapeEmbedText(payload.raid || ''),
+    }, { index: seedOf(payload.requestId) }),
+    footer: (lang) => `${ICONS.shield} ${t('dialogue.approval.artist.black.footer', lang, { days: REJECTION_COOLDOWN_DAYS })}`,
+    color: () => COLORS.danger,
+    reasonFields: autoGatesFields,
+    requester: artistRequesterValue,
+    showsList: false,
+    showsRequestId: false,
+  },
+});
+
+const PROPOSAL_VIEWS = Object.freeze({
+  pass: APPROVAL_CARD_VIEWS.artist,
+  near: APPROVAL_CARD_VIEWS.artistNear,
+  black: APPROVAL_CARD_VIEWS.artistBlack,
 });
 
 /**
@@ -340,11 +429,9 @@ function approvalStatFields(snapshot, lang) {
   ].filter(Boolean);
 }
 
-const approvalViewOf = (payload, forRequester) => {
-  if (forRequester) return APPROVAL_CARD_VIEWS.requester;
-  if (!isAutoWhitelistRequest(payload)) return APPROVAL_CARD_VIEWS.approver;
-  return payload.autoProposalTier === 'near' ? APPROVAL_CARD_VIEWS.artistNear : APPROVAL_CARD_VIEWS.artist;
-};
+const approvalViewOf = (payload, forRequester) => (forRequester
+  ? APPROVAL_CARD_VIEWS.requester
+  : PROPOSAL_VIEWS[autoProposalKind(payload)] ?? APPROVAL_CARD_VIEWS.approver);
 
 /**
  * Approval-DM card sent to senior + officer approvers when a non-bypass
@@ -370,7 +457,7 @@ const approvalViewOf = (payload, forRequester) => {
  * own copy: a "sent for approval" title, hero and footer, and no
  * Requested by field.
  *
- * A support auto-whitelist proposal (`payload.source` `auto-whitelist-*`)
+ * A support proposal (`payload.source` `auto-whitelist-*` or `auto-blacklist-*`)
  * renders as Artist's card: an Artist line as the hero, a buff table with one
  * row per gate as the reason, Artist and the source log as the requester,
  * and no Request ID, since no member waits on it.
@@ -383,7 +470,7 @@ const approvalViewOf = (payload, forRequester) => {
  * @param {object|null} [options.snapshot] - the character's roster snapshot,
  *   for the class icon in front of its name
  * @param {boolean} [options.timestamp=true] - include an embed footer timestamp
- * @param {boolean} [options.showDecidedList=false] - show the List field on decided near-miss approvals
+ * @param {boolean} [options.showDecidedList=false] - show the List field on a decided card whose approver picked the list
  * @returns {import('discord.js').EmbedBuilder} the approval card
  */
 export function buildListAddApprovalEmbed(guild, payload, options = {}) {
@@ -520,7 +607,8 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
     title: t(`dialogue.approval.${payload.action === 'edit' ? 'titleEdit' : 'titleAdd'}`, lang, { icon, name: escapeLinkBrackets(payload.name) }),
     outcome: t(`dialogue.approval.decided.outcomes.${outcome}`, lang),
   });
-  const showDecidedList = payload.autoProposalTier === 'near' && outcome !== 'rejected' && outcome !== 'kept';
+  const kind = autoProposalKind(payload);
+  const showDecidedList = ['near', 'black'].includes(kind) && outcome !== 'rejected' && outcome !== 'kept';
   const embed = buildListAddApprovalEmbed(guild, payload, {
     lang,
     title,
@@ -544,7 +632,7 @@ function buildDecidedApprovalEmbed({ client, payload, outcome, approver, result 
         inline: false,
       },
     )
-    .setFooter({ text: t(`dialogue.approval.${isAutoWhitelistRequest(payload) ? 'artist.decidedFooter' : 'decided.footer'}`, lang) });
+    .setFooter({ text: t(`dialogue.approval.${kind ? 'artist.decidedFooter' : 'decided.footer'}`, lang) });
 }
 
 /**
