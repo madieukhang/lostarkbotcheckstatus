@@ -367,24 +367,22 @@ export function createAutoWhitelistSubmitter({
     } = evaluation;
     const nameKey = normalizeNameKey(supportName);
 
-    const collision = await findExistingListCollision(supportName);
-    if (collision) {
-      return recordLog({ supportName, status: 'skipped', reason: collision }, { raid: raidLabel, gate });
-    }
-
-    if (await hasPendingWhitelistProposal(supportName)) {
-      return recordLog({ supportName, status: 'skipped', reason: 'pending_exists' }, { raid: raidLabel, gate });
-    }
-
-    const currentState = await StateModel.findOne({ nameKey }).lean();
-    if (currentState?.rejectedUntil && new Date(currentState.rejectedUntil).getTime() > now.getTime()) {
-      return recordLog({ supportName, status: 'skipped', reason: 'rejection_cooldown' }, { raid: raidLabel, gate });
-    }
-    const nearMissCooldownActive = Boolean(
-      currentState?.nearMissRejectedUntil && new Date(currentState.nearMissRejectedUntil).getTime() > now.getTime(),
-    );
-    if (gateTier === 'near' && nearMissCooldownActive) {
-      return recordLog({ supportName, status: 'skipped', reason: 'near_miss_cooldown' }, { raid: raidLabel, gate });
+    const [collision, hasPending, currentState] = await Promise.all([
+      findExistingListCollision(supportName),
+      hasPendingWhitelistProposal(supportName),
+      StateModel.findOne({ nameKey }).lean(),
+    ]);
+    const isActive = (until) => Boolean(until && new Date(until).getTime() > now.getTime());
+    const nearMissCooldownActive = isActive(currentState?.nearMissRejectedUntil);
+    // First match wins.
+    const skipReason = [
+      collision,
+      hasPending && 'pending_exists',
+      isActive(currentState?.rejectedUntil) && 'rejection_cooldown',
+      gateTier === 'near' && nearMissCooldownActive && 'near_miss_cooldown',
+    ].find(Boolean);
+    if (skipReason) {
+      return recordLog({ supportName, status: 'skipped', reason: skipReason }, { raid: raidLabel, gate });
     }
 
     const incomingGate = {
@@ -560,14 +558,21 @@ export function createAutoWhitelistSubmitter({
         );
       }
       // Pull only this raid's gates for this week; gates from other raids or weeks stay.
-      await StateModel.updateOne(
-        { nameKey },
-        {
-          $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
-          $set: { lastProposalRequestId: requestId, lastProposalAt: now },
-        },
-      );
-      await releaseLease();
+      // The card is already with the approvers, so a failed write here must not turn the
+      // result into an error the caller's budget would not count.
+      const cleanUps = await Promise.allSettled([
+        StateModel.updateOne(
+          { nameKey },
+          {
+            $pull: { gateProgress: { weekKey: candidateWeekKey, raid: raidLabel } },
+            $set: { lastProposalRequestId: requestId, lastProposalAt: now },
+          },
+        ),
+        releaseLease(),
+      ]);
+      for (const { reason } of cleanUps.filter(({ status }) => status === 'rejected')) {
+        logger?.warn?.('[whitelist-sup-auto] State clean-up after a delivered proposal failed:', reason?.message || reason);
+      }
 
       return recordLog(
         {

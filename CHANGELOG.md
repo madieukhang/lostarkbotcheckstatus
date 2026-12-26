@@ -1,5 +1,7 @@
 # Changelog
 
+- Auto-whitelist submitter: a card that reached the approvers is always reported as proposed, even when the state clean-up after it fails, so RaidManage counts it against its budget; the list, pending-card and cooldown checks of a support now run together.
+
 - Raid choices: `Act4 Hard` is no longer offered for new entries (list forms, `/la-list` autocomplete, multiadd workbook); existing entries and older workbooks keep it. The workbook's first example row now uses `Belgardin Hard`.
 
 - Roster CP snapshot refresh: extract header `combatPower` / `maxCombatPower` for hidden-roster characters (reusing already-parsed `/roster` HTML header meta without a redundant profile fetch), persist all visible-roster siblings and reuse prefetched sibling stats during `/la-check` and auto-check enrichment and stale refreshes (including hidden-roster header CP/server upgrades), and save fetched roster snapshots on duplicate "Add to history" approvals and boot-time trusted roster backfills.

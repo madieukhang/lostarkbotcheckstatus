@@ -623,6 +623,69 @@ test('a first gate write that loses the insert race to another sync retries as a
   assert.equal(result.results[0].status, 'gate_recorded');
 });
 
+test('a delivered proposal is reported even when the gate clean-up after it fails', async (t) => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const original = WhitelistSupAutoState.updateOne.bind(WhitelistSupAutoState);
+  t.mock.method(WhitelistSupAutoState, 'updateOne', (filter, update, ...rest) => {
+    if (update.$set?.lastProposalRequestId) return Promise.reject(new Error('clean-up write failed'));
+    return original(filter, update, ...rest);
+  });
+  const warnings = [];
+  const { submitter, sent } = raceSubmitter({ logger: { log() {}, warn: (...args) => warnings.push(args.join(' ')) } });
+  const outcome = await submitter.evaluateCandidates({
+    source: 'public',
+    weekKey: '2026-12-02',
+    maxProposals: 5,
+    candidates: [goodCandidate({ gate: 'G1' }), goodCandidate({ gate: 'G2', encounterId: 'enc-2' })],
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(outcome.results[1].status, 'proposed');
+  assert.equal(outcome.passProposedCount, 1, 'the caller must spend its budget on a card that went out');
+  assert.match(warnings.join('\n'), /clean-up write failed/);
+  const state = await WhitelistSupAutoState.findOne({ nameKey: 'aurelia' }).lean();
+  assert.equal(state.proposalInFlightUntil, null);
+});
+
+test('the guard reads of one candidate run together and keep their precedence', async (t) => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  await PendingApproval.create({
+    requestId: 'pending-aurelia', guildId: 'g', channelId: 'c', action: 'add', type: 'white', name: 'Aurelia', reason: 'r', requestedByUserId: 'u',
+  });
+  await WhitelistSupAutoState.create({ nameKey: 'aurelia', name: 'Aurelia', rejectedUntil: new Date(Date.now() + 60_000) });
+
+  // The list read finishes only after the other two guards have started.
+  const started = new Set();
+  let allStarted;
+  const othersStarted = new Promise((resolve) => { allStarted = resolve; });
+  for (const Model of [PendingApproval, WhitelistSupAutoState]) {
+    const original = Model.findOne.bind(Model);
+    t.mock.method(Model, 'findOne', (...args) => {
+      started.add(Model.modelName);
+      if (started.size === 2) allStarted();
+      return original(...args);
+    });
+  }
+  const readTrusted = TrustedUser.findOne.bind(TrustedUser);
+  t.mock.method(TrustedUser, 'findOne', (...args) => {
+    const query = readTrusted(...args);
+    const lean = query.lean.bind(query);
+    query.lean = async () => {
+      await Promise.race([
+        othersStarted,
+        new Promise((_, reject) => { setTimeout(() => reject(new Error('guards ran one after another')), 1_000).unref(); }),
+      ]);
+      return lean();
+    };
+    return query;
+  });
+
+  const { submitter } = raceSubmitter({ logger: { log() {}, warn() {} } });
+  const evaluate = () => submitter.evaluateCandidates({ source: 'local', weekKey: '2026-12-02', candidates: [goodCandidate({ gate: 'G1' })] });
+  assert.equal((await evaluate()).results[0].reason, 'pending_exists', 'a pending card outranks the cooldown');
+  await PendingApproval.deleteMany({});
+  assert.equal((await evaluate()).results[0].reason, 'rejection_cooldown');
+});
+
 test('the default reason is written in the owner server language', async () => {
   await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
   const asked = [];
