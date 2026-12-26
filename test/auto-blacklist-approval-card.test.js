@@ -118,6 +118,7 @@ test('an approved proposal is announced as found by Artist, with the low buffs a
   assert.match(text, /Artist/);
   assert.match(text, /thấp: Brand, Atk/);
   assert.match(text, /1 lần/);
+  assert.doesNotMatch(text, /xem lại log/, 'advice for the approver stays out of a decided notice');
 });
 
 test('three languages define the blacklist texts, without dashes', () => {

@@ -239,7 +239,7 @@ export function buildBroadcastFields({
   });
   return [
     artistBuffField,
-    isBlacklistProposal ? buildSupportDeathsField(autoGates, lang) : null,
+    isBlacklistProposal ? buildSupportDeathsField(autoGates, lang, { advice: false }) : null,
     reasonField,
     ...padInlineRow(inlineFields),
     altsField,

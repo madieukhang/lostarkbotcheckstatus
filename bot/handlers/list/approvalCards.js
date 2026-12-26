@@ -229,9 +229,11 @@ export function buildAutoGatesBuffField(autoGates, lang = 'en', { kind = '' } = 
  * recorded any, or null. A dead support buffs nobody, so the approver weighs it.
  * @param {Array<object>|null|undefined} autoGates - stored gate rows
  * @param {string} lang - locale of the card
+ * @param {{ advice?: boolean }} [options] - whether to end with the advice for
+ *   the approver, which a notice of a decision already made leaves out
  * @returns {{name: string, value: string, inline: boolean}|null}
  */
-export function buildSupportDeathsField(autoGates, lang) {
+export function buildSupportDeathsField(autoGates, lang, { advice = true } = {}) {
   const lines = sortedGates(autoGates)
     .filter((gate) => gate.deaths > 0)
     .map((gate) => t('dialogue.approval.artist.black.deaths.line', lang, {
@@ -241,7 +243,7 @@ export function buildSupportDeathsField(autoGates, lang) {
   if (lines.length === 0) return null;
   return {
     name: `💀 ${t('dialogue.approval.artist.black.deaths.name', lang)}`,
-    value: [...lines, t('dialogue.approval.artist.black.deaths.tail', lang)].join('\n'),
+    value: [...lines, ...(advice ? [t('dialogue.approval.artist.black.deaths.tail', lang)] : [])].join('\n'),
     inline: false,
   };
 }
@@ -260,7 +262,9 @@ function autoGatesFields(context) {
   if (!buffField) return [reasonField(context)];
   return [
     buffField,
-    (kind === 'black' ? buildSupportDeathsField : buildBardZ2WarningField)(gates, context.lang),
+    kind === 'black'
+      ? buildSupportDeathsField(gates, context.lang)
+      : buildBardZ2WarningField(gates, context.lang),
     context.payload?.reasonEdited
       ? reasonField(context, 'dialogue.approval.artist.fields.note')
       : reasonField(context),
