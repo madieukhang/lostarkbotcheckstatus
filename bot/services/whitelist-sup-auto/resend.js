@@ -28,9 +28,9 @@ import {
   normalizeDmMessageRefs,
 } from './submitter.js';
 
-export const RESEND_INTERVAL_MS = 30 * 60 * 1000;
-export const RESEND_MAX_PER_RUN = 5;
-export const RESEND_RETRY_DELAY_MS = 30 * 60 * 1000;
+const RESEND_INTERVAL_MS = 30 * 60 * 1000;
+const RESEND_MAX_PER_RUN = 5;
+const RESEND_RETRY_DELAY_MS = 30 * 60 * 1000;
 
 const isActiveCooldown = (until, now) => Boolean(until && new Date(until).getTime() > now.getTime());
 

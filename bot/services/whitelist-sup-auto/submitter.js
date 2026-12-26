@@ -40,10 +40,10 @@ import { getGuildLanguage } from '../i18n/index.js';
 
 export const PROPOSAL_LEASE_MS = 60_000;
 const MAX_STORED_GATE_ENTRIES = 24;
-export const GATE_PROGRESS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-export const RESEND_INITIAL_DELAY_MS = 24 * 60 * 60 * 1000 + 10 * 60 * 1000;
-export const RESEND_WEEKLY_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
-export const RESEND_FAST_SEND_LIMIT = 3;
+const GATE_PROGRESS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const RESEND_INITIAL_DELAY_MS = 24 * 60 * 60 * 1000 + 10 * 60 * 1000;
+const RESEND_WEEKLY_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
+const RESEND_FAST_SEND_LIMIT = 3;
 
 // Ordered proposal gates checked once every required gate of a raid is recorded.
 // First match wins: disabled/cooldown skips outrank awaiting_resend and budget deferrals.
@@ -94,7 +94,7 @@ export function computeNextResendAt(sentCount, now) {
  * @param {Array<object>} autoGates
  * @returns {number | null}
  */
-export function newestAutoGateClearedMs(autoGates) {
+function newestAutoGateClearedMs(autoGates) {
   let newest = null;
   for (const gate of autoGates || []) {
     if (!gate?.clearedAt) continue;
@@ -129,7 +129,7 @@ export function isUnansweredExpired(unanswered, now) {
  * @param {{ proposalTier: 'pass'|'near', autoGates: object[], isHistorical: boolean, now: Date }} incoming
  * @returns {boolean}
  */
-export function shouldReplaceUnanswered(existing, { proposalTier, autoGates, isHistorical, now }) {
+function shouldReplaceUnanswered(existing, { proposalTier, autoGates, isHistorical, now }) {
   if (!existing) return false;
   if (existing.tier === 'pass' && proposalTier === 'near') return false;
 
