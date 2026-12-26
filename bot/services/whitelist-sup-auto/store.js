@@ -1,18 +1,17 @@
 /**
  * services/whitelist-sup-auto/store.js
- * Persistence helpers for the singleton support auto-whitelist config and
- * per-support rejection cooldowns.
+ * Persistence helpers for the support auto-whitelist and auto-blacklist
+ * settings, one document each, and per-support rejection cooldowns.
  */
 
 import { connectDB } from '../../db.js';
 import WhitelistSupAutoConfig, {
   ALLOWED_NEAR_MISS_MARGIN_TENTHS,
+  BLACKLIST_CONFIG_KEY,
   CONFIG_SINGLETON_KEY,
   DEFAULT_ALT_BRANCH,
-  DEFAULT_BARD_IDENTITY_Z2,
   DEFAULT_NEAR_MISS_MARGIN_TENTHS,
-  DEFAULT_SUPPORT_THRESHOLDS,
-  SUPPORT_CLASSES,
+  buildDefaultBlacklistThresholds,
   buildDefaultSupportThresholds,
 } from '../../models/WhitelistSupAutoConfig.js';
 import WhitelistSupAutoState from '../../models/WhitelistSupAutoState.js';
@@ -22,19 +21,23 @@ import { isValidThresholdValue, normalizeSupportClassName } from './evaluator.js
 export const DEFAULT_REJECTION_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 export const DEFAULT_NEAR_MISS_REJECTION_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
-function normalizeThresholdRow(row, className) {
-  const base = {
-    brand: isValidThresholdValue(row?.brand) ? row.brand : DEFAULT_SUPPORT_THRESHOLDS.brand,
-    buffAtk: isValidThresholdValue(row?.buffAtk) ? row.buffAtk : DEFAULT_SUPPORT_THRESHOLDS.buffAtk,
-    identity: isValidThresholdValue(row?.identity) ? row.identity : DEFAULT_SUPPORT_THRESHOLDS.identity,
-  };
-  if (className === 'Bard') {
-    base.identityZ2 = isValidThresholdValue(row?.identityZ2)
-      ? row.identityZ2
-      : DEFAULT_BARD_IDENTITY_Z2;
-  }
-  return base;
+// Each class's stored row over that list's defaults, which also say which
+// columns a class has. A missing or invalid value falls back to its default.
+function normalizeThresholds(stored, defaults) {
+  return Object.fromEntries(Object.entries(defaults).map(([className, row]) => [
+    className,
+    Object.fromEntries(Object.entries(row).map(([key, fallback]) => {
+      const value = stored?.[className]?.[key];
+      return [key, isValidThresholdValue(value) ? value : fallback];
+    })),
+  ]));
 }
+
+const normalizeAudit = (doc) => ({
+  updatedByUserId: String(doc?.updatedByUserId || ''),
+  updatedByTag: String(doc?.updatedByTag || ''),
+  updatedAt: doc?.updatedAt || null,
+});
 
 function normalizeAltBranch(branch) {
   return {
@@ -58,20 +61,41 @@ function normalizeNearMissMarginTenths(value) {
  * @returns {{ enabled: boolean, nearMissMarginTenths: number, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, altBranch: { enabled: boolean, brand: number, buffAtk: number, identity: number, identityZ2: number }, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
  */
 function normalizeWhitelistSupAutoConfig(doc) {
-  const thresholds = {};
-  for (const className of SUPPORT_CLASSES) {
-    thresholds[className] = normalizeThresholdRow(doc?.thresholds?.[className], className);
-  }
   return {
     enabled: doc?.enabled === true,
     nearMissMarginTenths: normalizeNearMissMarginTenths(doc?.nearMissMarginTenths),
-    thresholds,
+    thresholds: normalizeThresholds(doc?.thresholds, buildDefaultSupportThresholds()),
     altBranch: normalizeAltBranch(doc?.altBranch),
-    updatedByUserId: String(doc?.updatedByUserId || ''),
-    updatedByTag: String(doc?.updatedByTag || ''),
-    updatedAt: doc?.updatedAt || null,
+    ...normalizeAudit(doc),
   };
 }
+
+/**
+ * Normalize the auto-blacklist settings. The alt branch and the near-miss
+ * margin that the shared schema fills in belong to the whitelist alone.
+ * @param {object | null | undefined} doc
+ * @returns {{ enabled: boolean, thresholds: Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>, updatedByUserId: string, updatedByTag: string, updatedAt: Date | null }}
+ */
+function normalizeBlacklistSupAutoConfig(doc) {
+  return {
+    enabled: doc?.enabled === true,
+    thresholds: normalizeThresholds(doc?.thresholds, buildDefaultBlacklistThresholds()),
+    ...normalizeAudit(doc),
+  };
+}
+
+// The settings document of each list and how it is read back. The schema's
+// defaults are the whitelist's, so a new blacklist document must not get them.
+const WHITELIST_SETTINGS = Object.freeze({
+  key: CONFIG_SINGLETON_KEY,
+  normalize: normalizeWhitelistSupAutoConfig,
+  setDefaultsOnInsert: true,
+});
+const BLACKLIST_SETTINGS = Object.freeze({
+  key: BLACKLIST_CONFIG_KEY,
+  normalize: normalizeBlacklistSupAutoConfig,
+  setDefaultsOnInsert: false,
+});
 
 const INVALID_THRESHOLDS = 'Thresholds must be whole integers between 0 and 100.';
 
@@ -89,31 +113,41 @@ function assertThresholdValues(thresholds, { allowZ2 = true } = {}) {
   return hasZ2;
 }
 
+// The paths one class's form writes, after its class and values are checked.
+function classThresholdChange(className, thresholds) {
+  const canonical = normalizeSupportClassName(className);
+  if (!canonical) throw new Error(`Unsupported support class: ${className}`);
+  const hasBardZ2 = assertThresholdValues(thresholds, { allowZ2: canonical === 'Bard' });
+  const keys = ['brand', 'buffAtk', 'identity', ...(hasBardZ2 ? ['identityZ2'] : [])];
+  return Object.fromEntries(keys.map((key) => [`thresholds.${canonical}.${key}`, thresholds[key]]));
+}
+
 /**
- * One upsert of the singleton config: $set carries the change and who made
+ * One upsert of a list's settings document: $set carries the change and who made
  * it, and insertDefaults fill a config this write creates. A default must not
  * share a path with the change, which Mongo refuses.
  * @param {object} change - fields to set
  * @param {{ userId?: string, userTag?: string }} audit - who changed it
  * @param {object} insertDefaults - fields for a newly created config
  * @param {{ ConfigModel: object, connectDBFn: Function }} deps
- * @returns {Promise<ReturnType<typeof normalizeWhitelistSupAutoConfig>>}
+ * @param {{ key: string, normalize: Function, setDefaultsOnInsert: boolean }} [settings] - the list written
+ * @returns {Promise<object>} the normalized settings after the write
  */
-async function updateConfig(change, audit, insertDefaults, { ConfigModel, connectDBFn }) {
+async function updateConfig(change, audit, insertDefaults, { ConfigModel, connectDBFn }, settings = WHITELIST_SETTINGS) {
   await connectDBFn();
   const doc = await ConfigModel.findOneAndUpdate(
-    { key: CONFIG_SINGLETON_KEY },
+    { key: settings.key },
     {
       $set: {
         ...change,
         updatedByUserId: String(audit.userId || ''),
         updatedByTag: String(audit.userTag || ''),
       },
-      $setOnInsert: { key: CONFIG_SINGLETON_KEY, ...insertDefaults },
+      $setOnInsert: { key: settings.key, ...insertDefaults },
     },
-    { upsert: true, returnDocument: 'after' },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: settings.setDefaultsOnInsert },
   ).lean();
-  return normalizeWhitelistSupAutoConfig(doc);
+  return settings.normalize(doc);
 }
 
 /**
@@ -164,20 +198,7 @@ export async function setSupportClassThresholds(
   audit = {},
   { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
 ) {
-  const canonical = normalizeSupportClassName(className);
-  if (!canonical) throw new Error(`Unsupported support class: ${className}`);
-  const hasBardZ2 = assertThresholdValues(thresholds, { allowZ2: canonical === 'Bard' });
-  return updateConfig(
-    {
-      [`thresholds.${canonical}.brand`]: thresholds.brand,
-      [`thresholds.${canonical}.buffAtk`]: thresholds.buffAtk,
-      [`thresholds.${canonical}.identity`]: thresholds.identity,
-      ...(hasBardZ2 ? { [`thresholds.${canonical}.identityZ2`]: thresholds.identityZ2 } : {}),
-    },
-    audit,
-    { enabled: false },
-    { ConfigModel, connectDBFn },
-  );
+  return updateConfig(classThresholdChange(className, thresholds), audit, { enabled: false }, { ConfigModel, connectDBFn });
 }
 
 /**
@@ -274,6 +295,83 @@ export async function resetWhitelistSupAutoThresholds(
     audit,
     { enabled: false },
     { ConfigModel, connectDBFn },
+  );
+}
+
+/**
+ * Load the auto-blacklist settings (its defaults, off, if not yet persisted).
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeBlacklistSupAutoConfig>>}
+ */
+export async function getBlacklistSupAutoConfig({
+  ConfigModel = WhitelistSupAutoConfig,
+  connectDBFn = connectDB,
+} = {}) {
+  await connectDBFn();
+  return normalizeBlacklistSupAutoConfig(await ConfigModel.findOne({ key: BLACKLIST_CONFIG_KEY }).lean());
+}
+
+/**
+ * Switch the auto-blacklist on or off.
+ * @param {boolean} enabled
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeBlacklistSupAutoConfig>>}
+ */
+export async function setBlacklistSupAutoEnabled(
+  enabled,
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  return updateConfig(
+    { enabled: enabled === true },
+    audit,
+    { thresholds: buildDefaultBlacklistThresholds() },
+    { ConfigModel, connectDBFn },
+    BLACKLIST_SETTINGS,
+  );
+}
+
+/**
+ * Save the auto-blacklist bars of one support class (with Z2 for Bard).
+ * @param {string} className
+ * @param {{ brand: number, buffAtk: number, identity: number, identityZ2?: number }} thresholds
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeBlacklistSupAutoConfig>>}
+ */
+export async function setBlacklistClassThresholds(
+  className,
+  thresholds,
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  return updateConfig(
+    classThresholdChange(className, thresholds),
+    audit,
+    { enabled: false },
+    { ConfigModel, connectDBFn },
+    BLACKLIST_SETTINGS,
+  );
+}
+
+/**
+ * Put the auto-blacklist bars of all four classes back to their defaults and
+ * keep the on/off switch.
+ * @param {{ userId?: string, userTag?: string }} [audit]
+ * @param {{ ConfigModel?: object, connectDBFn?: Function }} [deps]
+ * @returns {Promise<ReturnType<typeof normalizeBlacklistSupAutoConfig>>}
+ */
+export async function resetBlacklistSupAutoThresholds(
+  audit = {},
+  { ConfigModel = WhitelistSupAutoConfig, connectDBFn = connectDB } = {},
+) {
+  return updateConfig(
+    { thresholds: buildDefaultBlacklistThresholds() },
+    audit,
+    { enabled: false },
+    { ConfigModel, connectDBFn },
+    BLACKLIST_SETTINGS,
   );
 }
 

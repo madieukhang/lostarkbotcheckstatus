@@ -41,6 +41,16 @@ export const DEFAULT_ALT_BRANCH = Object.freeze({
 
 export const CONFIG_SINGLETON_KEY = 'default';
 
+// The auto-blacklist keeps its settings in a document of its own under this
+// key. Its bars are minimums: a buff under one counts against the support.
+export const BLACKLIST_CONFIG_KEY = 'blacklist';
+
+export const DEFAULT_BLACKLIST_THRESHOLDS = Object.freeze({
+  brand: 90,
+  buffAtk: 90,
+  identity: 50,
+});
+
 // Allowed weighted shortfall margins for near-miss proposals, in tenths of a
 // percentage point: 0 (Off), 10 (Tight, 1.0 pt, default), 15 (Loose, 1.5 pt).
 export const DEFAULT_NEAR_MISS_MARGIN_TENTHS = 10;
@@ -57,6 +67,23 @@ export function buildDefaultSupportThresholds() {
       className === 'Bard'
         ? { ...DEFAULT_BARD_THRESHOLDS }
         : { ...DEFAULT_SUPPORT_THRESHOLDS },
+    ]),
+  );
+}
+
+/**
+ * Build a fresh copy of the default auto-blacklist bars for all four support
+ * classes. Bard's Z2 starts at the same bar as its Z1.
+ * @returns {Record<string, { brand: number, buffAtk: number, identity: number, identityZ2?: number }>}
+ */
+export function buildDefaultBlacklistThresholds() {
+  return Object.fromEntries(
+    SUPPORT_CLASSES.map((className) => [
+      className,
+      {
+        ...DEFAULT_BLACKLIST_THRESHOLDS,
+        ...(className === 'Bard' ? { identityZ2: DEFAULT_BLACKLIST_THRESHOLDS.identity } : {}),
+      },
     ]),
   );
 }
