@@ -14,16 +14,18 @@ import { t } from '../../../services/i18n/index.js';
 import {
   buildApprovalRetryRow,
   buildDecidedApprovalPayload,
-  isAutoWhitelistRequest,
 } from '../helpers.js';
 import { createApprovalDecisionHandler, handleApprovalClaimError } from '../services/approvalInteraction.js';
 import { handleApprovedEditRequest } from './editApproval.js';
 import { createApprovalMessageUpdater } from '../services/approvals.js';
+import { clearAutoProposalSchedule, stampAutoProposalRejection } from '../services/autoProposalState.js';
 import { buildDuplicateApprovalEmbed } from '../duplicate-ui.js';
 import { buildNoteHistoryButton } from '../notes/entryNotes.js';
 import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
 import {
+  clearBlacklistAutoUnanswered,
   clearSupportAutoUnanswered,
+  stampBlacklistAutoRejectionCooldown,
   stampSupportAutoNearMissRejectionCooldown,
   stampSupportAutoRejectionCooldown,
 } from '../../../services/whitelist-sup-auto/store.js';
@@ -46,6 +48,10 @@ import {
  *   cooldown when an approver skips a near-miss proposal
  * @param {Function} [deps.onAutoWhitelistCleared] - clears any pending resend
  *   schedule when an approver accepts an auto-whitelist proposal
+ * @param {Function} [deps.onAutoBlacklistRejected] - stamps the auto-blacklist
+ *   cooldown when an approver skips a blacklist proposal
+ * @param {Function} [deps.onAutoBlacklistCleared] - clears the auto-blacklist
+ *   resend schedule when an approver accepts a blacklist proposal
  * @returns {Function} handleListAddApprovalButton(interaction)
  */
 export function createListAddApprovalButtonHandler({
@@ -57,6 +63,8 @@ export function createListAddApprovalButtonHandler({
   onAutoWhitelistRejected = stampSupportAutoRejectionCooldown,
   onAutoWhitelistNearMissRejected = stampSupportAutoNearMissRejectionCooldown,
   onAutoWhitelistCleared = clearSupportAutoUnanswered,
+  onAutoBlacklistRejected = stampBlacklistAutoRejectionCooldown,
+  onAutoBlacklistCleared = clearBlacklistAutoUnanswered,
 }) {
   return createApprovalDecisionHandler(async ({ interaction, action, requestId, lang, payload, claim }) => {
     const isWatchlistApprove = action === 'listadd_approvewatch';
@@ -99,17 +107,12 @@ export function createListAddApprovalButtonHandler({
     if (!isApproveAction) {
       // Stamp cooldown and clear unanswered before deleting PendingApproval so
       // a concurrent resend run cannot slip into the gap between them.
-      const cooldownPromise = isAutoWhitelistRequest(payload)
-        ? Promise.resolve(
-            (payload.autoProposalTier === 'near'
-              ? onAutoWhitelistNearMissRejected
-              : onAutoWhitelistRejected)(payload.name),
-          ).catch((err) => {
-            console.warn('[whitelist-sup-auto] Failed to stamp rejection cooldown:', err?.message || err);
-          })
-        : Promise.resolve();
       const [, snapshot] = await Promise.all([
-        cooldownPromise,
+        stampAutoProposalRejection(payload, {
+          pass: onAutoWhitelistRejected,
+          near: onAutoWhitelistNearMissRejected,
+          black: onAutoBlacklistRejected,
+        }),
         findRosterSnapshot(payload.name),
       ]);
       await claim.complete();
@@ -186,13 +189,8 @@ export function createListAddApprovalButtonHandler({
       // Clear any unanswered resend schedule alongside reading the refreshed
       // snapshot before deleting PendingApproval so neither a later removal
       // nor a terminal failure leaves a stale resend behind.
-      const clearUnansweredPromise = isAutoWhitelistRequest(decisionPayload)
-        ? Promise.resolve(onAutoWhitelistCleared(decisionPayload.name)).catch((err) => {
-            console.warn('[whitelist-sup-auto] Failed to clear unanswered resend state:', err?.message || err);
-          })
-        : Promise.resolve();
       const [, snapshot] = await Promise.all([
-        clearUnansweredPromise,
+        clearAutoProposalSchedule(decisionPayload, { white: onAutoWhitelistCleared, black: onAutoBlacklistCleared }),
         findRosterSnapshot(decisionPayload.name),
       ]);
       // Success or non-duplicate error · clean up

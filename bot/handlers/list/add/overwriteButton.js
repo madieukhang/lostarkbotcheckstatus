@@ -24,12 +24,12 @@ import {
   buildApprovalRetryRow,
   buildDecidedApprovalPayload,
   buildTrustedBlockEmbed,
-  isAutoWhitelistRequest,
 } from '../helpers.js';
-import { clearSupportAutoUnanswered } from '../../../services/whitelist-sup-auto/store.js';
+import { clearBlacklistAutoUnanswered, clearSupportAutoUnanswered } from '../../../services/whitelist-sup-auto/store.js';
 import { findTrustedEditConflict } from '../edit/trustedGuard.js';
 import { createApprovalDecisionHandler, handleApprovalClaimError } from '../services/approvalInteraction.js';
 import { createApprovalMessageUpdater } from '../services/approvals.js';
+import { clearAutoProposalSchedule } from '../services/autoProposalState.js';
 import { appendEntryNote, listAddedAlts } from '../notes/appendNote.js';
 import { statMapFromRosterCharacters } from '../trackedAltsRender.js';
 
@@ -69,6 +69,8 @@ export async function findDuplicateEntry(model, payload) {
  *   the class icon on the decided card; without it the card has no icon
  * @param {Function} [deps.onAutoWhitelistCleared] - clears any pending resend
  *   schedule when an approver resolves a duplicate auto-whitelist proposal
+ * @param {Function} [deps.onAutoBlacklistCleared] - the same for a duplicate
+ *   auto-blacklist proposal
  * @returns {Function} handleListAddOverwriteButton(interaction)
  */
 export function createListAddOverwriteButtonHandler({
@@ -79,14 +81,12 @@ export function createListAddOverwriteButtonHandler({
   buildRosterCharactersFn = buildRosterCharacters,
   saveRosterSnapshotsFn = saveRosterSnapshotsBestEffort,
   onAutoWhitelistCleared = clearSupportAutoUnanswered,
+  onAutoBlacklistCleared = clearBlacklistAutoUnanswered,
 }) {
-  const clearUnansweredBestEffort = (payload) => (
-    isAutoWhitelistRequest(payload)
-      ? Promise.resolve(onAutoWhitelistCleared(payload.name)).catch((err) => {
-          console.warn('[whitelist-sup-auto] Failed to clear unanswered resend state:', err?.message || err);
-        })
-      : Promise.resolve()
-  );
+  const clearSchedule = (payload) => clearAutoProposalSchedule(payload, {
+    white: onAutoWhitelistCleared,
+    black: onAutoBlacklistCleared,
+  });
 
   return createApprovalDecisionHandler(async ({ interaction, action, requestId, lang, payload, claim }) => {
     const isAddToHistory = action === 'listadd_overwrite';
@@ -98,7 +98,7 @@ export function createListAddOverwriteButtonHandler({
       // Clear unanswered before deleting PendingApproval so a concurrent resend
       // run cannot observe an answered card without its pending record.
       const [, snapshot] = await Promise.all([
-        clearUnansweredBestEffort(payload),
+        clearSchedule(payload),
         findRosterSnapshot(payload.name),
       ]);
       await claim.complete();
@@ -120,7 +120,7 @@ export function createListAddOverwriteButtonHandler({
       const dupeEntry = await findDuplicateEntry(model, payload);
 
       if (!dupeEntry) {
-        await clearUnansweredBestEffort(payload);
+        await clearSchedule(payload);
         await claim.complete();
         await updateApprovers((targetLang) => ({
           content: '',
@@ -142,7 +142,7 @@ export function createListAddOverwriteButtonHandler({
       const rosterNames = rosterResult?.hasValidRoster ? rosterResult.allCharacters || [] : [];
       const trustedNow = await findTrustedEditConflict(dupeEntry, [typedName, ...rosterNames]);
       if (trustedNow) {
-        await clearUnansweredBestEffort(payload);
+        await clearSchedule(payload);
         await claim.complete();
         await updateApprovers(targetLang => ({
           content: null,
@@ -183,7 +183,7 @@ export function createListAddOverwriteButtonHandler({
       }
 
       const [, snapshot] = await Promise.all([
-        clearUnansweredBestEffort(payload),
+        clearSchedule(payload),
         findRosterSnapshot(payload.name),
       ]);
 
