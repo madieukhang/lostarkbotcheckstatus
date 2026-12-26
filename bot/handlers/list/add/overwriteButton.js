@@ -162,6 +162,7 @@ export function createListAddOverwriteButtonHandler({
       const saved = await appendEntryNote({
         model, entry: dupeEntry, payload, rosterNames, requestId, beforeWrite: () => claim.assertOwned(),
       });
+      await clearSchedule(payload);
       await claim.complete();
       if (!saved) {
         await updateApprovers((targetLang) => ({
@@ -182,10 +183,7 @@ export function createListAddOverwriteButtonHandler({
         await saveRosterSnapshotsFn(rosterResult.rosterCharacters, typedName, { label: '[list]' });
       }
 
-      const [, snapshot] = await Promise.all([
-        clearSchedule(payload),
-        findRosterSnapshot(payload.name),
-      ]);
+      const snapshot = await findRosterSnapshot(payload.name);
 
       // Server-scoped entries announce to the owner server only.
       broadcastListChange('noted', saved, {

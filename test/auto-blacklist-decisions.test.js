@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 
+import Blacklist from '../bot/models/Blacklist.js';
 import PendingApproval from '../bot/models/PendingApproval.js';
 import UserPreference from '../bot/models/UserPreference.js';
+import Whitelist from '../bot/models/Whitelist.js';
 import WhitelistSupAutoState, { BlacklistSupAutoState } from '../bot/models/WhitelistSupAutoState.js';
 import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 import { createListAddApprovalButtonHandler } from '../bot/handlers/list/add/approvalButton.js';
@@ -65,8 +67,8 @@ const HANDLERS = {
 };
 
 // Drives one button with a recorder in place of every state write.
-async function click(t, handler, action, kind, extra = {}) {
-  const pending = mockPendingApprovalModel(t, PendingApproval, payloadOf(kind));
+async function click(t, handler, action, kind, extra = {}, request = {}) {
+  const pending = mockPendingApprovalModel(t, PendingApproval, { ...payloadOf(kind), ...request });
   const calls = [];
   const record = (name) => async (character) => {
     calls.push([name, character, pending.get() ? 'still pending' : 'already deleted']);
@@ -102,6 +104,29 @@ for (const [handler, action, expected] of DECISIONS) {
     assert.deepEqual(manual.calls, [], 'a request a person sent has no proposal state');
   });
 }
+
+test('Add to history clears the schedule before the request is deleted, also when the entry is gone by then', async (t) => {
+  setupEnv(t);
+  const lists = { pass: ['white.clear', Whitelist], black: ['black.clear', Blacklist] };
+  const noRoster = { buildRosterCharactersFn: async () => ({ hasValidRoster: false }) };
+  for (const [kind, [write, Model]] of Object.entries(lists)) {
+    await Model.deleteMany({});
+    const entry = await Model.create({ name: 'Tenmau', nameKey: 'tenmau', reason: 'old note', scope: 'global' });
+    // The first look finds the entry; a second look reads what is really stored.
+    t.mock.method(Model, 'findById', () => Object.assign(Promise.resolve(entry), {
+      lean: () => Model.findOne({ _id: entry._id }).lean(),
+    }));
+
+    const saved = await click(t, 'overwrite', 'listadd_overwrite', kind, noRoster, { duplicateEntryId: String(entry._id) });
+    assert.deepEqual(saved.calls, [[write, 'Tenmau', 'still pending']], `${kind}: note saved`);
+
+    // Another officer removes the entry between the lookup and the note.
+    await Model.deleteMany({});
+    const gone = await click(t, 'overwrite', 'listadd_overwrite', kind, noRoster, { duplicateEntryId: String(entry._id) });
+    assert.deepEqual(gone.calls, [[write, 'Tenmau', 'still pending']], `${kind}: entry gone`);
+    assert.equal(gone.pending.get(), null);
+  }
+});
 
 test('a state write that fails is logged and the decision still completes', async (t) => {
   setupEnv(t);
