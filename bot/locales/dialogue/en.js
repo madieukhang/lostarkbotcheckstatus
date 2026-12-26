@@ -543,6 +543,10 @@ export default {
           variants: [
             'Artist dug through the **{raid}** logs and found {name} low on buffs in every gate. Check the table below and make the call.',
             'In **{raid}**, {name} had buffs under the minimum in every gate. Artist leaves the call to you.',
+            'Artist went over the **{raid}** logs again and again, and {name} was still low on buffs in every gate. Please take a look.',
+            'That must have been a hard run for the party: in **{raid}**, {name} was low on buffs in every gate. Artist sends it up for you to check.',
+            'Artist searched every gate of **{raid}** for one where {name} kept the buffs up, and found none. The call is yours.',
+            'The **{raid}** logs worry Artist a little: {name} was low on buffs in all gates. The numbers are below, so have a look and decide.',
           ],
         },
         gateLow: '(low: {buffs})',
@@ -556,6 +560,10 @@ export default {
           'Artist checked the logs and the buffs were low in every gate ({source})',
           'Buffs under the minimum in every gate, from the log Artist read ({source})',
           'Thin buff coverage all raid, under the minimum in each gate ({source})',
+          'Artist counted again and again, and every gate was short on buffs ({source})',
+          'The DPS waited a long time for buffs, under the minimum in every gate ({source})',
+          'Artist looked for one gate with steady buffs and found none ({source})',
+          'Buffs came and went, low in every gate ({source})',
         ],
       },
       z2Warning: {

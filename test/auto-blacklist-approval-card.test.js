@@ -131,3 +131,20 @@ test('three languages define the blacklist texts, without dashes', () => {
     assert.match(t('dialogue.approval.artist.blackReason.variants.0', lang), /\{source\}/);
   }
 });
+
+test('every language has six different openings and seven different reasons, each with its variables and no dash', () => {
+  const pools = [
+    ['dialogue.approval.artist.black.hero.variants', 6, ['Kazeros Hard', 'Tenmau']],
+    ['dialogue.approval.artist.blackReason.variants', 7, ['SOURCE']],
+  ];
+  for (const lang of ['vi', 'en', 'jp']) {
+    for (const [key, count, shown] of pools) {
+      const lines = t(key, lang, { raid: 'Kazeros Hard', name: 'Tenmau', source: 'SOURCE' });
+      assert.equal(new Set(lines).size, count, `${lang} ${key}`);
+      for (const line of lines) {
+        for (const value of shown) assert.ok(line.includes(value), `${lang}: ${line}`);
+        assert.doesNotMatch(line, /[—–]| - |\{\w+\}/, `${lang}: ${line}`);
+      }
+    }
+  }
+});

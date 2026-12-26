@@ -465,6 +465,10 @@ export default {
           variants: [
             'Artist lục log **{raid}** thấy {name} giữ buff thấp ở mọi gate. Cậu xem bảng bên dưới rồi tự quyết nhé.',
             'Trong log **{raid}**, gate nào {name} cũng có buff dưới mức tối thiểu. Artist gửi lên để cậu tự quyết.',
+            'Artist xem đi xem lại log **{raid}** mà buff của {name} gate nào cũng thấp. Cậu ngó qua giúp Artist nhé.',
+            'Party này chắc vất vả lắm: trong log **{raid}**, gate nào {name} cũng giữ buff thấp. Artist gửi lên để cậu xem.',
+            'Artist rà hết các gate trong log **{raid}** để tìm một gate {name} giữ buff ổn, mà tìm không ra. Cậu quyết giúp nhé.',
+            'Log **{raid}** làm Artist hơi lo: buff của {name} thấp ở tất cả các gate. Số liệu ở bảng dưới, cậu xem rồi quyết nhé.',
           ],
         },
         gateLow: '(thấp: {buffs})',
@@ -478,6 +482,10 @@ export default {
           'Artist soi log thấy buff thấp ở mọi gate ({source})',
           'Buff dưới mức tối thiểu ở mọi gate, theo log Artist xem được ({source})',
           'Cả trận buff phủ thưa, gate nào cũng dưới mức tối thiểu ({source})',
+          'Artist đếm mãi mà gate nào buff cũng thiếu ({source})',
+          'DPS chờ buff hơi lâu, gate nào cũng dưới mức tối thiểu ({source})',
+          'Artist tìm một gate buff ổn mà tìm không ra ({source})',
+          'Buff lúc có lúc không, gate nào cũng thấp ({source})',
         ],
       },
       z2Warning: {

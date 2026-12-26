@@ -1,5 +1,7 @@
 # Changelog
 
+- Auto-blacklist cards have six openings and seven default reasons to pick from, in all three languages, like the whitelist ones.
+
 - `/la-autolist` replaces `/la-whitelist-sup-auto` and has a second page: an auto-blacklist for supports whose buffs stay low in every gate of a clear (at least two of Brand 90, Atk 90, Identity 50). It is off by default, has its own settings, and nothing is added without an approval: the card offers Blacklist, Watchlist or Skip, names the low buffs, and shows the support's deaths when the log records them.
 
 - Auto-whitelist cards nobody answers within 24 hours are sent again on days 1 and 2, then every 7 days, until an approver decides or the logs are 30 days old. A card sent again says which one it is, and the previous one loses its buttons.
