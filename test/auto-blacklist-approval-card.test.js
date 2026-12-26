@@ -143,7 +143,7 @@ test('every language has six different openings and seven different reasons, eac
       assert.equal(new Set(lines).size, count, `${lang} ${key}`);
       for (const line of lines) {
         for (const value of shown) assert.ok(line.includes(value), `${lang}: ${line}`);
-        assert.doesNotMatch(line, /[—–]| - |\{\w+\}/, `${lang}: ${line}`);
+        assert.doesNotMatch(line, /[\u2014\u2013]| - |\{\w+\}/, `${lang}: ${line}`);
       }
     }
   }
