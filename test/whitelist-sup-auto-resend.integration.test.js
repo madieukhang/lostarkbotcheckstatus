@@ -682,3 +682,109 @@ test('13. one resend run sends at most 5 cards (D5), oldest nextSendAt first', a
   assert.equal(secondRun.sent, 1);
   assert.equal(sent.at(-1).payload.name, 'CapSup6');
 });
+
+test('14. each candidate reads fresh clock for its lease so slow earlier sends do not leave later leases pre-expired', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const day0 = new Date('2026-12-10T00:00:00.000Z');
+  const nowRef = { now: day0 };
+
+  let overlapRunPromise = null;
+  let resender2;
+  const { submitter, resender, sent } = makeHarness({
+    nowRef,
+    beforeSend: async (payload) => {
+      if (payload.autoSendCount !== 2) return;
+      if (payload.name === 'SlowSup1') {
+        // First resend takes longer than the 60s proposal lease.
+        nowRef.now = new Date(nowRef.now.getTime() + 70_000);
+      } else if (payload.name === 'SlowSup2') {
+        // A second process overlaps while SlowSup2 is mid-delivery.
+        overlapRunPromise = resender2.runResendPass();
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+    },
+  });
+  ({ resender: resender2 } = makeHarness({ nowRef }));
+
+  nowRef.now = new Date(day0.getTime() + 1 * MIN_MS);
+  await proposeFirstCard(submitter, { name: 'SlowSup1', clearedAtMs: nowRef.now.getTime() });
+  nowRef.now = new Date(day0.getTime() + 2 * MIN_MS);
+  await proposeFirstCard(submitter, { name: 'SlowSup2', clearedAtMs: nowRef.now.getTime() });
+  await PendingApproval.deleteMany({});
+
+  nowRef.now = new Date(day0.getTime() + DAY_MS + 30 * MIN_MS);
+  const firstRun = await resender.runResendPass();
+  const secondRun = await overlapRunPromise;
+
+  assert.equal(firstRun.sent, 2);
+  assert.equal(secondRun.sent, 0, 'overlapping process must not steal SlowSup2 lease');
+  assert.equal(
+    sent.filter((item) => item.payload.name === 'SlowSup2' && item.payload.autoSendCount === 2).length,
+    1,
+  );
+});
+
+test('15. a decision finishing between lease claim and pending lookup prevents a stale resend', async (t) => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const day0 = new Date('2026-12-10T00:00:00.000Z');
+  const nowRef = { now: day0 };
+  const { submitter, resender, sent } = makeHarness({ nowRef });
+
+  await proposeFirstCard(submitter, { name: 'MidCheckSup', clearedAtMs: day0.getTime() });
+  assert.equal(sent.length, 1);
+
+  nowRef.now = new Date(day0.getTime() + DAY_MS + 15 * MIN_MS);
+
+  // Interleave the complete reject sequence (stamp cooldown + unset unanswered + delete PendingApproval)
+  // right after the resender claims the lease and right before hasPendingWhitelistProposal runs.
+  let injected = false;
+  const origFindOne = PendingApproval.findOne.bind(PendingApproval);
+  t.mock.method(PendingApproval, 'findOne', (...args) => {
+    const query = origFindOne(...args);
+    const origLean = query.lean.bind(query);
+    query.lean = async () => {
+      if (!injected) {
+        injected = true;
+        await stampSupportAutoRejectionCooldown('MidCheckSup', { now: nowRef.now, connectDBFn: noopConnect });
+        await PendingApproval.deleteMany({ name: 'MidCheckSup' });
+      }
+      return origLean();
+    };
+    return query;
+  });
+
+  const run = await resender.runResendPass();
+  assert.equal(injected, true);
+  assert.equal(run.sent, 0, 'must not resend after reject completed between claim and pending check');
+  assert.equal(sent.length, 1);
+  const state = await WhitelistSupAutoState.findOne({ nameKey: 'midchecksup' }).lean();
+  assert.equal(state.unanswered, undefined);
+  assert.equal(state.proposalInFlightUntil, null);
+});
+
+test('16. failed deliveries count toward the maxPerRun cap so an outage does not sweep the full batch', async () => {
+  await setWhitelistSupAutoEnabled(true, {}, { connectDBFn: noopConnect });
+  const day0 = new Date('2026-12-10T00:00:00.000Z');
+  const nowRef = { now: day0 };
+  let blockDelivery = false;
+  const { submitter, resender } = makeHarness({
+    nowRef,
+    failDelivery: () => blockDelivery,
+  });
+
+  for (let i = 1; i <= 6; i += 1) {
+    nowRef.now = new Date(day0.getTime() + i * MIN_MS);
+    await proposeFirstCard(submitter, { name: `FailCapSup${i}`, clearedAtMs: nowRef.now.getTime() });
+  }
+  await PendingApproval.deleteMany({});
+  nowRef.now = new Date(day0.getTime() + DAY_MS + 30 * MIN_MS);
+  const beforeSixth = (await WhitelistSupAutoState.findOne({ nameKey: 'failcapsup6' }).lean()).unanswered.nextSendAt;
+
+  blockDelivery = true;
+  const run = await resender.runResendPass();
+  assert.equal(run.sent, 0);
+  assert.equal(run.failed, 5);
+  assert.equal(run.checked, 5);
+  const afterSixth = (await WhitelistSupAutoState.findOne({ nameKey: 'failcapsup6' }).lean()).unanswered.nextSendAt;
+  assert.equal(afterSixth.getTime(), beforeSixth.getTime(), 'sixth card should remain untouched until next pass');
+});

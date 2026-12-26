@@ -79,10 +79,13 @@ export function createAutoWhitelistResender({
     resolveOwnerGuild,
   } = createAutoWhitelistGuards({ client, ownerGuildId, models });
 
-  async function processOneState(candidateDoc, sharedConfig, now) {
+  async function processOneState(candidateDoc, sharedConfig) {
     const nameKey = candidateDoc?.nameKey;
     if (!nameKey) return 'skipped';
 
+    // Read a fresh clock per candidate so earlier slow sends cannot leave
+    // later leases pre-expired when another process overlaps.
+    const now = nowFn();
     // Claim with the short proposal lease without moving nextSendAt, so a
     // process that stops before sending leaves the schedule intact.
     const leaseUntil = new Date(now.getTime() + PROPOSAL_LEASE_MS);
@@ -131,6 +134,16 @@ export function createAutoWhitelistResender({
         await StateModel.updateOne({ nameKey }, { $unset: { unanswered: '' } });
         return 'cleared';
       }
+
+      // Every answer clears unanswered before deleting PendingApproval, so one
+      // re-read after the pending lookup catches any decision (or lost lease)
+      // that completed between the claim and hasPendingWhitelistProposal.
+      const stillDue = await StateModel.findOne({
+        nameKey,
+        proposalInFlightUntil: leaseUntil,
+        'unanswered.nextSendAt': { $lte: now },
+      }).select('_id').lean();
+      if (!stillDue) return 'skipped';
 
       const nextSentCount = (Number(unanswered.sentCount) || 1) + 1;
       const requestId = randomUUID();
@@ -247,10 +260,10 @@ export function createAutoWhitelistResender({
     };
 
     for (const candidateDoc of dueStates) {
-      if (summary.sent >= maxPerRun) break;
+      if (summary.sent + summary.failed >= maxPerRun) break;
       summary.checked += 1;
       try {
-        const outcome = await processOneState(candidateDoc, sharedConfig, now);
+        const outcome = await processOneState(candidateDoc, sharedConfig);
         if (Object.hasOwn(summary, outcome)) summary[outcome] += 1;
       } catch (err) {
         summary.failed += 1;
