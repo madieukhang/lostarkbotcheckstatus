@@ -191,8 +191,8 @@ export async function buildMultiaddTemplate({ now = new Date() } = {}) {
     {
       name: 'ExamplePlayer1',
       type: 'black',
-      reason: `${EXAMPLE_REASON_PREFIX} Griefing in Act4 Hard (delete this row)`,
-      raid: 'Act4 Hard',
+      reason: `${EXAMPLE_REASON_PREFIX} Griefing in Belgardin Hard (delete this row)`,
+      raid: 'Belgardin Hard',
       logs: 'https://lostark.bible/character/NA/ExamplePlayer1/logs',
       image: 'https://cdn.discordapp.com/attachments/XXX/YYY/evidence.png',
       scope: 'global',

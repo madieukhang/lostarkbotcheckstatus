@@ -99,6 +99,12 @@ test('normal raids are hidden from selectors but remain valid historical values'
   );
 });
 
+test('Act4 Hard is hidden from new choices but remains a valid historical value', () => {
+  assert.deepEqual(getRaidAutocompleteChoices('Act4'), []);
+  assert.equal(getSelectableRaidValues().includes('Act4 Hard'), false);
+  assert.equal(resolveRaidLabel('act4 hard'), 'Act4 Hard');
+});
+
 test('Horizon Lv1 and Lv2 are hidden from new choices but remain valid historical values', () => {
   assert.deepEqual(getRaidAutocompleteChoices('Horizon'), [
     { name: 'Horizon Lv3', value: 'Horizon Lv3' },

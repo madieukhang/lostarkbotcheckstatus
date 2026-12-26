@@ -10,7 +10,9 @@ const RAID_CATALOG = [
   // cover the common use case. Keep the values for existing entries and old
   // multiadd workbooks, just like other archived choices below.
   { value: 'Act4 Nor', selectable: false },
-  { value: 'Act4 Hard' },
+  // Act 4 is retired from new selections as a whole; its values stay for
+  // existing entries and older multiadd workbooks.
+  { value: 'Act4 Hard', selectable: false },
   { value: 'Kazeros Nor', selectable: false },
   { value: 'Kazeros Hard' },
   // Mordum is retired from new selections but remains a recognized stored
