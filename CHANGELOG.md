@@ -1,5 +1,7 @@
 # Changelog
 
+- `cloud/`: vite 8.3.4 to 8.4.6 in the lockfile (GHSA-p4f5-76q4-ffq7). It is test tooling and is not part of the Worker bundle.
+
 - `/la-whitelist-sup-auto`: panel buttons, forms and the near-miss dropdown acknowledge the click before any database read, and the edit form loads its language and saved values together.
 
 - Auto-whitelist submitter: a card that reached the approvers is always reported as proposed, even when the state clean-up after it fails, so RaidManage counts it against its budget; the list, pending-card and cooldown checks of a support now run together.
