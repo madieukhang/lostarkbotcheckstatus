@@ -14,6 +14,11 @@ function pinnedMessages(response) {
   return pins.map((pin) => pin?.message || pin).filter(Boolean);
 }
 
+// A board's title opens with an application emoji once the icons are uploaded.
+// Ownership is read from the words alone, so a board pinned before the upload,
+// or before an icon changed, is still recognised.
+const titleWords = (title) => String(title || '').replace(/<a?:\w+:\d+>/g, '').trim();
+
 /**
  * Transactional pinned-welcome lifecycle shared by setup-managed channels.
  * A fresh guide is sent, pinned, and persisted before any tracked/orphaned
@@ -23,6 +28,7 @@ function pinnedMessages(response) {
 export function createPinnedWelcomeService({
   GuildConfigModel,
   buildWelcomeEmbed,
+  buildWelcomeComponents = () => [],
   getGuildLanguageFn,
   channelGuard,
   supportedLanguageCodes,
@@ -38,7 +44,7 @@ export function createPinnedWelcomeService({
       .map((lang) => {
         try {
           const embed = buildWelcomeEmbed(lang, {});
-          return embed?.toJSON?.()?.title || embed?.data?.title || '';
+          return titleWords(embed?.toJSON?.()?.title || embed?.data?.title);
         } catch {
           return '';
         }
@@ -48,8 +54,7 @@ export function createPinnedWelcomeService({
 
   function isOwnedWelcome(message, botUserId) {
     if (!message || message.author?.id !== botUserId) return false;
-    const title = message.embeds?.[0]?.title || '';
-    return titleSignatures.has(title);
+    return titleSignatures.has(titleWords(message.embeds?.[0]?.title));
   }
 
   async function loadStoredConfig(guildId) {
@@ -82,7 +87,10 @@ export function createPinnedWelcomeService({
       pinScanSucceeded = true;
       for (const message of pinnedMessages(response)) {
         if (message.id) pinnedMessageIds.add(String(message.id));
-        if (isOwnedWelcome(message, botUserId)) {
+        // The tracked board counts whatever its title says: a new text must
+        // not read as "no board yet", which starts the first cleanup.
+        const isTracked = message.id && String(message.id) === String(stored?.[messageIdField] || '');
+        if (isTracked || isOwnedWelcome(message, botUserId)) {
           hadOwnedWelcomePin = true;
           add(channel.id, message.id, message);
         }
@@ -196,6 +204,7 @@ export function createPinnedWelcomeService({
     try {
       sent = await channel.send({
         embeds: [buildWelcomeEmbed(lang, options)],
+        components: buildWelcomeComponents(lang),
       });
       outcome.posted = true;
       await sent.pin();

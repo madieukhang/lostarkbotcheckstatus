@@ -13,6 +13,7 @@ import { getCachedUserLanguage, t, getSupportedLanguages } from '../services/i18
 import { getGuildConfig } from '../utils/scope.js';
 import { buildSetupActionChoices } from '../handlers/setup/setupActions.js';
 import { resolveAutoCheckCleanupEnabled } from '../services/setup/autoCheckCleanupPolicy.js';
+import { AUTO_CHECK_BOARD_MENU_ID } from '../services/setup/autoCheckWelcome.js';
 import { createSystemHandlers } from '../handlers/system/index.js';
 import { handleRosterCommand } from '../handlers/roster/command.js';
 import { handleRosterDeepContinueButton } from '../handlers/roster/deepContinue.js';
@@ -33,7 +34,7 @@ import {
   handleWhitelistSupAutoSelect,
 } from '../handlers/setup/whitelistSupAuto.js';
 import { handleStatsCommand } from '../handlers/meta/stats.js';
-import { handleHelpCommand, handleHelpSelect } from '../handlers/meta/help.js';
+import { handleBoardMenuSelect, handleHelpCommand, handleHelpSelect } from '../handlers/meta/help.js';
 import { createOcrModeCommandHandler } from '../handlers/list/check/mode.js';
 import { LIST_FORM_IDS } from '../handlers/list/form/fields.js';
 import { APPROVAL_EDIT_IDS } from '../handlers/list/add/approvalEdit.js';
@@ -307,6 +308,11 @@ export function createSelectRoutes(listHandlers) {
       prefixes: ['la-help:select:'],
       label: '[la-help] Select error:',
       handle: handleHelpSelect,
+    },
+    {
+      exact: AUTO_CHECK_BOARD_MENU_ID,
+      label: '[auto-check board] Select error:',
+      handle: handleBoardMenuSelect,
     },
     {
       exact: LANGUAGE_SWITCH_SELECT_CUSTOM_ID,

@@ -123,16 +123,9 @@ const altLine = (payload) => tableLines(payload)[5];
 const lastCall = (interaction) => interaction.calls.at(-1);
 const modalInputs = (modal) => modal.toJSON().components.map(({ component }) => component);
 
-test('/la-autolist is registered and listed in help only for the owner server', () => {
+test('/la-autolist is registered only for the owner server', () => {
   assert.equal(buildCommands().some(({ name }) => name === 'la-autolist'), false);
   assert.equal(buildOwnerCommands().some(({ name }) => name === 'la-autolist'), true);
-
-  for (const { code } of SUPPORTED_LANGUAGES) {
-    const publicLines = t('help.overview.groups', code).flatMap(({ lines }) => lines);
-    const ownerLines = t('help.overview.ownerGroup', code).lines;
-    assert.equal(publicLines.some((line) => line.includes('/la-autolist')), false, `${code} public help`);
-    assert.equal(ownerLines.some((line) => line.includes('/la-autolist')), true, `${code} owner help`);
-  }
 });
 
 test('the panel lists each support class with its thresholds, and a row ends at its last value', () => {

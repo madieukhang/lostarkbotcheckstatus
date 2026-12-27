@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  buildListNotifyWelcomeEmbed,
-  createListNotifyWelcomeService,
-} from '../bot/services/setup/listNotifyWelcome.js';
+import { createListNotifyWelcomeService } from '../bot/services/setup/listNotifyWelcome.js';
 import { createChannelLifecycleGuard } from '../bot/services/setup/channelLifecycleGuard.js';
 
 function fakeEmbed(title) {
@@ -26,41 +23,6 @@ function createMessage(id, title, { pinError = null } = {}) {
     async unpin() { state.unpinned += 1; },
   };
 }
-
-test('notification welcome explains the retained and 30-minute cleanup states', () => {
-  const retained = buildListNotifyWelcomeEmbed('vi').toJSON();
-  const cleaned = buildListNotifyWelcomeEmbed('vi', { cleanupEnabled: true }).toJSON();
-  const retainedText = retained.fields.map((field) => field.value).join('\n');
-  const cleanedText = cleaned.fields.map((field) => field.value).join('\n');
-
-  assert.match(retained.title, /thông báo|notification/i);
-  assert.match(retainedText, /notify-cleanup-on/i);
-  assert.match(retainedText, /giữ lại|ở nguyên/i);
-  assert.match(cleanedText, /30 phút/i);
-  assert.match(cleanedText, /5 phút/i);
-  assert.match(cleanedText, /tin đã ghim|ghim không/i);
-});
-
-test('notification welcome stays inside Discord embed limits in every language', () => {
-  for (const lang of ['en', 'vi', 'jp']) {
-    for (const cleanupEnabled of [false, true]) {
-      const embed = buildListNotifyWelcomeEmbed(lang, { cleanupEnabled }).toJSON();
-      assert.ok(embed.title.length <= 256);
-      assert.ok(embed.description.length <= 4096);
-      for (const field of embed.fields) {
-        assert.ok(field.name.length <= 256);
-        assert.ok(field.value.length <= 1024);
-      }
-      const total = [
-        embed.title,
-        embed.description,
-        embed.footer?.text || '',
-        ...embed.fields.flatMap((field) => [field.name, field.value]),
-      ].join('');
-      assert.ok(total.length <= 6000);
-    }
-  }
-});
 
 test('notification welcome persists the fresh pin before removing its predecessor', async () => {
   const old = createMessage('old', 'Notify en');

@@ -41,313 +41,195 @@ const jp = {
   },
 
   autoCheckWelcome: {
-    title: '🎨 皆さん、こんにちは～ このチャンネルは Artist が見ておりますわ',
-    description: [
-      '1回の送信に最大3枚のスクリーンショットを貼るか、`check NameOne NameTwo` / `check NameOne, NameTwo` と入力してくださいませ。画像1枚につき最大8名のキャラクター名を読み取り、このサーバーのリストと照合いたしますわ。',
-      '`roster NameOne` と入力してくだされば、1名のロスターを表示して同じリストと照合いたしますの。',
-      '',
-      '初めての方は、下の項目でチェックの流れと結果の見方をご確認くださいませ。',
+    title: '画像をこちらへどうぞ、Artist がお調べしますわ',
+    lead: '1回に3枚まで。名前だけなら、こう入力してくださいませ:',
+    examples: [
+      '`check NameOne NameTwo`',
+      '-# リストと照合しますわ',
+      '`roster NameOne`',
+      '-# ロスターを読んで照合しますの',
     ],
-    howName: '🔍 チェックの流れ',
-    howValue: [
-      '1. すぐに状況カードと 🔍 リアクションを出し、最大3枚の画像を順番に読み取りますわ（1枚8名、合計24名まで）。',
-      '2. それぞれの名前を Blacklist、Watchlist、Whitelist、Trusted と照合いたしますの。',
-      '3. リスト未登録で対象になる名前には **Quick Add** が表示され、Officer がすぐ登録できますわ。',
+    verdictsName: '結果の見方',
+    verdicts: [
+      '⛔ **Blacklist** 避けましょう',
+      '⚠️ **Watchlist** 気にかけて',
+      '✅ **Whitelist** 信頼できます',
+      '🛡️ **Trusted** 確認済み',
     ],
-    listsName: '📚 4つのリスト',
-    listsValue: [
-      '⛔ **Blacklist:** 要注意のプレイヤーですわ。',
-      '⚠️ **Watchlist:** 未確定ですが気にかけておきたい方ですの。',
-      '✅ **Whitelist:** 信頼できる既知の方ですわ。',
-      '🛡️ **Trusted:** 確認済みの信頼リストで、どのリストにも追加できませんの。',
-      'Blacklist と Watchlist はご注意の合図、Whitelist と Trusted は安心の目印として表示されますわ。',
-    ],
-    scopeName: '🌐 全体とサーバー別のリスト',
-    scopeValue: [
-      '**Blacklist** の登録には2つの範囲がありますわ:',
-      '• 🌐 **Global:** わたくしを使う全サーバーで共有され、他サーバーでの登録もここに表示されますの。',
-      '• 🔒 **Server:** このサーバー内だけで見えますわ。',
-      'Whitelist、Watchlist、Trusted は常に **全体共有** ですの。新規 Blacklist の既定範囲は `/la-setup config action:set-default-scope` で設定できますわ。',
-    ],
-    cleanupName: '🧹 このチャンネルは毎日わたくしが片付けますわ',
-    cleanupValue: [
-      '毎日 **00:00 Asia/Ho_Chi_Minh (日本時間 02:00)** に、ピン留め以外のメッセージをわたくしが削除いたしますの。',
-      'ピン留めはそのまま残りますわ。削除した時は通常の案内を1件だけ残し、5分後に自動で消しますの。',
-    ],
-    cleanupDisabledName: '🛡️ このサーバーのメッセージはそのまま残しますわ',
-    cleanupDisabledValue: [
-      '自動お掃除は無効ですの。チェック依頼だけを処理し、普段のメッセージは削除いたしませんわ。',
-      'サーバー管理権限のある管理者様は `/la-setup config action:cleanup-on` で有効にできますの。',
-    ],
-    quickAddName: '⚡ Quick Add と Officer 用ツール',
-    quickAddValue: [
-      '• **Quick Add:** チェック後、Officer はドロップダウンから未登録の名前をリストへ追加できますわ。',
-      '• `/la-evidence name:<character> public:true`: 証拠を公開投稿しますの（Officer / Senior）。',
-      '• `/la-roster name:<character> deep:true`: Stronghold で同アカウントの別キャラを探しますわ（Officer / Senior）。',
-    ],
-    commandsName: '🧭 便利なコマンド',
-    commandsValue: [
-      '`/la-check image:<screenshot>`: 手動で画像をチェック',
-      '`/la-check-mode mode:daily|analysis`: ご自身の画像モードを変更（既定は Daily）',
-      '`check <name>`: このチャンネルでキャラクター名を直接チェック',
-      '`roster <name>`: このチャンネルでロスターを表示（キャラクター名は1つだけ）',
-      '`/la-roster name:<character>`: ロスターと進行度を確認',
-      '`/la-search name:<character>`: Bible で近い名前と条件検索',
-      '`/la-help`: 全コマンドのご案内を開く',
-    ],
-    footer: 'すべてのコマンド案内を見る時は /la-help をどうぞ～',
+    cleanupName: 'お掃除',
+    cleanup: '毎日 日本時間 02:00。ピン留めは残しますわ。',
+    more: 'もっと見る...',
+    footer: '全コマンド: /la-help',
   },
 
   listNotifyWelcome: {
-    title: '🔔 リスト通知 · このチャンネルは Artist が見ておりますわ',
-    description: [
-      'Blacklist、Whitelist、Watchlist が変わるたび、何が起きたか分かるカードをここへお届けいたしますの。',
-      'この案内が固定の目印ですわ。変更カードはその下に並び、整理中もピン留めメッセージはすべて守られますの。',
-    ],
-    activityName: '📣 ここへ届く内容',
-    activityValue: [
-      '• 項目の追加、編集、削除、または見つかった別キャラの追記。',
-      '• 理由、レイド、ilvl、戦闘力、追跡中キャラクター、証拠画像リンクがある時は一緒に表示しますわ。',
-      '• 変更を行った元のサーバーへ同じ通知を送り戻すことはありませんの。',
-    ],
-    scopeName: '🌐 通知の範囲',
-    scopeValue: [
-      '**全体通知** がオンの時は、他サーバーからの該当する変更も届きますわ。',
-      'このサーバーだけの項目には `サーバー内` タグが付きますの。`/la-setup config` の `notify-off` / `notify-on` で受信を切り替えられますわ。',
-    ],
-    cleanupName: '🧹 30分ごとに整理しますわ',
-    cleanupValue: [
-      'このサーバーは通知の自動お掃除がオンですの。30分ごとにピン留め以外のメッセージを片付け、この案内を出し直して5分だけお知らせを残しますわ。',
-      'ピン留めには触れませんの。履歴を長く残したい時は `notify-cleanup-off` をお使いくださいませ。',
-    ],
-    cleanupDisabledName: '🛡️ 履歴をそのまま残しますわ',
-    cleanupDisabledValue: [
-      '自動お掃除はオフですので、管理者様が手動で片付けるまで変更カードはそのまま残りますの。',
-      '30分ごとにわたくしへ整理させたい時は `/la-setup config action:notify-cleanup-on` をオンにしてくださいませ。',
-    ],
-    commandsName: '⚙️ チャンネル管理',
-    commandsValue: [
-      '`notify-cleanup`: 今すぐ片付けてピン留め案内を出し直す',
-      '`notify-cleanup-on` / `notify-cleanup-off`: 30分ごとのお掃除をオンまたはオフにする',
-      '`notify-repin`: カードを消さずに案内だけ更新する',
-      '各操作は `/la-setup config action:<action>` で使い、サーバー管理権限が必要ですの。',
-    ],
-    footer: 'Artist · この案内とすべてのピン留めはお掃除中も守られますの',
+    title: 'リストの変更はこちらに届きますわ',
+    lead: '他のサーバーで Blacklist、Whitelist、Watchlist に追加、編集、削除があると、理由と画像を添えたカードをお届けしますの。',
+    cleanupName: 'お掃除',
+    cleanup: '30分ごと。ピン留めは残しますわ。',
+    footer: '切り替えと手動のお掃除: /la-setup config',
   },
 
   help: {
-    overview: {
-      title: '📖 Lost Ark Check · ヘルプ (JP)',
-      footer: '言語変更: /la-language-switch（保存） · /la-help lang:en（一度だけ）',
-      intro: 'すべてのコマンドは `/la-` プレフィックスで始まるため、Discord の候補入力では `/la` の下にまとまりますわ。',
-      groups: [
-        {
-          name: '📡 サーバー監視',
-          lines: [
-            '`/la-status`: 監視中の Lost Ark サーバー状況を確認しますわ',
-          ],
-        },
-        {
-          name: '🔍 ロスター & 検索',
-          lines: [
-            '`/la-roster name [deep] [deep_limit]`: ロスター、進行度、リスト照合を表示しますわ。`deep:true` は Stronghold の別キャラスキャン（Officer / Senior 限定）。',
-            '`/la-search name [min_ilvl] [max_ilvl] [class]`: 条件フィルター付きで似た名前を検索しますわ',
-            '`/la-evidence name [public]`: ページ送りなしで候補から直接証拠を表示しますわ。`public:true` は Officer / Senior 限定ですの。',
-          ],
-        },
-        {
-          name: '📒 リスト管理',
-          lines: [
-            '`/la-list add type name reason raid [image] [scope]`: Blacklist / Whitelist / Watchlist に追加しますわ。範囲の global / server は Blacklist 専用ですの。すでに登録済みの場合は、**履歴に追加** で理由とレイドを新しいメモとして残せますわ（他の方が登録した項目へのメモは承認が必要ですの）。',
-            '`/la-list edit name [reason] [type] [raid] [image] [scope] [additional_names]`: 既存項目を編集しますわ。`additional_names` は非公開ロスターやギルド未所属時に手動で別キャラを追加する用ですの。',
-            '`/la-list add-form` · `/la-list edit-form name`: 入力欄を打たずにフォームで追加と編集ができますわ。リスト（Blacklist の範囲込み）とレイドをドロップダウンから選び、画像も添えられますの。Watchlist の自由なレイド名と `additional_names` はコマンド専用ですわ。',
-            '`/la-list remove name`: リストから項目を削除しますわ。Remove・Edit・Edit-form では `name` を打つと候補を探せますの。',
-            '`/la-list view type [scope]`: リストを表示しますわ（type: all/black/white/watch/trusted, scope: all/global/server）',
-          ],
-        },
-        {
-          name: '📦 リスト · Trust と一括追加',
-          lines: [
-            '`/la-list trust action name [reason]`: Trusted リスト管理（追加・削除、Officer 限定）',
-            '`/la-list enrich name [deep_limit]`: 既存項目の Stronghold を詳しく調べ、見つかった別キャラを追加しますわ（Officer / Senior 限定、約10-15分）。',
-            '`/la-list multiadd action [file]`: Excel テンプレートでまとめて追加しますわ（詳しくはドロップダウンへ）',
-          ],
-        },
-        {
-          name: '🖼️ 画像・テキストチェック',
-          lines: [
-            '`/la-check image`: スクリーンショットから名前を読み取り、すべてのリストと照合しますわ',
-            '`/la-check-mode mode:daily|analysis`: ご自身の画像モードを保存しますわ（既定は Daily）。省略で確認、`/la-check mode:analysis` は1枚だけ変更しますの。',
-            '設定済み自動チェックチャンネルの `check abcxyz`: 入力したキャラクター名を直接照合しますわ',
-            '設定済み自動チェックチャンネルの `roster abcxyz`: 入力したキャラクター名1つのロスターを確認しますわ',
-          ],
-        },
-        {
-          name: '⚙️ サーバー設定',
-          lines: [
-            '`/la-setup config action:<action>` で設定をまとめて行えますわ（サーバー管理権限が必要）:',
-            '• `show`: 設定一覧を表示 · `repin`: ピン留め以外を整理して Artist 案内を更新',
-            '• `set-auto-channel channel:#x`: 画像と `check <name>` 用チャンネル · `set-notify-channel channel:#x`',
-            '• `cleanup-on` / `cleanup-off`: このサーバーの毎日お掃除 · `notify-on` / `notify-off`: サーバー間のリスト通知',
-            '• `notify-cleanup` / `notify-repin`: 通知チャンネルのお掃除・再ピン留め · `notify-cleanup-on/off`: 30分ごとの自動整理',
-            '• `set-language`: 公開メッセージと案内カードの言語 · `set-default-scope scope:global/server`: `/la-list add` の既定範囲',
-          ],
-        },
-        {
-          name: '🌐 個人設定',
-          lines: [
-            '`/la-language-switch`: Artist の表示言語を切り替えますわ',
-          ],
-        },
-      ],
-      ownerGroup: {
-        name: '👑 オーナーサーバー限定',
+    home: {
+      title: 'LoaLogs のコマンド',
+      lead: 'メニューから選ぶと、使い方をご案内しますわ。',
+      footer: '言語変更: /la-language-switch',
+    },
+    menu: {
+      placeholder: '項目を選ぶ...',
+      homeBrief: '最初のページへ戻る',
+    },
+    groups: {
+      lookup: '調べる',
+      list: 'リスト',
+      officer: 'Officer',
+      owner: 'オーナーサーバー限定',
+    },
+    audience: {
+      officer: 'Officer、Senior 用',
+      manager: 'サーバー管理権限が必要',
+      senior: 'Senior 用',
+    },
+    pages: {
+      check: {
+        brief: '画像の名前を照合',
+        lead: 'パーティー画像の名前を読み取り、リストと照合しますわ。',
         lines: [
-          '`/la-stats`: Bot 統計を確認しますわ',
-          '`/la-reset`: 保存済みのサーバー状況を消去しますわ（次回のチェックは最初からやり直し、オンライン通知は出しませんの）',
-          '`/la-remote action [guild] [scope] [channel]`: Senior 向けリモート設定パネル (view / off / defaultscope / evidencechannel / syncimages / leave)',
-          '`/la-remote action:evidencechannel channel:#...`: 証拠画像の保管チャンネルを設定しますわ（リンク切れを防ぐためここに画像を保存しますの）',
-          '`/la-remote action:syncimages`: 古い直接リンクの画像を証拠保管庫へ移しますの。詳細はドロップダウンへ。',
-          '`/la-remote action:leave guild:<server>`: Bot オーナー向け、確認のあとサーバーから退出しますわ（保存データは残り、オーナーサーバーは保護されますの）',
-          '`/la-autolist`: Officer / Senior 向け、サポートの自動 Whitelist / Blacklist 提案を設定（オン/オフ、Brand / Atk / Identity しきい値、あと一歩の許容差）。未回答のカードは再送信',
+          'チェック用チャンネルに貼るか、`/la-check image`',
+          '1回3枚、1枚8名まで',
+          '名前だけなら `check NameOne NameTwo`',
+          '`/la-check-mode` で読み取り方を変更（既定は Daily）',
+        ],
+        know: 'どのリストにもない名前には Quick Add メニューが付きますの。',
+      },
+      roster: {
+        brief: 'ロスターとリスト照合',
+        lead: '1名のロスターを読み、リストと照合しますわ。',
+        sample: '/la-roster name:Clauseduk',
+        lines: [
+          'チェック用チャンネルなら `roster NameOne` だけで大丈夫',
+          '`deep:true` で Stronghold の別キャラも探しますの（Officer、Senior）',
         ],
       },
-    },
-    dropdown: {
-      placeholder: '詳細を見たい項目を選んでくださいませ...',
-      overview: {
-        label: 'コマンド一覧',
-        description: 'コマンド一覧へ戻る',
-        emoji: '📋',
+      search: {
+        brief: '似た名前を検索',
+        lead: 'Bible で似た名前を探しますわ。',
+        sample: '/la-search name:Clause min_ilvl:1700',
+        lines: [
+          '`min_ilvl`、`max_ilvl`、`class` で絞り込めますの',
+        ],
+      },
+      evidence: {
+        brief: '証拠画像を見る',
+        lead: 'リストにいる方の証拠画像を開きますわ。',
+        sample: '/la-evidence name:Clauseduk',
+        lines: [
+          '`public:true` でチャンネル全体に公開（Officer、Senior）',
+        ],
+      },
+      status: {
+        brief: 'サーバーの稼働状況',
+        lead: '見守っている Lost Ark サーバーの状況ですわ。',
+      },
+      list: {
+        brief: '表示、追加、編集、削除',
+        lead: 'Blacklist、Whitelist、Watchlist を見たり直したりしますわ。',
+        sample: '/la-list add type:black name:Clauseduk reason:... raid:...',
+        lines: [
+          '`view` で表示 · `remove` は名前だけ',
+          '`edit` で理由、レイド、画像を変更。`additional_names` で別キャラを追加',
+          '登録済みの名前は **履歴に追加** で理由を残せますの',
+        ],
+        know: 'サーバー限定の登録はすぐ保存。一般メンバーの Global 登録は承認待ちですわ。',
+      },
+      form: {
+        brief: 'フォームで追加、編集',
+        lead: '`add` と `edit` と同じことを、フォームでできますわ。',
+        lines: [
+          '`add-form` で追加 · `edit-form name` で編集',
+          'リストとレイドはメニューから選び、画像もその場で添付できますの',
+        ],
       },
       multiadd: {
-        label: '/la-list multiadd',
-        description: 'Excel テンプレートで複数項目をまとめて追加',
-        emoji: '📦',
+        brief: 'Excel で追加',
+        lead: '一度に30名まで追加できますわ。',
+        lines: [
+          '1. `action:template` でファイルを受け取る',
+          '2. `name`、`type`、`reason`、`raid` を記入。`logs`、`image`、`scope` は任意',
+          '3. `action:file` で送り、確認して **確定**',
+          '不備のある行は飛ばし、正しい行だけ進みますの',
+        ],
+        know: '画像はリンクで。一般メンバーの分は Senior の承認待ちですわ。',
       },
-      syncimages: {
-        label: '/la-remote syncimages',
-        description: '古い画像を保管庫へ移行（オーナー専用）',
-        emoji: '🔄',
+      scope: {
+        name: 'Global とサーバー',
+        brief: '誰に見えるか',
+        lead: '範囲が2つあるのは Blacklist だけですわ。',
+        lines: [
+          '🌐 **Global** わたくしのいる全サーバーに表示',
+          '🔒 **Server** このサーバーだけに表示',
+          'Whitelist、Watchlist、Trusted は常に Global',
+        ],
+        know: 'このサーバーの既定を変更: /la-setup config action:set-default-scope',
       },
-    },
-    sections: {
-      multiadd: {
-        title: '📦 /la-list multiadd · Excel でまとめて追加',
-        description: '1つの Excel ファイルで Blacklist / Whitelist / Watchlist に **最大30件** を一度に追加できますわ。`/la-list add` を1件ずつ打つ手間が省けますの。',
-        footer: '一括追加の詳細 · ドロップダウンで項目を切り替えられますわ',
-        fields: [
-          {
-            name: '📋 使い方（4ステップ）',
-            value: [
-              '**1.** `/la-list multiadd action:template` -> 空のテンプレートファイルが届きますわ',
-              '**2.** Excel で開き、黄色い例行を消してから最大30行を入力してくださいませ',
-              '**3.** `/la-list multiadd action:file file:<ファイル>` -> プレビューが表示されますわ',
-              '**4.** **確定** で実行、**キャンセル** で中止できますの',
-            ],
-          },
-          {
-            name: '🗂️ テンプレートの列',
-            value: [
-              '**必須:** `name`, `type`, `reason`, `raid`',
-              '**任意:** `logs`, `image`, `scope`',
-              '• `type`（プルダウン）: `black` / `white` / `watch`',
-              '• `scope`（プルダウン）: `global` / `server`（Blacklist 専用）',
-              '• `logs` と `image` は URL (`https://...`) でご入力くださいませ',
-            ],
-          },
-          {
-            name: '🛡️ 権限と承認の流れ',
-            value: [
-              '**Officer / Senior** -> 確定後すぐに処理が始まり、進捗も更新されますわ',
-              '**一般メンバー** -> **Senior 宛てに1通の DM** でまとめて届きますわ（1行ずつ連投はいたしませんの）',
-              'Senior が承認 -> 一括追加を実行し、送信元チャンネルへお知らせしますわ',
-              'Senior が却下 -> 送信元チャンネルへ却下をお知らせしますの',
-              '確定 / キャンセルを押せるのはファイルを送ったご本人だけですわ',
-            ],
-          },
-          {
-            name: '⚖️ 制限とルール',
-            value: [
-              '• 1ファイル最大 **30行** まで',
-              '• ファイル容量 <= **1 MB**、`.xlsx` 形式のみ',
-              '• 各セル **6000** 文字まで',
-              '• プレビューは **5分** で期限切れになりますわ',
-              '• `/la-list add` と同じルール（ilvl >= 1700、Trusted 除外、重複チェック）が適用されますの',
-              '• 不備のある行もプレビューに表示されますが、正しい行の妨げにはなりませんわ',
-              '• 同じファイル内の重複名（大文字・小文字区別なし）は除外されますの',
-            ],
-          },
-          {
-            name: '🧩 例外ケースの扱い',
-            value: [
-              '• **すでに登録済みの名前** -> 重複のため `スキップ` になりますわ',
-              '• **存在しない名前**（ロスターなし）-> 見つからないため `スキップ` になりますの',
-              '• **Trusted ユーザー** -> 自動で `スキップ` になりますわ（本人・同ロスター別キャラとも）',
-              '• **ilvl < 1700** -> 最低基準未満のため `スキップ` になりますの',
-              '• **一時的な通信エラー**（回線やデータベース）-> エラー内容付きで `失敗` になりますわ',
-              '• **大切:** 1行が失敗しても他の行は止まらず、最後まで処理を進めますの',
-            ],
-          },
-          {
-            name: '📎 証拠スクリーンショット',
-            value: 'Excel はシート内に埋め込んだ画像を直接読めませんの。先にスクリーンショットを Discord へ貼り、右クリック -> リンクをコピーしてから URL を `image` 列に貼ってくださいませ。',
-          },
+      officer: {
+        name: 'Officer 用',
+        brief: 'Trust、別キャラ探し',
+        lead: 'リストを正しく保つ2つのコマンドですわ。',
+        lines: [
+          '`/la-list trust` で確認済みの方を追加、削除。Trusted はどのリストにも入りませんの',
+          '`/la-list enrich` で Stronghold の別キャラを追加（10分から15分）',
+        ],
+      },
+      setup: {
+        brief: 'サーバー設定',
+        lead: '設定はすべて `action` で行いますわ。',
+        lines: [
+          '`show` 設定を表示 · `repin` お掃除して案内を再ピン留め',
+          '`set-auto-channel` 画像チェック用 · `set-notify-channel` リスト通知用',
+          '`cleanup-on` `cleanup-off` チェック用を毎日お掃除',
+          '`notify-cleanup-on` `notify-cleanup-off` 通知用を30分ごとにお掃除',
+          '`notify-cleanup` 通知用を今すぐお掃除 · `notify-repin` 案内だけ再ピン留め',
+          '`notify-on` `notify-off` 他サーバーの変更を受け取る',
+          '`set-language` 言語 · `set-default-scope` 既定の範囲',
+        ],
+      },
+      remote: {
+        brief: '遠隔設定',
+        lead: 'Bot のいるサーバーを見たり直したりしますわ。',
+        lines: [
+          '`view` で表示 · `off` でリスト通知をオフ、もう一度でオン · `defaultscope` 既定の範囲',
+          '`evidencechannel` 証拠画像の保管先。リンク切れを防ぎますの',
+          '`syncimages` で古い画像を保管先へ移動',
+          '`leave` でサーバーから退出。データは残りますわ（Bot オーナー限定）',
         ],
       },
       syncimages: {
-        title: '👑 /la-remote action:syncimages · 古い画像を保管庫へ移行',
-        description: '直接リンクのまま保存されている **古いリスト項目** の証拠画像を保管チャンネルへ移し、Discord リンクの期限切れを防ぎますわ。',
-        footer: 'オーナー専用 · 安全な画像移行',
-        fields: [
-          {
-            name: '📌 実行前の条件',
-            value: [
-              '**1.** `/la-remote action:evidencechannel channel:#...` が設定済みであること',
-              '**2.** Bot がそのチャンネルでメッセージ送信とファイル添付の権限を持っていること',
-              '**3.** Senior アカウントで実行すること（`/la-remote` は Senior 専用ですわ）',
-            ],
-          },
-          {
-            name: '🔄 1件ごとの処理の流れ（約1.2-1.5秒）',
-            value: [
-              '**1.** 保存されているリンクが Discord CDN か外部サイト（Imgur 等）かを判定しますの',
-              '**2.** Discord リンク -> ダウンロード前に有効な署名付きリンクを再取得',
-              '       外部リンク -> 更新なしでそのままダウンロード',
-              '**3.** 画像を取得して証拠保管チャンネルへ投稿しますわ',
-              '**4.** 項目の古いリンクを、保管チャンネルのメッセージ参照へ差し替えますの',
-              '**5.** まだデータベースに控えのない保管画像を MongoDB へ複製しますわ（1回最大12分、続きは再実行してくださいませ）',
-            ],
-          },
-          {
-            name: '⚠️ 実行前のご注意',
-            value: [
-              '• 数分の間に、証拠保管チャンネルへ **1件につき1メッセージ** が投稿されますの',
-              '• 100件の場合、所要時間は約2-3分で100件のメッセージが並びますわ',
-              '• 件数が多い時は保管チャンネルの通知をミュートし、人の少ない時間帯がおすすめですの',
-              '• 何度再実行しても安全ですわ。すでに移行済みの項目は自動でスキップしますの',
-            ],
-          },
-          {
-            name: '🔢 結果カウンターの見方',
-            value: [
-              '**同期済み:** 保管チャンネルへの移行と参照の差し替えが完了',
-              '**無効なリンク:** 元のファイルが消えていて復元できませんでしたの',
-              '**同期中に変更:** 実行中に別の場所から編集または移行されたためスキップ',
-              '**失敗:** 一時的な通信や権限エラー（あとから再試行できますわ）',
-              '**データベースへ複製:** 保管メッセージが消えても戻せるよう MongoDB にも控えを保存済み',
-              '**次回に残り:** 12分以内に順番が回らなかった分ですの（もう一度実行してくださいませ）',
-            ],
-          },
-          {
-            name: '🔧 トラブル時の対処',
-            value: [
-              '• `失敗 > 0` -> Railway のログをご確認のうえ、あとでもう一度お試しくださいませ',
-              '• `無効なリンク` -> 元画像を復元できませんので、項目を削除して新しい画像で登録し直すのが確実ですわ',
-              '• `同期中に変更` -> 保管チャンネルに重複投稿が残った場合は警告ログに場所が出ますの',
-              '• どの状態でも **データは失われませんわ**。スキップされた項目はそのまま残りますの',
-            ],
-          },
+        brief: '古い画像を保管庫へ',
+        lead: 'リンクのままの画像を、切れる前に保管チャンネルへ移しますわ。',
+        lines: [
+          '先に `evidencechannel` で保管先を設定',
+          '画像1枚が1通になり、100枚で2分から3分',
+          '何度実行しても大丈夫、済んだ画像は飛ばしますの',
+        ],
+        know: '1回は最大12分。残りはもう一度どうぞ。',
+      },
+      autolist: {
+        brief: 'サポートの自動提案',
+        lead: 'ログをもとに、サポートの Whitelist と Blacklist を提案しますわ。',
+        lines: [
+          'リストごとにオン、オフ',
+          'Brand、Atk、Identity のしきい値を設定',
+        ],
+        know: '返事のないカードはもう一度送りますの。',
+      },
+      stats: {
+        brief: '統計、状況の消去',
+        lead: 'Bot を見守る2つのコマンドですわ。',
+        lines: [
+          '`/la-stats` で統計を表示',
+          '`/la-reset` で保存したサーバー状況を消去。次の確認は最初からで、オンライン通知は出しませんの',
         ],
       },
     },

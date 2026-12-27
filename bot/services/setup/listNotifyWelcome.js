@@ -1,6 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 
 import GuildConfig from '../../models/GuildConfig.js';
+import { getArtistFaceUrl, withHelpIcon } from '../../models/HelpIcon.js';
 import {
   getGuildLanguage,
   getSupportedLanguages,
@@ -10,27 +11,23 @@ import { COLORS } from '../../utils/ui.js';
 import { channelLifecycleGuard } from './channelLifecycleGuard.js';
 import { createPinnedWelcomeService } from './pinnedWelcome.js';
 
-function asText(value) {
-  return Array.isArray(value) ? value.join('\n') : String(value || '');
-}
-
 /**
- * Build the notification pin with the channel's retained/cleanup instructions.
+ * The board pinned in the list-notify channel. The cleanup line is there only
+ * while the 30-minute cleanup is on.
  * @param {string} lang
  * @param {{cleanupEnabled?: boolean}} [options]
  * @returns {EmbedBuilder}
  */
 export function buildListNotifyWelcomeEmbed(lang, { cleanupEnabled = false } = {}) {
-  const cleanupKey = cleanupEnabled ? 'cleanup' : 'cleanupDisabled';
-  return new EmbedBuilder()
+  const text = t('listNotifyWelcome', lang);
+  const embed = new EmbedBuilder()
     .setColor(COLORS.info)
-    .setTitle(t('listNotifyWelcome.title', lang))
-    .setDescription(asText(t('listNotifyWelcome.description', lang)))
-    .addFields(['activity', 'scope', cleanupKey, 'commands'].map(key => ({
-      name: t(`listNotifyWelcome.${key}Name`, lang),
-      value: asText(t(`listNotifyWelcome.${key}Value`, lang)),
-    })))
-    .setFooter({ text: t('listNotifyWelcome.footer', lang) });
+    .setTitle(withHelpIcon('bell', text.title))
+    .setThumbnail(getArtistFaceUrl())
+    .setDescription(text.lead)
+    .setFooter({ text: text.footer });
+  if (cleanupEnabled) embed.addFields({ name: withHelpIcon('clean', text.cleanupName), value: text.cleanup });
+  return embed;
 }
 
 export function createListNotifyWelcomeService({

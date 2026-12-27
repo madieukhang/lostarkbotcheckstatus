@@ -1,6 +1,8 @@
 import { EmbedBuilder } from 'discord.js';
 
 import GuildConfig from '../../models/GuildConfig.js';
+import { getArtistFaceUrl, withHelpIcon } from '../../models/HelpIcon.js';
+import { buildPageMenu } from '../help/pages.js';
 import {
   getGuildLanguage,
   getSupportedLanguages,
@@ -15,27 +17,41 @@ import {
 import { createPinnedWelcomeService } from './pinnedWelcome.js';
 import { COLORS } from '../../utils/ui.js';
 
-function asText(value) {
-  return Array.isArray(value) ? value.join('\n') : String(value || '');
-}
+export const AUTO_CHECK_BOARD_MENU_ID = 'la-board:auto-check';
+const MENU_PAGES = ['check', 'list', 'scope', 'roster', 'officer'];
 
 /**
- * Build the welcome pin, keeping its field order and cleanup-state instructions.
+ * The board pinned in the auto-check channel. The cleanup line is there only
+ * while the daily cleanup is on.
  * @param {string} lang
  * @param {{cleanupEnabled?: boolean}} [options]
  * @returns {EmbedBuilder}
  */
 export function buildAutoCheckWelcomeEmbed(lang, { cleanupEnabled = false } = {}) {
-  const cleanupKey = cleanupEnabled ? 'cleanup' : 'cleanupDisabled';
-  return new EmbedBuilder()
+  const text = t('autoCheckWelcome', lang);
+  const embed = new EmbedBuilder()
     .setColor(COLORS.info)
-    .setTitle(t('autoCheckWelcome.title', lang))
-    .setDescription(asText(t('autoCheckWelcome.description', lang)))
-    .addFields(['how', 'lists', 'scope', cleanupKey, 'quickAdd', 'commands'].map(key => ({
-      name: t(`autoCheckWelcome.${key}Name`, lang),
-      value: asText(t(`autoCheckWelcome.${key}Value`, lang)),
-    })))
-    .setFooter({ text: t('autoCheckWelcome.footer', lang) });
+    .setTitle(withHelpIcon('image', text.title))
+    .setThumbnail(getArtistFaceUrl())
+    .setDescription([text.lead, ...text.examples].join('\n'))
+    .addFields({ name: withHelpIcon('shield', text.verdictsName), value: text.verdicts.join('\n') })
+    .setFooter({ text: text.footer });
+  if (cleanupEnabled) embed.addFields({ name: withHelpIcon('clean', text.cleanupName), value: text.cleanup });
+  return embed;
+}
+
+/**
+ * The "see more" menu of that board. handleBoardMenuSelect answers it.
+ * @param {string} lang
+ * @returns {import('discord.js').ActionRowBuilder[]}
+ */
+export function buildAutoCheckWelcomeComponents(lang) {
+  return [buildPageMenu({
+    customId: AUTO_CHECK_BOARD_MENU_ID,
+    placeholder: t('autoCheckWelcome.more', lang),
+    pages: MENU_PAGES,
+    lang,
+  })];
 }
 
 export function createAutoCheckWelcomeService({
@@ -95,6 +111,7 @@ export function createAutoCheckWelcomeService({
     buildWelcomeEmbed: (lang, options) => buildWelcomeEmbed(lang, {
       cleanupEnabled: Boolean(options?.cleanupEnabled),
     }),
+    buildWelcomeComponents: buildAutoCheckWelcomeComponents,
     getGuildLanguageFn,
     channelGuard,
     supportedLanguageCodes,

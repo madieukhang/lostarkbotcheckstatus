@@ -68,14 +68,8 @@ test('t resolves nested strings, arrays, objects, and fallback keys', () => {
   assert.equal(t('commands.status.description'), 'Show live server status');
   assert.equal(t('languageSwitch.title', 'vi'), '🌐 Đổi ngôn ngữ Artist');
   assert.equal(t('languageSwitch.title', 'jp'), '🌐 Artist の言語を変更');
-  assert.deepEqual(t('help.sections.multiadd.fields.0.value').slice(0, 2), [
-    '**1.** `/la-list multiadd action:template` -> Bot sends a blank template file',
-    '**2.** Open in Excel, delete the yellow example row, fill in up to 30 rows',
-  ]);
-  assert.equal(
-    t('help.sections.multiadd.fields.0').name,
-    '📋 How to use (4 steps)'
-  );
+  assert.deepEqual(t('help.pages.search.lines'), ['Narrow it down with `min_ilvl`, `max_ilvl`, `class`']);
+  assert.equal(t('help.pages.search').brief, 'find similar names');
   assert.equal(t('missing.key'), 'missing.key');
 });
 

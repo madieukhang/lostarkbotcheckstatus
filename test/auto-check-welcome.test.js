@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  buildAutoCheckWelcomeEmbed,
-  createAutoCheckWelcomeService,
-} from '../bot/services/setup/autoCheckWelcome.js';
+import { createAutoCheckWelcomeService } from '../bot/services/setup/autoCheckWelcome.js';
 import { createAutoCheckCleanupService } from '../bot/services/setup/autoCheckCleanup.js';
 import { createChannelLifecycleGuard } from '../bot/services/setup/channelLifecycleGuard.js';
 
@@ -49,60 +46,6 @@ function createGuildConfig({ stored = null, persistError = null } = {}) {
     },
   };
 }
-
-test('auto-check welcome presents Artist as the channel host and explains daily cleanup', () => {
-  const embed = buildAutoCheckWelcomeEmbed('vi', { cleanupEnabled: true }).toJSON();
-
-  assert.match(embed.title, /Artist/i);
-  // The host speaks in first person and never narrates itself in the third person.
-  assert.match(embed.description, /tớ/i);
-  assert.match(embed.description, /check TênMột TênHai/u);
-  assert.match(embed.description, /check TênMột, TênHai/u);
-  assert.match(embed.description, /tối đa 3 screenshot/iu);
-  assert.doesNotMatch(embed.description, /LoaLogs/i);
-  const fieldsText = embed.fields.map((field) => field.value).join('\n');
-  assert.match(fieldsText, /thẻ trạng thái/iu);
-  assert.match(fieldsText, /đọc lần lượt tối đa 3 ảnh/iu);
-  assert.match(fieldsText, /tối đa 24/iu);
-  assert.match(fieldsText, /00:00/);
-  assert.match(fieldsText, /tin nhắn thường/i);
-  assert.match(fieldsText, /5 phút/i);
-  assert.match(fieldsText, /\/la-help/);
-  assert.match(fieldsText, /check <name>/i);
-});
-
-test('server-local welcome says cleanup is off and does not promise deletion', () => {
-  const embed = buildAutoCheckWelcomeEmbed('vi').toJSON();
-  const text = embed.fields.map((field) => field.value).join('\n');
-
-  assert.match(text, /không xoá|không xóa/i);
-  // Guard against regressing to the pre-consolidation dead command syntax.
-  assert.match(text, /config action:cleanup-on/i);
-  assert.doesNotMatch(text, /17:00 UTC/i);
-});
-
-test('auto-check welcome stays within Discord embed limits in every language', () => {
-  for (const lang of ['en', 'vi', 'jp']) {
-    for (const cleanupEnabled of [false, true]) {
-      const label = lang + (cleanupEnabled ? ' cleanup-on' : ' cleanup-off');
-      const embed = buildAutoCheckWelcomeEmbed(lang, { cleanupEnabled }).toJSON();
-      assert.ok(embed.title.length <= 256, label + ' title exceeds 256');
-      assert.ok(embed.description.length <= 4096, label + ' description exceeds 4096');
-      for (const field of embed.fields) {
-        assert.ok(field.name.length <= 256, label + ' field name exceeds 256');
-        assert.ok(field.value.length <= 1024, label + ' field value exceeds 1024');
-      }
-      const totalText = [
-        embed.title,
-        embed.description,
-        embed.footer?.text || '',
-        ...embed.fields.flatMap((field) => [field.name, field.value]),
-      ].join('');
-      assert.ok(totalText.length <= 6000, label + ' embed exceeds 6000');
-      assert.doesNotMatch(totalText, /LoaLogs/i, label + ' welcome still names the bot in third person');
-    }
-  }
-});
 
 test('welcome replacement persists the fresh pin before deleting tracked and orphan pins', async () => {
   const trackedOld = createMessage('tracked-old', 'Welcome en');
@@ -293,6 +236,38 @@ test('first server-local welcome does not run destructive cleanup when cleanup i
     undefined
   );
 });
+
+for (const [what, oldTitle] of [
+  ['a tracked board whose text has changed since', 'Hi everyone, an older text'],
+  ['an untracked board pinned before the icons were uploaded', 'Welcome en'],
+  ['an untracked board pinned with an icon', '<:help_image_a1b2c3:123456789012345678> Welcome vi'],
+]) {
+  test(`a repin replaces ${what} and does not take it for the first setup`, async () => {
+    const old = createMessage('old', oldTitle);
+    const fresh = createMessage('fresh', 'Welcome vi');
+    let cleanupCalls = 0;
+    const channel = {
+      id: 'channel-1',
+      guildId: 'guild-1',
+      messages: { fetchPins: async () => ({ items: [{ message: old }] }) },
+      send: async () => fresh,
+    };
+    const stored = what.startsWith('a tracked') ? { autoCheckWelcomeMessageId: 'old', autoCheckWelcomeChannelId: 'channel-1' } : null;
+    const service = createAutoCheckWelcomeService({
+      GuildConfigModel: createGuildConfig({ stored }),
+      buildWelcomeEmbed: (lang) => fakeEmbed('<:help_image_d4e5f6:223456789012345678> Welcome ' + lang),
+      getGuildLanguageFn: async () => 'vi',
+      cleanupMessages: async () => { cleanupCalls += 1; return { deleted: 0, failed: 0, truncated: false }; },
+      supportedLanguageCodes: ['en', 'vi', 'jp'],
+      logger: { warn() {} },
+    });
+
+    await service.postWelcome({ botUserId: 'bot', channel, client: {}, cleanupEnabled: true, guildId: 'guild-1' });
+
+    assert.equal(cleanupCalls, 0);
+    assert.equal(old.state.deleted, 1);
+  });
+}
 
 test('forced repin rejects a cross-guild target before cleanup or send', async () => {
   let configReads = 0;

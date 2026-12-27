@@ -32,7 +32,7 @@ with screenshots (Gemini OCR) or typed names, with Stronghold-based alt detectio
 | `/la-evidence name [public]` | One listed name's evidence, with autocomplete over all three lists. Private by default; `public:true` is officer/senior only |
 | `/la-check image [mode]` | Read names from a screenshot and cross-check them; `mode` overrides your saved mode for this image |
 | `/la-check-mode [mode]` | Privately view or save your Daily/Analysis mode |
-| `/la-help` | Show all commands |
+| `/la-help` | A short page for every command, picked from a menu |
 
 ### Lists
 
@@ -75,7 +75,7 @@ The rules behind these commands are in [How lists work](#how-lists-work).
 ### Owner server
 
 `/la-stats`, `/la-remote`, `/la-reset` and `/la-autolist` are registered only in
-`OWNER_GUILD_ID` and listed in `/la-help` there. The first three also check `SENIOR_APPROVER_IDS`
+`OWNER_GUILD_ID` and have their `/la-help` pages there only. The first three also check `SENIOR_APPROVER_IDS`
 in their handlers, and `/la-autolist` checks officers and seniors: registration alone
 is not a permission.
 

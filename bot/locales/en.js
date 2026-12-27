@@ -195,313 +195,195 @@ const en = {
   },
 
   autoCheckWelcome: {
-    title: '🎨 Hi everyone~ Artist is keeping an eye on this channel',
-    description: [
-      'Drop up to 3 screenshots in one message, or type `check NameOne NameTwo` / `check NameOne, NameTwo`: I read up to 8 character names per image and cross-check them against this server\'s lists.',
-      'Type `roster NameOne` and I look up that one character\'s roster and cross-check it against the same lists.',
-      '',
-      'New here? Here is how a check works and how to read the result.',
+    title: 'Drop a screenshot, Artist checks it for you',
+    lead: 'Up to 3 party screenshots per message, or type:',
+    examples: [
+      '`check NameOne NameTwo`',
+      '-# look these names up in the lists',
+      '`roster NameOne`',
+      '-# read the roster, then check it too',
     ],
-    howName: '🔍 What happens on a check',
-    howValue: [
-      '1. I post a status card immediately, react with 🔍, then read up to 3 images one by one (8 names each, 24 total).',
-      '2. Each name is matched against the blacklist, watchlist, whitelist, and trusted records.',
-      '3. Unlisted names that look eligible get a **Quick Add** menu, so officers can file them in one click.',
+    verdictsName: 'Reading the result',
+    verdicts: [
+      '⛔ **Blacklist** stay away',
+      '⚠️ **Watchlist** keep an eye on them',
+      '✅ **Whitelist** good to go',
+      '🛡️ **Trusted** verified',
     ],
-    listsName: '📚 The four lists',
-    listsValue: [
-      '⛔ **Blacklist:** flagged players; treat with caution.',
-      '⚠️ **Watchlist:** worth keeping an eye on, not confirmed.',
-      '✅ **Whitelist:** vouched, reliable players.',
-      '🛡️ **Trusted:** verified trusted players who cannot be added to any list.',
-      'Blacklist and watchlist hits are warnings to look closely at; whitelist and trusted hits let you know the player is already vouched for.',
-    ],
-    scopeName: '🌐 Global vs server lists',
-    scopeValue: [
-      '**Blacklist** entries have two scopes:',
-      '• 🌐 **Global:** shared with every server that uses me, so a name flagged elsewhere still shows up here.',
-      '• 🔒 **Server:** visible only in this server.',
-      'Whitelist, watchlist, and trusted entries are always **global**: every server that uses me sees them. The default scope for new blacklist entries here is set with `/la-setup config action:set-default-scope`.',
-    ],
-    cleanupName: '🧹 I tidy this channel once a day',
-    cleanupValue: [
-      'At **00:00 Asia/Ho_Chi_Minh (17:00 UTC)** I delete every non-pinned message here to keep it tidy.',
-      'Pinned messages stay. If anything was removed, I leave one plain message that deletes itself after five minutes.',
-    ],
-    cleanupDisabledName: '🛡️ This server keeps its own messages',
-    cleanupDisabledValue: [
-      'Auto-cleanup is off here, so I only process check requests and never delete ordinary messages.',
-      'A Manage Server admin can turn it on with `/la-setup config action:cleanup-on`.',
-    ],
-    quickAddName: '⚡ Quick Add & officer tools',
-    quickAddValue: [
-      '• **Quick Add:** after a check, officers get a dropdown to file any unlisted name into a list.',
-      '• `/la-evidence name:<character> public:true`: post evidence publicly (officers/seniors).',
-      '• `/la-roster name:<character> deep:true`: Stronghold alt scan (officers/seniors).',
-    ],
-    commandsName: '🧭 Useful commands',
-    commandsValue: [
-      '`/la-check image:<screenshot>`: run a check manually',
-      '`/la-check-mode mode:daily|analysis`: change your image mode; defaults to Daily',
-      '`check <name>`: check a typed character name in this channel',
-      '`roster <name>`: inspect a roster; enter exactly one character name',
-      '`/la-roster name:<character>`: inspect a roster and progression',
-      '`/la-search name:<character>`: search similar names on Bible with filters',
-      '`/la-help`: open the full command guide',
-    ],
-    footer: 'Want the full command guide? Type /la-help~',
+    cleanupName: 'Cleanup',
+    cleanup: 'Every day at 00:00 (Vietnam time). Pinned messages stay.',
+    more: 'See more...',
+    footer: 'All commands: /la-help',
   },
 
   listNotifyWelcome: {
-    title: '🔔 List notifications · Artist is watching this channel',
-    description: [
-      'Whenever the blacklist, whitelist, or watchlist changes, I leave a card here so everyone can see what happened.',
-      'This guide stays pinned at the top; change cards appear below it and pinned messages stay safe during cleanup.',
-    ],
-    activityName: '📣 What appears here',
-    activityValue: [
-      '• Entries being added, edited, removed, or updated with newly found roster alts.',
-      '• Cards show the reason, raid, item level, CP, tracked rosters, and evidence link when available.',
-      '• A change is not sent back to the same server where it was made.',
-    ],
-    scopeName: '🌐 Notification scope',
-    scopeValue: [
-      'When **global notifications** are on, this channel receives matching changes from other servers.',
-      'Server-only entries carry a `Local` tag; use `notify-off` / `notify-on` in `/la-setup config` to pause or resume broadcasts.',
-    ],
-    cleanupName: '🧹 Tidied every 30 minutes',
-    cleanupValue: [
-      'This server has notify cleanup on. Every half hour I clear unpinned messages, refresh this guide, and leave a five-minute cleanup notice.',
-      'Pinned messages are untouched. Use `notify-cleanup-off` if you want to retain a longer history.',
-    ],
-    cleanupDisabledName: '🛡️ History is being retained',
-    cleanupDisabledValue: [
-      'Notify cleanup is off, so change cards remain until an admin runs a manual cleanup.',
-      'Turn on `/la-setup config action:notify-cleanup-on` if you want me to tidy this channel every 30 minutes.',
-    ],
-    commandsName: '⚙️ Channel administration',
-    commandsValue: [
-      '`notify-cleanup`: clean now and rebuild the pinned guide',
-      '`notify-cleanup-on` / `notify-cleanup-off`: enable or disable the 30-minute schedule',
-      '`notify-repin`: refresh only the guide without deleting change cards',
-      'Use each value with `/la-setup config action:<action>`; Manage Server is required.',
-    ],
-    footer: 'Artist · this guide and all pinned messages stay safe during cleanup',
+    title: 'List changes show up here',
+    lead: 'When another server adds, edits or removes someone on the blacklist, whitelist or watchlist, a card lands here with the reason and the screenshot, if there is one.',
+    cleanupName: 'Cleanup',
+    cleanup: 'Every 30 minutes. Pinned messages stay.',
+    footer: 'Switches and manual cleanup: /la-setup config',
   },
 
   help: {
-    overview: {
-      title: '📖 Lost Ark Check · Help (EN)',
-      footer: 'Switch language: /la-language-switch (persistent) · /la-help lang:vi (one-off)',
-      intro: 'All bot commands use the `/la-` prefix so Discord groups them under `/la` autocomplete.',
-      groups: [
-        {
-          name: '📡 Server Monitoring',
-          lines: [
-            '`/la-status`: Show live server status for all monitored servers',
-          ],
-        },
-        {
-          name: '🔍 Roster & Search',
-          lines: [
-            '`/la-roster name [deep] [deep_limit]`: Fetch roster, progression tracking, and list check. `deep:true` runs Stronghold alt scan (officers/seniors only).',
-            '`/la-search name [min_ilvl] [max_ilvl] [class]`: Search similar names with filters',
-            '`/la-evidence name [public]`: Look up evidence directly with autocomplete (no need to page through list view). `public:true` is officer/senior only.',
-          ],
-        },
-        {
-          name: '📒 Lists',
-          lines: [
-            '`/la-list add type name reason raid [image] [scope]`: Add to blacklist/whitelist/watchlist. Scope: global/server (blacklist only). If the character is already listed, **Add to history** saves your reason and raid as a new note on that entry; a note on an entry you did not add in this server goes to the approvers first.',
-            '`/la-list edit name [reason] [type] [raid] [image] [scope] [additional_names]`: Edit an existing entry. `additional_names` adds alts manually when a roster is hidden or has no guild.',
-            '`/la-list add-form` · `/la-list edit-form name`: The same add and edit as a form: pick the list (blacklist scope included) and the raid from dropdowns and attach a screenshot. A custom watchlist raid and `additional_names` stay on the commands.',
-            '`/la-list remove name`: Remove an entry from a list. In remove, edit, and edit-form, typing `name` searches existing list entries.',
-            '`/la-list view type [scope]`: View entries (type: all/black/white/watch/trusted, scope: all/global/server)',
-          ],
-        },
-        {
-          name: '📦 Lists · Trust & Bulk',
-          lines: [
-            '`/la-list trust action name [reason]`: Manage trusted list (add/remove, officer only)',
-            '`/la-list enrich name [deep_limit]`: Deep-scan the guild Stronghold for an existing entry and add discovered alts (officers/seniors only, about 10-15 minutes).',
-            '`/la-list multiadd action [file]`: Bulk add via an Excel template (see the dropdown for details)',
-          ],
-        },
-        {
-          name: '🖼️ Screenshot & Text Check',
-          lines: [
-            '`/la-check image`: Check names from screenshot against all lists',
-            '`/la-check-mode mode:daily|analysis`: Save your image mode (default Daily). Omit mode to view it; `/la-check mode:analysis` overrides one image.',
-            '`check abcxyz` in the configured auto-check channel: Check a typed character name',
-            '`roster abcxyz` in the configured auto-check channel: Look up the roster of one typed character name',
-          ],
-        },
-        {
-          name: '⚙️ Server Setup',
-          lines: [
-            '`/la-setup config action:<action>` runs every setup step (Manage Server only):',
-            '• `show`: full config · `repin`: clean unpinned messages and refresh the Artist guide',
-            '• `set-auto-channel channel:#x`: screenshot and `check <name>` channel · `set-notify-channel channel:#x`',
-            '• `cleanup-on` / `cleanup-off`: daily cleanup for this server · `notify-on` / `notify-off`: cross-server list notifications',
-            '• `notify-cleanup` / `notify-repin`: clean or repin notifications · `notify-cleanup-on/off`: 30-minute schedule',
-            '• `set-language`: public and pinned-guide language · `set-default-scope scope:global/server`: default `/la-list add` scope',
-          ],
-        },
-        {
-          name: '🌐 Personal',
-          lines: [
-            '`/la-language-switch`: Switch the language Artist uses with you',
-          ],
-        },
-      ],
-      ownerGroup: {
-        name: '👑 Owner Server Only',
+    home: {
+      title: 'LoaLogs commands',
+      lead: 'Pick a topic in the menu to see how it works.',
+      footer: 'Switch language: /la-language-switch',
+    },
+    menu: {
+      placeholder: 'Pick a topic...',
+      homeBrief: 'Back to the first page',
+    },
+    groups: {
+      lookup: 'Look up',
+      list: 'Lists',
+      officer: 'Officers',
+      owner: 'Owner server only',
+    },
+    audience: {
+      officer: 'For Officers and Seniors',
+      manager: 'Needs Manage Server',
+      senior: 'For Seniors',
+    },
+    pages: {
+      check: {
+        brief: 'check the names in a screenshot',
+        lead: 'Reads the names in a party screenshot and compares them with the lists.',
         lines: [
-          '`/la-stats`: Show bot usage statistics',
-          '`/la-reset`: Clear the stored server status; the next check starts over without an online alert',
-          '`/la-remote action [guild] [scope] [channel]`: Senior remote config dashboard (view / off / defaultscope / evidencechannel / syncimages / leave)',
-          '`/la-remote action:evidencechannel channel:#...`: Set the evidence archive channel (I store screenshots here so links do not expire)',
-          '`/la-remote action:syncimages`: Move old direct-link screenshots into the evidence archive. See the dropdown for details.',
-          '`/la-remote action:leave guild:<server>`: Bot owner, remove the bot from a server after a confirmation; saved data stays and the owner server is protected',
-          '`/la-autolist`: Officer/Senior, set up the support auto-whitelist and auto-blacklist: switches, Brand / Atk / Identity thresholds, near-miss max gap. A card nobody answers is sent again',
+          'Drop it in the check channel, or `/la-check image`',
+          '3 images per message, 8 names per image',
+          'Only have names? Type `check NameOne NameTwo`',
+          '`/la-check-mode` changes how images are read, Daily by default',
+        ],
+        know: 'Names on no list yet come with a Quick Add menu.',
+      },
+      roster: {
+        brief: 'roster and list check',
+        lead: 'Reads one character\'s roster and compares it with the lists.',
+        sample: '/la-roster name:Clauseduk',
+        lines: [
+          'In the check channel, `roster NameOne` is enough',
+          '`deep:true` also scans the Stronghold for alts (Officers, Seniors)',
         ],
       },
-    },
-    dropdown: {
-      placeholder: 'Pick a section for details...',
-      overview: {
-        label: 'Command list',
-        description: 'Return to the command list',
-        emoji: '📋',
+      search: {
+        brief: 'find similar names',
+        lead: 'Finds similar names on Bible.',
+        sample: '/la-search name:Clause min_ilvl:1700',
+        lines: [
+          'Narrow it down with `min_ilvl`, `max_ilvl`, `class`',
+        ],
+      },
+      evidence: {
+        brief: 'open the evidence',
+        lead: 'Opens the evidence screenshot of someone on a list.',
+        sample: '/la-evidence name:Clauseduk',
+        lines: [
+          '`public:true` posts it for the whole channel (Officers, Seniors)',
+        ],
+      },
+      status: {
+        brief: 'are the servers up?',
+        lead: 'The state of the Lost Ark servers being watched.',
+      },
+      list: {
+        brief: 'view, add, edit, remove',
+        lead: 'View and change the blacklist, whitelist and watchlist.',
+        sample: '/la-list add type:black name:Clauseduk reason:... raid:...',
+        lines: [
+          '`view` shows a list · `remove` only needs the name',
+          '`edit` changes reason, raid, image; `additional_names` adds alts',
+          'Already on a list? **Add to history** saves your reason there',
+        ],
+        know: 'Server-only entries are saved at once. Global ones from regular members wait for approval.',
+      },
+      form: {
+        brief: 'add or edit with a form',
+        lead: 'The same as `add` and `edit`, with a form instead of options.',
+        lines: [
+          '`add-form` adds · `edit-form name` edits',
+          'Pick list and raid from menus and attach the image right there',
+        ],
       },
       multiadd: {
-        label: '/la-list multiadd',
-        description: 'Bulk add multiple entries via Excel template',
-        emoji: '📦',
+        brief: 'add from Excel',
+        lead: 'Adds up to 30 people at once.',
+        lines: [
+          '1. `action:template` gives you the file',
+          '2. Fill in `name`, `type`, `reason`, `raid`; `logs`, `image`, `scope` if you have them',
+          '3. `action:file` sends it back; check the preview, then **Confirm**',
+          'Bad rows are skipped, good rows still go in',
+        ],
+        know: 'Images must be links. A regular member\'s batch waits for a Senior.',
       },
-      syncimages: {
-        label: '/la-remote syncimages',
-        description: 'Legacy image migration (owner-only)',
-        emoji: '🔄',
+      scope: {
+        name: 'Global and server',
+        brief: 'who sees which entry',
+        lead: 'Only the blacklist has two scopes.',
+        lines: [
+          '🌐 **Global** every server with me sees it',
+          '🔒 **Server** only this server sees it',
+          'Whitelist, watchlist and trusted are always global',
+        ],
+        know: 'Change this server\'s default: /la-setup config action:set-default-scope',
       },
-    },
-    sections: {
-      multiadd: {
-        title: '📦 /la-list multiadd · Bulk Add via Excel',
-        description: 'Add **up to 30 entries** at once to blacklist/whitelist/watchlist via a single Excel file, instead of running `/la-list add` one at a time.',
-        footer: 'Multiadd detail · pick the dropdown to switch sections',
-        fields: [
-          {
-            name: '📋 How to use (4 steps)',
-            value: [
-              '**1.** `/la-list multiadd action:template` -> Bot sends a blank template file',
-              '**2.** Open in Excel, delete the yellow example row, fill in up to 30 rows',
-              '**3.** `/la-list multiadd action:file file:<your file>` -> Bot shows a preview',
-              '**4.** Click **Confirm** to proceed, or **Cancel** to abort',
-            ],
-          },
-          {
-            name: '🗂️ Template columns',
-            value: [
-              '**Required:** `name`, `type`, `reason`, `raid`',
-              '**Optional:** `logs`, `image`, `scope`',
-              '• `type` (dropdown): `black` / `white` / `watch`',
-              '• `scope` (dropdown): `global` / `server` (blacklist only)',
-              '• `logs` and `image` must be URLs (`https://...`)',
-            ],
-          },
-          {
-            name: '🛡️ Permission & approval flow',
-            value: [
-              '**Officer / Senior** -> batch starts right after Confirm, with progress updates',
-              '**Regular member** -> sent to a **Senior in one DM** (no message spam per row)',
-              'Senior clicks Approve -> batch runs and I notify you in the channel you sent it from',
-              'Senior clicks Reject -> I notify you that the request was rejected',
-              'Only the person who uploaded the file can click Confirm or Cancel',
-            ],
-          },
-          {
-            name: '⚖️ Limits & rules',
-            value: [
-              '• Max **30 rows** per file',
-              '• File size <= **1 MB**, `.xlsx` only',
-              '• Up to **6000** characters per cell',
-              '• Preview expires after **5 minutes**',
-              '• Follows `/la-list add` rules: ilvl >= 1700, trusted users skipped, duplicate check',
-              '• Invalid rows show up in the preview without blocking valid ones',
-              '• Duplicate names within the same file (ignoring case) are rejected',
-            ],
-          },
-          {
-            name: '🧩 Edge cases',
-            value: [
-              '• **Already in a list** -> `Skipped` with reason `"duplicate (already in list)"`',
-              '• **Character not found** (no roster) -> `Skipped` with reason `"No roster found for..."`',
-              '• **Trusted user** -> automatically `Skipped` (direct match or alt on the same roster)',
-              '• **ilvl < 1700** -> `Skipped` with reason `"has item level X (below 1700)"`',
-              '• **Temporary error** (network or database) -> `Failed` with the error message',
-              '• **Important:** one row failing never stops other rows; the batch finishes all remaining rows',
-            ],
-          },
-          {
-            name: '📎 Evidence images',
-            value: 'Excel cannot read embedded images directly. Upload the screenshot to Discord first, right-click -> Copy Link, then paste the URL into the `image` column.',
-          },
+      officer: {
+        name: 'For officers',
+        brief: 'trust, find alts',
+        lead: 'Two commands that keep the lists right.',
+        lines: [
+          '`/la-list trust` adds or removes verified people; a trusted name cannot go on any list',
+          '`/la-list enrich` scans the Stronghold for alts, 10 to 15 minutes',
+        ],
+      },
+      setup: {
+        brief: 'server settings',
+        lead: 'Every setting is an `action`.',
+        lines: [
+          '`show` shows the settings · `repin` cleans the channel and pins the board again',
+          '`set-auto-channel` check channel · `set-notify-channel` list news channel',
+          '`cleanup-on` `cleanup-off` daily cleanup of the check channel',
+          '`notify-cleanup-on` `notify-cleanup-off` cleanup of the news channel every 30 minutes',
+          '`notify-cleanup` cleans the news channel now · `notify-repin` only pins its board again',
+          '`notify-on` `notify-off` changes made in other servers',
+          '`set-language` language · `set-default-scope` default scope',
+        ],
+      },
+      remote: {
+        brief: 'settings from afar',
+        lead: 'See and change the servers that have the bot.',
+        lines: [
+          '`view` shows them · `off` turns list news off, or back on · `defaultscope` default scope',
+          '`evidencechannel` keeps screenshots, so links never expire',
+          '`syncimages` moves old screenshots there',
+          '`leave` takes the bot out of a server, its data stays (bot owner only)',
         ],
       },
       syncimages: {
-        title: '👑 /la-remote action:syncimages · Archive old evidence images',
-        description: 'Moves **older list entries** that still store direct image URLs into the evidence archive channel, so their Discord links stop expiring.',
-        footer: 'Owner-only · safe archive transfer',
-        fields: [
-          {
-            name: '📌 Prerequisites',
-            value: [
-              '**1.** `/la-remote action:evidencechannel channel:#...` already set',
-              '**2.** Bot has `Send Messages` + `Attach Files` permission in that channel',
-              '**3.** Run from a Senior account (only Senior has `/la-remote` permission)',
-            ],
-          },
-          {
-            name: '🔄 How each entry is processed (about 1.2-1.5s each)',
-            value: [
-              '**1.** Check whether the saved link is a Discord CDN link or an external link (Imgur, etc.)',
-              '**2.** Discord link -> request a fresh signed URL before downloading',
-              '       External link -> download directly without refreshing',
-              '**3.** Download the image and upload it to the evidence archive channel',
-              '**4.** Replace the old link on the entry with the archived message link',
-              '**5.** Back up any archived images not yet saved in MongoDB (up to 12 minutes per run; run again to continue)',
-            ],
-          },
-          {
-            name: '⚠️ What to expect before running',
-            value: [
-              '• The archive channel will receive **1 new message per entry** within a few minutes',
-              '• 100 entries -> about 2-3 minutes to run and 100 messages in the archive channel',
-              '• Tip: mute the archive channel first, or run during quiet hours for large batches',
-              '• Safe to run multiple times: entries already archived are skipped automatically',
-            ],
-          },
-          {
-            name: '🔢 Result counters',
-            value: [
-              '**Synced:** moved to the archive channel with a lasting reference',
-              '**Dead URLs:** original file is gone and cannot be recovered',
-              '**Changed during sync:** entry was edited or moved while this run was working',
-              '**Failed:** temporary error (channel down, rate limit, etc.); safe to retry later',
-              '**Copied to database:** archived image now also has a backup copy in MongoDB if the message is deleted',
-              '**Left for next run:** not reached within the 12-minute time limit; run the command again',
-            ],
-          },
-          {
-            name: '🔧 Troubleshooting',
-            value: [
-              '• `Failed > 0` -> check Railway logs and run again later',
-              '• `Dead URLs` -> the image can no longer be recovered; consider removing and re-adding with a fresh screenshot',
-              '• `Changed during sync` -> if a duplicate image was posted in the archive channel, the warn log shows where',
-              '• In all cases: **no data is lost**; skipped entries stay untouched',
-            ],
-          },
+        brief: 'move old images to the archive',
+        lead: 'Moves images that are still links into the archive channel, before the links expire.',
+        lines: [
+          'Set the archive first with `evidencechannel`',
+          'Each image becomes one message there, 100 take 2 to 3 minutes',
+          'Safe to run again, moved images are skipped',
+        ],
+        know: 'A run lasts 12 minutes at most. Run it again for the rest.',
+      },
+      autolist: {
+        brief: 'support suggestions',
+        lead: 'Suggests supports for the whitelist and the blacklist from their logs.',
+        lines: [
+          'One switch for each list',
+          'Set the Brand, Atk and Identity thresholds',
+        ],
+        know: 'A card nobody answers is sent again.',
+      },
+      stats: {
+        brief: 'numbers, status reset',
+        lead: 'Two commands that look after the bot.',
+        lines: [
+          '`/la-stats` shows the numbers',
+          '`/la-reset` clears the stored server status; the next check starts over without an online alert',
         ],
       },
     },

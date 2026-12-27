@@ -2,7 +2,7 @@
  * services/discord/emoji-bootstrap.js
  *
  * Bot-startup bootstrap that mirrors PNG folders onto the bot's Discord
- * application emoji slots, in two passes run one after the other:
+ * application emoji slots, in three passes run one after the other:
  *   - `assets/class-icons/` fills `CLASS_EMOJI_MAP` (`bot/models/Class.js`)
  *     with `<:name:id>` strings keyed by class display name. Powers the
  *     class-icon prefix shown before character names in scan progress /
@@ -11,6 +11,9 @@
  *   - `assets/support-icons/` fills `SUPPORT_ICON_EMOJI_MAP`
  *     (`bot/models/SupportIcon.js`) with the buff and build icons of the
  *     `/la-autolist` panel, keyed by `SUPPORT_ICON_KEYS`.
+ *   - `assets/help-icons/` fills `HELP_ICON_EMOJI_MAP`
+ *     (`bot/models/HelpIcon.js`) with the icons of the channel boards and
+ *     the `/la-help` pages.
  *
  * Ported from sister bot RaidManage (`bot/services/emoji-bootstrap.js`)
  * to ESM. RaidManage's separate bot-expression branch is outside its scope.
@@ -35,7 +38,8 @@
  * is logged and swallowed. Bot keeps running with whatever subset of each
  * map got populated; getClassEmoji falls back to empty string for unmapped
  * classes, so render paths omit unavailable icons, and the support panel
- * uses its own fallback emoji for an unmapped icon.
+ * uses its own fallback emoji for an unmapped icon. A help icon that is not
+ * mapped is left out.
  */
 
 import fs from 'node:fs';
@@ -44,6 +48,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { CLASS_NAMES, CLASS_EMOJI_MAP } from '../../models/Class.js';
+import { HELP_ICON_EMOJI_MAP, HELP_ICON_FILE } from '../../models/HelpIcon.js';
 import { SUPPORT_ICON_EMOJI_MAP, SUPPORT_ICON_KEYS } from '../../models/SupportIcon.js';
 import { sleep as delay } from '../../utils/async.js';
 
@@ -55,6 +60,7 @@ const __dirname = path.dirname(__filename);
 // only reuses the emoji slots already on Discord.
 const CLASS_ICONS_DIR = path.resolve(__dirname, '..', '..', '..', 'assets', 'class-icons');
 const SUPPORT_ICONS_DIR = path.resolve(__dirname, '..', '..', '..', 'assets', 'support-icons');
+const HELP_ICONS_DIR = path.resolve(__dirname, '..', '..', '..', 'assets', 'help-icons');
 
 // Class IDs that share art use one uploaded emoji and map both display names
 // to the same ID, reducing application emoji slot usage.
@@ -431,6 +437,24 @@ export async function bootstrapSupportEmoji(client, { mutationDelayMs } = {}) {
   });
 }
 
+/**
+ * Bootstrap the icons of the boards and the help: mirrors
+ * `assets/help-icons/` -> HELP_ICON_EMOJI_MAP keyed by file base name.
+ *
+ * @param {import('discord.js').Client} client
+ * @param {{mutationDelayMs?: number}} [options] - pause between uploads
+ * @returns {ReturnType<typeof bootstrapEmojiFolder>}
+ */
+export async function bootstrapHelpEmoji(client, { mutationDelayMs } = {}) {
+  return bootstrapEmojiFolder(client, {
+    namespace: 'help-emoji',
+    iconsDir: HELP_ICONS_DIR,
+    emojiMap: HELP_ICON_EMOJI_MAP,
+    resolveDisplayKey: (fileBase) => (HELP_ICON_FILE.test(fileBase) ? fileBase : null),
+    mutationDelayMs,
+  });
+}
+
 export function getEmojiAssetDirs() {
-  return { classIconsDir: CLASS_ICONS_DIR, supportIconsDir: SUPPORT_ICONS_DIR };
+  return { classIconsDir: CLASS_ICONS_DIR, supportIconsDir: SUPPORT_ICONS_DIR, helpIconsDir: HELP_ICONS_DIR };
 }

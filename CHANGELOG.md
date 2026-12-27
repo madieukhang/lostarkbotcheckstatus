@@ -1,5 +1,9 @@
 # Changelog
 
+- The boards the bot pins and `/la-help` are much shorter. The check board says what to send, how to read the result and when the channel is cleaned; everything else is in its menu, which answers only the person who picks, in their language. The list-notify board is three lines and says that it shows changes made in other servers.
+- `/la-help` opens on one line per command, and every command has a short page of its own (fifteen, the last four in the owner server only) in place of one long card. Commands, boards and pages have their own icons, uploaded at startup from `assets/help-icons/`.
+- A board already pinned stays as it is until it is pinned again: `/la-setup config action:repin` and `action:notify-repin`. The bot now recognises its own board by the stored message as well as by the title, so a new text no longer reads as a first setup.
+
 - Internal: the auto-list evaluator reads raw damage rows only. RaidManage no longer sends uptimes as fractions; a page left open from before that gets its logs refused instead of judged on the old formula.
 
 - Auto-blacklist cards have six openings and seven default reasons to pick from, in all three languages, like the whitelist ones.
