@@ -172,6 +172,10 @@ export function normalizeDmMessageRefs(dmMessages) {
 
 const isActiveCooldown = (until, now) => Boolean(until && new Date(until).getTime() > now.getTime());
 
+/**
+ * Build the shared PendingApproval add payload for auto-whitelist (`white`) and
+ * auto-blacklist (`black`) first sends and resends.
+ */
 function buildAutoApprovalPayload({
   requestId,
   ownerGuildId = '',
@@ -392,6 +396,10 @@ function toAutoGates(gates) {
     }));
 }
 
+/**
+ * Build one gate-progress entry stored on `WhitelistSupAutoState` or
+ * `BlacklistSupAutoState`, with list-specific fields merged from `extra`.
+ */
 function buildIncomingGate(candidate, {
   weekKey,
   raidLabel,
