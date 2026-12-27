@@ -5,9 +5,11 @@ import path from 'node:path';
 
 import {
   bootstrapEmojiFolder,
+  bootstrapHelpEmoji,
   bootstrapSupportEmoji,
   getEmojiAssetDirs,
 } from '../bot/services/discord/emoji-bootstrap.js';
+import { HELP_ICON_EMOJI_MAP, getHelpIcon } from '../bot/models/HelpIcon.js';
 import { SUPPORT_ICON_EMOJI_MAP, SUPPORT_ICON_KEYS, getSupportIconEmoji } from '../bot/models/SupportIcon.js';
 
 test('LoaLogs emoji bootstrap resolves class icons from the repo assets folder', () => {
@@ -50,27 +52,34 @@ test('LoaLogs emoji bootstrap uploads canonical art once and reuses it for alias
   assert.equal(emojiMap.soulmaster, emojiMap.force_master);
 });
 
-test('every support icon file is a known key and is uploaded into the support icon map', async () => {
-  const { supportIconsDir } = getEmojiAssetDirs();
-  const fileBases = fs.readdirSync(supportIconsDir).map((file) => path.parse(file).name);
-  assert.ok(fileBases.includes('brand'));
-  for (const fileBase of fileBases) assert.ok(SUPPORT_ICON_KEYS.has(fileBase), `${fileBase} is a known support icon key`);
-
-  let nextId = 0;
-  const client = {
-    application: { id: 'app-1' },
-    rest: {
-      get: async () => [],
-      delete: async () => undefined,
-      post: async (_route, { body }) => ({ id: `emoji-${nextId += 1}`, name: body.name }),
-    },
-  };
-  try {
-    const result = await bootstrapSupportEmoji(client, { mutationDelayMs: 0 });
-    assert.equal(result.uploaded, fileBases.length);
-    assert.match(getSupportIconEmoji('brand'), /^<:brand_[0-9a-f]{6}:emoji-[0-9]+>$/);
-    assert.equal(getSupportIconEmoji('brand_bard'), '');
-  } finally {
-    for (const key of Object.keys(SUPPORT_ICON_EMOJI_MAP)) delete SUPPORT_ICON_EMOJI_MAP[key];
+test('every support icon file is a known support icon key', () => {
+  for (const file of fs.readdirSync(getEmojiAssetDirs().supportIconsDir)) {
+    const { name } = path.parse(file);
+    assert.ok(SUPPORT_ICON_KEYS.has(name), `${name} is a known support icon key`);
   }
 });
+
+for (const { bootstrap, folder, map, read, known, unknown } of [
+  { bootstrap: bootstrapSupportEmoji, folder: 'supportIconsDir', map: SUPPORT_ICON_EMOJI_MAP, read: getSupportIconEmoji, known: 'brand', unknown: 'brand_bard' },
+  { bootstrap: bootstrapHelpEmoji, folder: 'helpIconsDir', map: HELP_ICON_EMOJI_MAP, read: getHelpIcon, known: 'home', unknown: 'nothing' },
+]) {
+  test(`${bootstrap.name} uploads every file of its folder and fills its map`, async () => {
+    let nextId = 0;
+    const client = {
+      application: { id: 'app-1' },
+      rest: {
+        get: async () => [],
+        delete: async () => undefined,
+        post: async (_route, { body }) => ({ id: `${nextId += 1}`, name: body.name }),
+      },
+    };
+    try {
+      const result = await bootstrap(client, { mutationDelayMs: 0 });
+      assert.equal(result.uploaded, fs.readdirSync(getEmojiAssetDirs()[folder]).length);
+      assert.match(read(known), /^<:[a-z_]+_[0-9a-f]{6}:[0-9]+>$/);
+      assert.equal(read(unknown), '');
+    } finally {
+      for (const key of Object.keys(map)) delete map[key];
+    }
+  });
+}

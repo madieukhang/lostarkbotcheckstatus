@@ -110,6 +110,9 @@ test('interaction router select table supports exact and prefixed customIds', as
   const helpRoute = findCustomIdRoute(routes, 'la-help:select:vi');
   assert.ok(helpRoute);
   assert.equal(helpRoute.label, '[la-help] Select error:');
+
+  const boardRoute = findCustomIdRoute(routes, 'la-board:auto-check');
+  assert.equal(boardRoute?.label, '[auto-check board] Select error:');
 });
 
 test('interaction router command table dispatches top-level and la-list subcommands', async () => {

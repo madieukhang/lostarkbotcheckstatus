@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createAutoCheckWelcomeService } from '../bot/services/setup/autoCheckWelcome.js';
+import { AUTO_CHECK_BOARD_MENU_ID, createAutoCheckWelcomeService } from '../bot/services/setup/autoCheckWelcome.js';
 import { createAutoCheckCleanupService } from '../bot/services/setup/autoCheckCleanup.js';
 import { createChannelLifecycleGuard } from '../bot/services/setup/channelLifecycleGuard.js';
 
@@ -268,6 +268,29 @@ for (const [what, oldTitle] of [
     assert.equal(old.state.deleted, 1);
   });
 }
+
+test('the board is sent with its menu, in the server language', async () => {
+  const sent = [];
+  const channel = {
+    id: 'channel-1',
+    guildId: 'guild-1',
+    messages: { fetchPins: async () => ({ items: [] }) },
+    send: async (payload) => { sent.push(payload); return createMessage('fresh', ''); },
+  };
+  const service = createAutoCheckWelcomeService({
+    GuildConfigModel: createGuildConfig(),
+    getGuildLanguageFn: async () => 'jp',
+    logger: { warn() {} },
+  });
+
+  await service.postWelcome({ botUserId: 'bot', channel, client: {}, cleanupEnabled: false, guildId: 'guild-1' });
+
+  const [{ embeds, components }] = sent;
+  assert.match(embeds[0].toJSON().title, /Artist がお調べしますわ/);
+  const [menu] = components[0].toJSON().components;
+  assert.equal(menu.custom_id, AUTO_CHECK_BOARD_MENU_ID);
+  assert.equal(menu.placeholder, 'もっと見る...');
+});
 
 test('forced repin rejects a cross-guild target before cleanup or send', async () => {
   let configReads = 0;
