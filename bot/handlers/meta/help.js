@@ -11,7 +11,7 @@ import config from '../../config.js';
 import { connectDB } from '../../db.js';
 import UserPreference from '../../models/UserPreference.js';
 import { buildHelpEmbed, buildHelpMenu } from '../../services/help/pages.js';
-import { getUserLanguage, resolveLocale } from '../../services/i18n/index.js';
+import { getCachedUserLanguage, getUserLanguage, resolveLocale } from '../../services/i18n/index.js';
 import { deferEphemeralReply, editPayload, updatePayload } from '../../utils/interactionReplies.js';
 import { resetSelectMenu } from '../../utils/selectMenu.js';
 
@@ -43,15 +43,24 @@ export async function handleHelpSelect(interaction) {
 /**
  * A page picked on a channel board: answered to the picker alone, in the
  * picker's language. The board's menu is cleared first, since Discord sends
- * nothing when the same entry is picked twice in a row.
+ * nothing when the same entry is picked twice in a row. That answer updates
+ * the board's own message, so nothing after it may throw: the router would
+ * write its error card over the pinned board.
  * @param {import('discord.js').StringSelectMenuInteraction} interaction
  * @param {{ readLanguage?: Function }} [deps]
  */
 export async function handleBoardMenuSelect(interaction, { readLanguage = readUserLanguage } = {}) {
   await resetSelectMenu(interaction, interaction.customId);
-  const lang = await readLanguage(interaction);
-  await interaction.followUp({
-    ...helpPayload(interaction, interaction.values?.[0], lang),
-    flags: MessageFlags.Ephemeral,
-  });
+  try {
+    const lang = await readLanguage(interaction).catch((err) => {
+      console.error('[help] Language read failed for a board pick:', err?.message || err);
+      return getCachedUserLanguage(interaction.user.id);
+    });
+    await interaction.followUp({
+      ...helpPayload(interaction, interaction.values?.[0], lang),
+      flags: MessageFlags.Ephemeral,
+    });
+  } catch (err) {
+    console.error('[help] Board page not sent:', err?.message || err);
+  }
 }

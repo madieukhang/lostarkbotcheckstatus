@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { buildCommands, buildOwnerCommands } from '../bot/commands/index.js';
+import { dispatchComponentInteraction } from '../bot/app/interaction-router.js';
 import { handleBoardMenuSelect } from '../bot/handlers/meta/help.js';
 import { buildSetupActionChoices } from '../bot/handlers/setup/setupActions.js';
 import { SUPPORTED_LANGUAGES } from '../bot/locales/index.js';
@@ -75,6 +76,18 @@ test('a page for some people only says whom it is for, first of all', () => {
   }
 });
 
+test('the title of a page is written the way Discord takes the command', () => {
+  for (const [key, { command }] of Object.entries(HELP_PAGES)) {
+    for (const [, name, word] of (command ?? '').matchAll(/\/([a-z-]+)(?: ([a-z-]+(?::[a-z-]+)?))?/g)) {
+      const { options = [] } = commandsByName.get(name);
+      if (!word) continue;
+      const [option, value] = word.split(':');
+      const known = options.find((entry) => entry.name === option);
+      assert.ok(value ? known?.choices.some((choice) => choice.value === value) : known?.type === 1, `${key}: ${command}`);
+    }
+  }
+});
+
 test('every command has a place in the help, and the help names no command or option that does not exist', () => {
   for (const lang of LANGUAGES) {
     const texts = [undefined, ...PAGE_KEYS].map((key) => textOf(buildHelpEmbed(key, lang, true))).join('\n');
@@ -134,18 +147,30 @@ test('the boards mention the cleanup only while it runs', () => {
   }
 });
 
-test('a page picked on the board goes to the picker alone, in their language, and the menu is free again', async () => {
-  const [menu] = buildAutoCheckWelcomeComponents('en');
+/** A pick on the board. Every answer it gets is recorded; one named in `failing` rejects after that. */
+function pickOnBoard({ failing = [] } = {}) {
   const calls = [];
-  await handleBoardMenuSelect({
+  const answer = (name) => async (payload) => {
+    calls.push([name, payload]);
+    if (failing.includes(name)) throw new Error(`${name} failed`);
+    interaction.replied = true;
+  };
+  const interaction = {
     customId: AUTO_CHECK_BOARD_MENU_ID,
     values: ['scope'],
     guild: { id: 'some-guild' },
     user: { id: 'u1' },
-    message: { components: [menu] },
-    update: async (payload) => calls.push(['update', payload]),
-    followUp: async (payload) => calls.push(['followUp', payload]),
-  }, { readLanguage: async () => 'vi' });
+    message: { components: buildAutoCheckWelcomeComponents('en') },
+    isButton: () => false,
+    isStringSelectMenu: () => true,
+    ...Object.fromEntries(['update', 'followUp', 'editReply', 'reply'].map((name) => [name, answer(name)])),
+  };
+  return { calls, interaction };
+}
+
+test('a page picked on the board goes to the picker alone, in their language, and the menu is free again', async () => {
+  const { calls, interaction } = pickOnBoard();
+  await handleBoardMenuSelect(interaction, { readLanguage: async () => 'vi' });
 
   assert.deepEqual(calls.map(([name]) => name), ['update', 'followUp']);
   assert.ok(calls[0][1].components[0].components[0].options.every((option) => !option.default));
@@ -153,4 +178,19 @@ test('a page picked on the board goes to the picker alone, in their language, an
   assert.equal(flags, 64);
   assert.equal(embeds[0].toJSON().title, t('help.pages.scope.name', 'vi'));
   assert.equal(components[0].toJSON().components[0].custom_id, 'la-help:select:vi');
+});
+
+// The menu is answered by an update of the board itself, so an error that
+// reached the router would be written over the board for everybody.
+test('a failure after the menu is freed never reaches the pinned board', async (context) => {
+  context.mock.method(console, 'error', () => {});
+  const readLanguage = async () => { throw new Error('database away'); };
+  for (const failing of [[], ['followUp']]) {
+    const { calls, interaction } = pickOnBoard({ failing });
+    await dispatchComponentInteraction(interaction, {
+      selectRoutes: [{ exact: AUTO_CHECK_BOARD_MENU_ID, label: 'board', handle: (picked) => handleBoardMenuSelect(picked, { readLanguage }) }],
+    });
+    assert.deepEqual(calls.map(([name]) => name), ['update', 'followUp']);
+    assert.equal(calls[1][1].embeds[0].toJSON().title, t('help.pages.scope.name', 'en'));
+  }
 });

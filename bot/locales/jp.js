@@ -101,7 +101,7 @@ const jp = {
           '名前だけなら `check NameOne NameTwo`',
           '`/la-check-mode` で読み取り方を変更（既定は Daily）',
         ],
-        know: 'どのリストにもない名前には Quick Add メニューが付きますの。',
+        know: 'チェック用チャンネルでは、どのリストにもない名前に Quick Add メニューが付きますの。',
       },
       roster: {
         brief: 'ロスターとリスト照合',

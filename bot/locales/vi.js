@@ -101,7 +101,7 @@ const vi = {
           'Chỉ có tên thì nhắn `check TênMột TênHai`',
           '`/la-check-mode` đổi cách đọc ảnh, mặc định Daily',
         ],
-        know: 'Tên chưa có trong list nào thì có menu Quick Add để lưu nhanh.',
+        know: 'Trong kênh soi, tên chưa có trong list nào thì có menu Quick Add để lưu nhanh.',
       },
       roster: {
         brief: 'tra roster và list',

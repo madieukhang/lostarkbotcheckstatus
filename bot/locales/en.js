@@ -255,7 +255,7 @@ const en = {
           'Only have names? Type `check NameOne NameTwo`',
           '`/la-check-mode` changes how images are read, Daily by default',
         ],
-        know: 'Names on no list yet come with a Quick Add menu.',
+        know: 'In the check channel, names on no list yet come with a Quick Add menu.',
       },
       roster: {
         brief: 'roster and list check',

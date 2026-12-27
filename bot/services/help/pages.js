@@ -28,7 +28,7 @@ export const HELP_PAGES = Object.freeze({
   officer: { icon: 'shield', audience: 'officer' },
   setup: { icon: 'setup', command: '/la-setup config', audience: 'manager' },
   remote: { icon: 'remote', command: '/la-remote', audience: 'senior' },
-  syncimages: { icon: 'store', command: '/la-remote syncimages', audience: 'senior' },
+  syncimages: { icon: 'store', command: '/la-remote action:syncimages', audience: 'senior' },
   autolist: { icon: 'suggest', command: '/la-autolist', audience: 'officer' },
   stats: { icon: 'status', command: '/la-stats · /la-reset', audience: 'senior' },
 });
