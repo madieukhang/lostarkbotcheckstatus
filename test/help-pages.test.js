@@ -66,6 +66,15 @@ test('the first page and the menu offer every page, and the owner pages only in 
   }
 });
 
+test('a page for some people only says whom it is for, first of all', () => {
+  for (const lang of LANGUAGES) {
+    for (const [key, { audience }] of Object.entries(HELP_PAGES)) {
+      const [first] = buildHelpEmbed(key, lang, true).toJSON().description.split('\n');
+      assert.equal(first, audience ? `-# ${t(`help.audience.${audience}`, lang)}` : t(`help.pages.${key}.lead`, lang));
+    }
+  }
+});
+
 test('every command has a place in the help, and the help names no command or option that does not exist', () => {
   for (const lang of LANGUAGES) {
     const texts = [undefined, ...PAGE_KEYS].map((key) => textOf(buildHelpEmbed(key, lang, true))).join('\n');
