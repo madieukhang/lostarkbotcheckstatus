@@ -11,8 +11,6 @@ import http from 'node:http';
 
 const MIN_SECRET_LENGTH = 16;
 const MAX_BODY_BYTES = 64 * 1024;
-// Read-only monitor state for RaidManage, behind the same Bearer secret.
-const SERVER_STATUS_PATH = '/internal/server-status';
 // An oversized body is read and dropped up to this many times the limit so the
 // 413 answer still reaches the client before the socket is cut.
 const DRAIN_LIMIT_FACTOR = 16;
@@ -105,8 +103,6 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
  * @param {string} [options.host='0.0.0.0']
  * @param {Function} options.getConfig - returns current shared config
  * @param {Function} options.evaluateCandidates - processes candidate batch
- * @param {Function} [options.getServerStatus] - the monitor's server read for
- *   GET /internal/server-status; without it that path is 404
  * @param {Console} [options.log=console]
  * @param {number} [options.shutdownGraceMs=5000]
  * @returns {{ server: http.Server, ready: Promise<{ port: number }>, stop: () => Promise<void> } | null}
@@ -118,7 +114,6 @@ export function startWhitelistSupAutoHttpServer({
   getConfig,
   getBlacklistConfig = null,
   evaluateCandidates,
-  getServerStatus = null,
   log = console,
   shutdownGraceMs = DEFAULT_SHUTDOWN_GRACE_MS,
 } = {}) {
@@ -188,11 +183,6 @@ export function startWhitelistSupAutoHttpServer({
   }
 
   const internalRoutes = [
-    ...(typeof getServerStatus === 'function' ? [{
-      method: 'GET',
-      path: SERVER_STATUS_PATH,
-      handle: async (_req, res) => sendJson(res, 200, await getServerStatus()),
-    }] : []),
     {
       method: 'GET',
       path: '/internal/whitelist-sup-auto/config',
@@ -217,7 +207,7 @@ export function startWhitelistSupAutoHttpServer({
         return;
       }
 
-      if (!pathname.startsWith('/internal/whitelist-sup-auto/') && pathname !== SERVER_STATUS_PATH) {
+      if (!pathname.startsWith('/internal/whitelist-sup-auto/')) {
         sendJson(res, 404, { ok: false, error: 'not_found' });
         return;
       }

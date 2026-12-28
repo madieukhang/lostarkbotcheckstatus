@@ -1,6 +1,7 @@
 # Changelog
 
 - `/la-list multiadd` is gone, with its Excel template, its bulk approval cards and broadcasts, its `/la-help` page and the `exceljs` package (85 packages fewer in the image). People are added one at a time with `/la-list add` or its form. A bulk request that was still waiting expires by itself within 24 hours.
+- Internal: `GET /internal/server-status` is gone. Only the Chaos Gate reminder of RaidManage read it, and that reminder was removed.
 
 - The boards the bot pins and `/la-help` are much shorter. The check board says what to send, how to read the result and when the channel is cleaned; everything else is in its menu, which answers only the person who picks, in their language. The list-notify board is three lines and says that it shows changes made in other servers.
 - `/la-help` opens on one line per command, and every command has a short page of its own (fifteen, the last four in the owner server only) in place of one long card. Commands, boards and pages have their own icons, uploaded at startup from `assets/help-icons/`.
