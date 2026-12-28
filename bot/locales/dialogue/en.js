@@ -458,8 +458,6 @@ export default {
     fields: { reason: 'Reason', raid: 'Raid', edited: 'Edited', added: 'Added', itemLevel: 'ilvl', combatPower: 'CP', trackedRosters: 'Tracked rosters', newAlts: 'New alts', noted: 'Noted' },
     notAvailable: 'N/A',
     more: '... and {count} more',
-    entryOne: 'entry',
-    entryMany: 'entries',
   },
   approval: {
     titleAdd: '{icon} Add approval · {name}',

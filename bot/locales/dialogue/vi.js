@@ -384,7 +384,6 @@ export default {
     altOne: 'alt', altMany: 'alt',
     fields: { reason: 'Lý do', raid: 'Raid', edited: 'Đã sửa', added: 'Đã thêm', itemLevel: 'ilvl', combatPower: 'CP', trackedRosters: 'Danh sách roster', newAlts: 'Alt mới', noted: 'Đã ghi chú' },
     notAvailable: 'Chưa có', more: '... và {count} tên khác',
-    entryOne: 'entry', entryMany: 'entry',
   },
   approval: {
     titleAdd: '{icon} Duyệt thêm · {name}', titleEdit: '{icon} Duyệt chỉnh sửa · {name}',

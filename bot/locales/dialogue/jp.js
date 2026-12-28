@@ -360,7 +360,6 @@ export default {
     altOne: '別キャラ', altMany: '別キャラ',
     fields: { reason: '理由', raid: 'レイド', edited: '更新', added: '追加', itemLevel: 'ilvl', combatPower: 'CP', trackedRosters: '追跡中のロスター', newAlts: '新しい別キャラ', noted: '記入' },
     notAvailable: '未設定', more: '...ほか {count} 名',
-    entryOne: '件', entryMany: '件',
   },
   approval: {
     titleAdd: '{icon} 追加承認 · {name}', titleEdit: '{icon} 編集承認 · {name}',
