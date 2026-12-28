@@ -360,14 +360,14 @@ export default {
     altOne: '別キャラ', altMany: '別キャラ',
     fields: { reason: '理由', raid: 'レイド', edited: '更新', added: '追加', itemLevel: 'ilvl', combatPower: 'CP', trackedRosters: '追跡中のロスター', newAlts: '新しい別キャラ', noted: '記入' },
     notAvailable: '未設定', more: '...ほか {count} 名',
-    bulkTitle: '一括追加{local} · {count}{entryWord}', localSuffix: '（サーバー内）', entryOne: '件', entryMany: '件',
+    entryOne: '件', entryMany: '件',
   },
   approval: {
     titleAdd: '{icon} 追加承認 · {name}', titleEdit: '{icon} 編集承認 · {name}',
     heroAdd: '**{guild}** のメンバーが {name} を {list} へ追加したいそうですわ。',
     heroEdit: '**{guild}** のメンバーが {list} の {name} を編集したいそうですの。',
     scopeTag: { local: 'サーバー内', global: 'グローバル' },
-    fields: { list: 'リスト', raid: 'レイド', scope: '範囲', reason: '理由', requestedBy: '申請者', requestId: '申請 ID', server: 'サーバー', total: '合計', trackedAlts: '追跡中の別キャラ' },
+    fields: { list: 'リスト', raid: 'レイド', scope: '範囲', reason: '理由', requestedBy: '申請者', requestId: '申請 ID', server: 'サーバー', trackedAlts: '追跡中の別キャラ' },
     footer: '下のボタンで承認または却下してくださいませ。結果は申請者のチャンネルでお知らせしますわ。',
     decided: {
       title: '{title} · {outcome}',
@@ -482,7 +482,6 @@ export default {
         metrics: { brand: 'Brand', buffAtk: 'Atk', identity: 'Iden', identityZ2: 'Z2' },
       },
     },
-    bulk: { title: '一括追加の承認 · {count} 行', outcome: '内訳: {breakdown}', reviewing: '**{count}** 件を確認中ですの。', local: 'サーバー内', more: '...ほか {count} 行' },
     public: {
       title: '{list} · {decision} · {name}',
       decisions: { approved: '承認', rejected: '却下', duplicate: '未反映', failed: '保存できず', noted: '履歴に追加' },
@@ -715,37 +714,6 @@ export default {
     removed: { title: 'Trusted · 削除 · {name}', description: '**{name}** と同じロスターの別キャラは、再び管理リストへ追加可能になりましたわ。', character: 'キャラクター', reason: 'Trust の理由', since: 'Trusted 登録日', removedBy: '削除者', unknown: '不明', footer: '間違いなら `/la-list trust action:add` で登録し直せますの。' },
     already: { title: 'すでに Trusted ですの', direct: '**{name}** はすでに Trusted リストにいますわ。', via: '**{name}** はロスター **{matched}** 経由ですでに Trusted ですの。' }, blacklisted: { title: 'Blacklist 登録中のキャラクターですの', description: '**{name}** は Blacklist 項目 **{matched}** に一致しますわ。', tip: 'Trust する前に Blacklist 項目を削除してくださいませ' },
     actionAdded: '追加', actionRefreshed: '更新', actionKept: 'ロスター維持', success: { title: 'Trusted · {action} · {name}', description: '**{name}** と同じロスターの別キャラは、これから Blacklist / Whitelist / Watchlist へ追加できませんの。', character: 'キャラクター', reason: '理由', addedBy: '追加者', refreshedBy: '更新者', onlyCharacter: 'この Trusted 項目は現在このキャラクターだけを紐づけておりますわ。', trackedAlts: '追跡中の別キャラ', rosterKept: { title: 'ロスターは更新されていませんわ', description: 'lostark.bible がこのロスターを返しませんでした（非公開か、見つからないか、サイトが応答しませんでしたの）。保存済みの Trusted 別キャラはそのまま残しましたわ。後でもう一度実行して更新してくださいませ。' }, footer: '`/la-list view type:trusted` で Trusted ロスターを確認できますの。' },
-  },
-  multiadd: {
-    template: {
-      attachmentDescription: 'LoaLogs 一括追加テンプレート', title: '一括追加テンプレート', description: '最大 **{count}行** を入力し、次のコマンドで送信してくださいませ:\n`/la-list multiadd action:file file:<ファイル.xlsx>`',
-      required: '必須列', optional: '任意列', tips: 'ご利用前のご注意', tipsValue: '• `type` と `scope` 列は **プルダウン** を使ってくださいませ。\n• 送信前に黄色い **例行** を消してくださいませ。\n• *Instructions* シートに詳しい案内がありますわ。\n• 証拠画像は先に Discord へ貼り、そのリンクを貼ってくださいませ。', footer: '最大 {count}行 · 1 MB まで · .xlsx のみ',
-    },
-    attachment: { required: '`action:file` で `.xlsx` ファイルを添付してくださいませ。', wrongType: 'ファイルは `.xlsx` 形式が必要ですの (`{name}` を受信)。', tooLarge: 'ファイルは {size} KB ですわ。上限は 1 MB ですの。', httpFailed: 'アップロードは HTTP {status} を返しましたの。', networkFailed: 'ダウンロード中に通信エラーが起きましたの: `{error}`' },
-    errors: {
-      template: { title: 'テンプレートを作れませんでしたの', description: '一括追加テンプレートを用意できませんでしたわ。' }, invalidAttachment: 'その添付ファイルは使えませんの', download: 'ダウンロード失敗',
-      parse: { title: '表を読めませんでしたの', description: 'お送りいただいたファイルの内容を読み取れませんでしたわ。', tip: '元の .xlsx テンプレートでもう一度お試しくださいませ' },
-      noRows: { title: '有効な行がありませんの', empty: '表が空か、データ行がありませんわ。', tip: '上のエラーを直してからもう一度送信してくださいませ' },
-    },
-    preview: {
-      title: '一括追加プレビュー · {count} {rowWord}', rowOne: '行', rowMany: '行', more: '...ほか {count} 行', withErrors: '**{valid}** {validWord} 有効 · **{errors}** {errorWord} (詳細は下)', ready: '**{count}** {rowWord} を追加できますわ', errorOne: '件のエラー', errorMany: '件のエラー', validationErrors: '入力チェックエラー ({count})', sessionFooter: '5分で期限切れ · 送ったご本人だけが確定できますわ',
-    },
-    confirm: {
-      expired: { title: 'プレビューの期限が切れましたの', description: '一括追加プレビューは期限切れ、または処理済みですわ。', tip: '/la-list multiadd action:file で送り直してくださいませ' },
-      notYours: { title: 'あなたのファイルではありませんの', description: '表を送信したご本人だけが操作できますわ。' }, cancelled: { title: '一括追加を取り消しましたわ', description: '項目は追加しておりませんの。' },
-      processing: { title: '{count} 行を処理中ですの', description: 'この一括追加を準備しておりますわ。少々お待ちくださいませ。', tip: '最大 {seconds} 秒ほどかかりますの。何も押さなくて大丈夫ですわ' },
-      progress: { title: '{total} 行を追加中ですの', description: '**{current}/{total}** 行まで完了ですわ。', tip: '最大 {seconds} 秒ほどかかりますの。何も押さなくて大丈夫ですわ' },
-      routing: { title: '承認先が未設定ですの', description: 'Senior の承認先 ID がまだ設定されておりませんわ。', tip: 'SENIOR_APPROVER_IDS を設定して LoaLogs を再起動後、送り直してくださいませ' },
-      delivery: { title: 'その一括のお願いが届きませんでしたの', description: '一括承認のお願いを届けられませんでしたわ。', tip: '項目は追加されておりませんの。再試行するか Senior にご連絡くださいませ' },
-      awaiting: { title: '一括追加 · Senior 承認待ち', description: '**{count}行** の一括追加を Senior に送りましたわ。\n\n結果はこのチャンネルでお知らせしますの。', footer: 'Request ID: {id}' },
-      requestFailed: { title: '承認依頼を作れませんでしたの', description: '一括承認依頼の作成に失敗しましたので、項目は追加されておりませんの。', tip: 'もう一度お送りいただき、続く場合は Senior にご連絡くださいませ' },
-    },
-    approval: {
-      rejectedTitle: '一括追加 · 却下 · {count} 行', rejectedDescription: '<@{user}> が一括追加依頼を却下しましたわ。', rowsDiscarded: '破棄した行', rejectedFooter: '一括承認完了 · 依頼を閉じましたの · データベース変更なし', publicRejected: { title: '一括追加は却下されましたわ', description: 'Senior がこの **{count}行** の一括追加を却下したため、リストは変わっておりませんの。' }, processing: { title: '承認済み、{count} 行を追加中ですの', description: 'この一括追加をリストに書き込んでおりますわ…' }, approvedBy: '承認者', publicApproved: { title: '一括追加が承認されましたわ', description: 'Senior がこの一括追加を承認しましたの。結果は下のカードをご覧くださいませ。' },
-    },
-    summary: {
-      title: '一括追加完了 · {added}/{total}', none: '処理された行はありませんの。', headline: '**{total}** 行中 **{added}** 行を追加しましたわ ({rate}%)', footer: '{user} が送信 · /la-list view で確認', added: '追加 ({count})', skipped: 'スキップ ({count})', retryable: '再試行待ち ({count})', retryHint: 'lostark.bible が一時的に応答しなかったため、これらの行は保留しておりますわ。復旧後に再試行を押してくださいませ。', failed: '失敗 ({count})', imageFailed: '証拠画像の保管に失敗 ({count})', imageLegacy: '項目は追加できましたが、これらの画像は一時リンクのままのため約24時間後に期限切れになる可能性がありますわ。', more: '...ほか {count} 件',
-    },
   },
   syncImages: {
     progressTitle: '画像同期 · 実行中', progressDescription: '**{current}/{total}** 件を処理中ですわ…',

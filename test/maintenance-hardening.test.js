@@ -6,8 +6,6 @@ import { formatResultLine } from '../bot/services/list-check/format.js';
 import { buildBroadcastEvidenceButton } from '../bot/handlers/list/evidence/broadcastButton.js';
 import { buildNoteHistoryPayload } from '../bot/handlers/list/notes/historyView.js';
 import { formatNoteDate } from '../bot/handlers/list/notes/entryNotes.js';
-import { validateMultiaddRow } from '../bot/services/multiadd/parser.js';
-import { normalizeNameKey } from '../bot/utils/names.js';
 import { createApprovalServices } from '../bot/handlers/list/services/approvals.js';
 
 test('chooseCanonicalSuggestion recovers bidirectional l/1<->i and 0<->o lookalikes and rejects collisions', () => {
@@ -71,24 +69,6 @@ test('formatNoteDate falls back safely on unknown language or invalid date value
   const formatted = formatNoteDate(new Date('2026-12-15T12:00:00Z'), 'zz');
   assert.equal(typeof formatted, 'string');
   assert.notEqual(formatted, 'N/A');
-});
-
-test('validateMultiaddRow dedupes canonically equivalent Unicode character names', () => {
-  const seenNames = new Set([normalizeNameKey('Zo\u00eb')]);
-  const res = validateMultiaddRow(
-    {
-      rowNum: 3,
-      name: 'Zoe\u0308',
-      type: 'black',
-      raid: 'Kazeros Hard',
-      reason: 'duplicate unicode form',
-      scope: 'global',
-      image: '',
-      logs: '',
-    },
-    { acceptedCount: 1, seenNames }
-  );
-  assert.match(res.error || '', /duplicate name/i);
 });
 
 test('sendListAddApprovalToApprovers invokes beforeDeliver strictly before sending DMs and sends zero DMs on DB error', async () => {

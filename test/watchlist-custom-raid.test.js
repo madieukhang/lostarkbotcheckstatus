@@ -6,7 +6,6 @@ process.env.CHANNEL_ID = 'test';
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/test';
 
 import { buildCommands } from '../bot/commands/index.js';
-import { buildMultiaddTemplate } from '../bot/services/multiadd/template.js';
 import {
   getRaidAutocompleteChoices,
   getSelectableRaidValues,
@@ -130,18 +129,12 @@ test('Belgardin Nor, Hard and NM are offered right after Horizon', () => {
   assert.equal(resolveRaidLabel('  belgardin nm  '), 'Belgardin NM');
 });
 
-test('Other is the last raid choice on every list and every add path', async () => {
+test('Other is the last raid choice on every list', () => {
   assert.equal(getSelectableRaidValues().at(-1), 'Other');
   assert.deepEqual(getRaidAutocompleteChoices('oth'), [{ name: 'Other', value: 'Other' }]);
   for (const type of ['black', 'white', 'watch']) {
     assert.equal(resolveListAddRaidLabel(type, '  other  '), 'Other', type);
   }
-
-  const ExcelJS = (await import('exceljs')).default;
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await buildMultiaddTemplate());
-  const formula = workbook.getWorksheet('Entries').getCell('D9').dataValidation.formulae[0];
-  assert.match(formula, /,Other"$/);
 });
 
 test('Brel autocomplete hides at the cutoff but keeps the selected storage label', () => {
@@ -159,25 +152,6 @@ test('Brel autocomplete hides at the cutoff but keeps the selected storage label
     }),
     [],
   );
-});
-
-test('multiadd raid dropdown follows the same retired and limited choice policy', async () => {
-  const ExcelJS = (await import('exceljs')).default;
-  const readRaidFormula = async (now) => {
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(await buildMultiaddTemplate({ now }));
-    return workbook.getWorksheet('Entries').getCell('D9').dataValidation.formulae[0];
-  };
-
-  const beforeCutoff = await readRaidFormula('2026-09-01T16:59:59.999Z');
-  assert.match(beforeCutoff, /Guardian Raid/);
-  assert.match(beforeCutoff, /Brel Extreme \(Limited\)/);
-  assert.doesNotMatch(beforeCutoff, /Mordum Hard/);
-
-  const atCutoff = await readRaidFormula('2026-09-01T17:00:00.000Z');
-  assert.match(atCutoff, /Guardian Raid/);
-  assert.doesNotMatch(atCutoff, /Brel Extreme \(Limited\)/);
-  assert.doesNotMatch(atCutoff, /Mordum Hard/);
 });
 
 test('watchlist raid autocomplete offers the typed custom label plus canonical matches', () => {

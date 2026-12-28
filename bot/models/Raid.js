@@ -7,19 +7,19 @@ import { cutText } from '../utils/textCut.js';
 
 const RAID_CATALOG = [
   // Normal raids are retired from new selections now that their solo modes
-  // cover the common use case. Keep the values for existing entries and old
-  // multiadd workbooks, just like other archived choices below.
+  // cover the common use case. Keep the values for existing entries, just like
+  // other archived choices below.
   { value: 'Act4 Nor', selectable: false },
   // Act 4 is retired from new selections as a whole; its values stay for
-  // existing entries and older multiadd workbooks.
+  // existing entries.
   { value: 'Act4 Hard', selectable: false },
   { value: 'Kazeros Nor', selectable: false },
   { value: 'Kazeros Hard' },
   // Mordum is retired from new selections but remains a recognized stored
-  // value for existing entries and older multiadd workbooks.
+  // value for existing entries.
   { value: 'Mordum Hard', selectable: false },
-  // `aliases` are former spellings ("Secra") that older multiadd workbooks and
-  // typed names may still carry; they resolve to the current value.
+  // `aliases` are former spellings ("Secra") that typed names may still carry;
+  // they resolve to the current value.
   { value: 'Serca Nor', selectable: false, aliases: ['Secra Nor'] },
   { value: 'Serca Hard', aliases: ['Secra Hard'] },
   { value: 'Serca NM', aliases: ['Secra NM'] },
@@ -27,7 +27,7 @@ const RAID_CATALOG = [
   // Nor/Hard/NM difficulties · mirrors the RaidManage catalog's
   // Horizon Level 1/2/3. Newest permanent content sorts last like in-game.
   // Lv1 and Lv2 are retired from new selections; their values stay for
-  // existing entries and older multiadd workbooks.
+  // existing entries.
   { value: 'Horizon Lv1', selectable: false },
   { value: 'Horizon Lv2', selectable: false },
   { value: 'Horizon Lv3' },
@@ -55,26 +55,6 @@ for (const raid of RAID_CATALOG) {
   }
 }
 
-const RAID_VALUE_BY_ALIAS = new Map(
-  RAID_CATALOG.flatMap((raid) => (raid.aliases || []).map((alias) => [alias, raid.value])),
-);
-
-/**
- * The value to store for an exact raid value: a former spelling becomes its
- * current value, anything else is returned unchanged.
- * @param {string} value
- * @returns {string}
- */
-export function currentRaidValue(value) {
-  return RAID_VALUE_BY_ALIAS.get(value) ?? value;
-}
-
-/**
- * Every canonical value that may already exist in storage. This intentionally
- * includes retired/expired raids; use getRaidAutocompleteChoices() for new selections.
- */
-export const RAIDS = RAID_CATALOG.map(({ value }) => value);
-
 function isRaidSelectable(raid, now) {
   if (raid.selectable === false) return false;
   if (!raid.selectableUntil) return true;
@@ -86,8 +66,7 @@ function getSelectableRaids({ now = new Date() } = {}) {
 }
 
 /**
- * Values suitable for selectors that cannot separate option name from value
- * (for example Excel data validation dropdowns).
+ * Values suitable for selectors that cannot separate option name from value.
  * @param {{now?: Date|string|number}} [options]
  * @returns {string[]}
  */

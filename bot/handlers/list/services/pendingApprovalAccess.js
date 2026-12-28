@@ -18,18 +18,12 @@ export async function resolvePendingApprovalAccess({
   PendingApprovalModel,
   requestId,
   approverId,
-  filters = {},
 }) {
   if (!PendingApprovalModel) {
     throw new TypeError('resolvePendingApprovalAccess requires PendingApprovalModel');
   }
 
-  const requestFilter = { ...filters, requestId };
-  const authorizedFilter = {
-    ...requestFilter,
-    approverIds: approverId,
-  };
-  const payload = await PendingApprovalModel.findOne(authorizedFilter).lean();
+  const payload = await PendingApprovalModel.findOne({ requestId, approverIds: approverId }).lean();
 
   if (payload) {
     return {
@@ -38,7 +32,7 @@ export async function resolvePendingApprovalAccess({
     };
   }
 
-  const stillExists = await PendingApprovalModel.exists(requestFilter);
+  const stillExists = await PendingApprovalModel.exists({ requestId });
   return {
     status: stillExists
       ? PENDING_APPROVAL_ACCESS.notAuthorized
@@ -54,7 +48,7 @@ export async function resolvePendingApprovalAccess({
  * returned claim (assertOwned/complete/release) so an approval interrupted
  * after some writes is recognized instead of re-applied.
  * @param {object} options - resolvePendingApprovalAccess options
- *   (PendingApprovalModel, requestId, approverId, filters) plus:
+ *   (PendingApprovalModel, requestId, approverId) plus:
  * @param {object} options.interaction - button interaction; the part of its
  *   custom id before `:` names the decision.
  * @param {Function} [options.now=Date.now] - test clock.
@@ -67,13 +61,13 @@ export async function resolvePendingApprovalAccess({
 export async function claimApproval({
   interaction, now = Date.now, leaseMs = APPROVAL_LEASE_MS, renewIntervalMs = 60_000, ...options
 }) {
-  const { PendingApprovalModel, requestId, approverId, filters = {} } = options;
+  const { PendingApprovalModel, requestId, approverId } = options;
   const action = interaction.customId.split(':')[0];
   const token = randomUUID();
   // The conditional claim checks recipient access and lease state together.
   // Only unsuccessful claims need another read to explain the denial.
   const payload = await PendingApprovalModel.findOneAndUpdate({
-    ...filters, requestId, approverIds: approverId,
+    requestId, approverIds: approverId,
     processingAction: { $in: [null, '', action] },
     $or: [{ processingUntil: null }, { processingUntil: { $lte: new Date(now()) } }],
   }, { $set: {

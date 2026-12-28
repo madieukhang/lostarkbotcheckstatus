@@ -10,17 +10,16 @@
 import { ActionRowBuilder } from 'discord.js';
 import GuildConfig from '../../../models/GuildConfig.js';
 import RosterSnapshot from '../../../models/RosterSnapshot.js';
-import { getClassEmoji, getClassName } from '../../../models/Class.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../../models/collation.js';
 import { buildRosterCharacters } from '../../../services/roster/buildRosterCharacters.js';
 import { normalizeCombatScore } from '../../../services/roster/parsers.js';
 import { upsertRosterSnapshots } from '../../../services/roster/rosterSnapshots.js';
 import { getGuildLanguage, t } from '../../../services/i18n/index.js';
-import { COLORS, padInlineRow, relativeTime } from '../../../utils/ui.js';
+import { padInlineRow, relativeTime } from '../../../utils/ui.js';
 import { createArtistEmbed } from '../../../utils/artistVoice.js';
 import { mapWithConcurrency } from '../../../utils/async.js';
 import { normalizeNameKey } from '../../../utils/names.js';
-import { codeSpanText, escapeLinkBrackets, storedText } from '../../../utils/discordText.js';
+import { codeSpanText, escapeLinkBrackets } from '../../../utils/discordText.js';
 import {
   buildAutoGatesBuffField,
   buildSupportDeathsField,
@@ -28,7 +27,6 @@ import {
   formatListEditSummary,
   getListContext,
   autoProposalKind,
-  listTypeIcon,
 } from '../helpers.js';
 import { createBroadcastChannelResolver } from './broadcastChannels.js';
 import { buildListEntryReasonField, buildMarkedInlineField } from '../entryCardFields.js';
@@ -425,7 +423,6 @@ export async function sendEmbedToChannels({
  *   change embed.
  * @returns {{
  *   broadcastListChange: Function,
- *   broadcastBulkAdd: Function,
  * }}
  */
 export function createBroadcastServices({ client }) {
@@ -504,108 +501,7 @@ export function createBroadcastServices({ client }) {
     });
   }
 
-  async function broadcastBulkAdd(addedResults, meta) {
-    if (!addedResults || addedResults.length === 0) return;
-
-    const globalEntries = addedResults.filter((r) => r.entry?.scope !== 'server');
-    const serverEntries = addedResults.filter((r) => r.entry?.scope === 'server');
-
-    // Snapshot enrichment for the bulk preview line: one query for all
-    // names in the batch instead of N. When snapshot data is present,
-    // each row picks up a class-icon prefix;
-    // names without a snapshot fall back to the bare name + reason.
-    const allBulkNames = addedResults.map((r) => r.entry?.name || r.name).filter(Boolean);
-    let snapshotMap = new Map();
-    if (allBulkNames.length > 0) {
-      try {
-        const snaps = await RosterSnapshot.find({ name: { $in: allBulkNames } })
-          .collation(CASE_INSENSITIVE_COLLATION)
-          .lean();
-        snapshotMap = new Map(snaps.map((snapshot) => [normalizeNameKey(snapshot.name), snapshot]));
-      } catch (err) {
-        console.warn('[list] Snapshot lookup for bulk broadcast failed (non-fatal):', err.message);
-      }
-    }
-
-    const renderBulkLine = (i, type, r) => {
-      const name = r.entry?.name || r.name;
-      const snap = snapshotMap.get(normalizeNameKey(name));
-      const cls = snap?.classId ? getClassName(snap.classId) : '';
-      const classPrefix = cls ? `${getClassEmoji(cls) || cls} ` : '';
-      const reasonShort = storedText(r.entry?.reason, 60);
-      return `${i + 1}. ${listTypeIcon(type)} ${classPrefix}**${escapeLinkBrackets(name)}** · ${reasonShort}`;
-    };
-
-    const buildBulkEmbed = (entries, isLocal, lang) => {
-      const grouped = { black: [], white: [], watch: [] };
-      for (const r of entries) {
-        const type = r.type || r.entry?.type || 'black';
-        if (grouped[type]) grouped[type].push(r);
-      }
-
-      const embed = createArtistEmbed()
-        .setTitle(`📢 ${t('dialogue.broadcast.bulkTitle', lang, {
-          local: isLocal ? t('dialogue.broadcast.localSuffix', lang) : '',
-          count: entries.length,
-          entryWord: t(`dialogue.broadcast.${entries.length === 1 ? 'entryOne' : 'entryMany'}`, lang),
-        })}`)
-        .setColor(COLORS.info)
-        .setTimestamp(new Date());
-
-      for (const listType of ['black', 'white', 'watch']) {
-        if (grouped[listType].length === 0) continue;
-        const lines = grouped[listType]
-          .slice(0, 15)
-          .map((r, i) => renderBulkLine(i, listType, r))
-          .join('\n');
-        const suffix = grouped[listType].length > 15
-          ? `\n*${t('dialogue.broadcast.more', lang, { count: grouped[listType].length - 15 })}*`
-          : '';
-        embed.addFields({
-          name: `${t(`dialogue.broadcast.list.${listType}`, lang)} (${grouped[listType].length})`,
-          value: (lines + suffix).slice(0, 1024),
-        });
-      }
-
-      return embed;
-    };
-
-    const originGuildId = meta.guildId || '';
-
-    const deliveryRoutes = [
-      {
-        entries: globalEntries,
-        onlyOwner: false,
-        isLocal: false,
-        logLabel: '[multiadd] Bulk broadcast',
-      },
-      {
-        entries: serverEntries,
-        onlyOwner: true,
-        isLocal: true,
-        logLabel: '[multiadd] Bulk local broadcast',
-      },
-    ];
-
-    for (const { entries, onlyOwner, isLocal, logLabel } of deliveryRoutes) {
-      if (entries.length === 0) continue;
-      const channelIds = await resolveBroadcastChannels(originGuildId, { onlyOwner });
-      if (channelIds.size === 0) continue;
-
-      await sendEmbedToChannels({
-        client,
-        channelIds,
-        buildPayload: async ({ channel }) => {
-          const lang = await getGuildLanguage(channel.guild?.id, { GuildConfigModel: GuildConfig });
-          return { embeds: [buildBulkEmbed(entries, isLocal, lang)] };
-        },
-        logLabel,
-      });
-    }
-  }
-
   return {
     broadcastListChange,
-    broadcastBulkAdd,
   };
 }

@@ -488,7 +488,6 @@ function dispatchListAddBroadcast({
   rosterCharacters,
   broadcastListChange,
 }) {
-  if (payload.skipBroadcast) return;
   broadcastListChange('added', entry, payload, {
     onlyOwner: entryScope.scope === 'server',
     displayUrl: freshDisplayUrl,
@@ -524,9 +523,6 @@ async function buildSuccessfulAddResult({
   broadcastListChange,
 }) {
   const content = `✅ ${t('dialogue.listAdd.success.content', lang, { name: entry.name, list: labelCap })}`;
-  if (payload.skipEmbedRender && payload.skipBroadcast) {
-    return { ok: true, entry, content, embeds: [], components: [] };
-  }
   const embed = buildListAddSuccessEmbed({
     payload,
     entry,
@@ -659,8 +655,7 @@ export function createListAddExecutor({ client, broadcastListChange }) {
       return buildDuplicateResult(raced);
     }
 
-    const skipRender = Boolean(payload.skipEmbedRender && payload.skipBroadcast);
-    const hiddenRosterMeta = !skipRender && roster.rosterVisibility === 'hidden'
+    const hiddenRosterMeta = roster.rosterVisibility === 'hidden'
       ? (roster.targetMeta ?? await fetchCharacterMeta(name))
       : null;
 

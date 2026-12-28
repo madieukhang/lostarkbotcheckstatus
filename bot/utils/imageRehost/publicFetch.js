@@ -7,13 +7,13 @@
 import dns from 'node:dns';
 import net from 'node:net';
 
-// Multiadd rows can name any image host, so a stalled server must not hold
-// the confirm flow open.
+// An image link can name any host, so a stalled server must not hold the
+// calling flow open.
 export const REHOST_DOWNLOAD_TIMEOUT_MS = 30_000;
 const REHOST_MAX_REDIRECTS = 3;
 
-// Multiadd rows carry member-typed URLs, so the download must not reach the
-// bot's own network: loopback, private, link-local, shared (CGNAT),
+// An image link may have been typed by a member, so the download must not reach
+// the bot's own network: loopback, private, link-local, shared (CGNAT),
 // benchmark, multicast and reserved ranges. BlockList also matches
 // IPv4-mapped IPv6 forms such as ::ffff:127.0.0.1. The IPv6 forms that embed
 // or translate to an IPv4 address (IPv4-compatible, NAT64, 6to4, Teredo) and
@@ -28,9 +28,9 @@ for (const [prefix, bits] of [
   ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
 ]) NON_PUBLIC_ADDRESSES.addSubnet(prefix, bits, 'ipv6');
 
-// A refusal can reach a channel through the multiadd summary, so a host that
-// does not resolve gets the same text as an internal one; otherwise the reply
-// would tell which internal names exist. The detail goes to the log only.
+// A refusal can be shown to a member, so a host that does not resolve gets the
+// same text as an internal one; otherwise the reply would tell which internal
+// names exist. The detail goes to the log only.
 const NOT_PUBLIC = 'not a public address';
 
 // Why a URL may not be downloaded, or '' when its host resolves only to

@@ -34,7 +34,6 @@ test('approval claim authorizes atomically without a redundant payload read', as
       findOneAndUpdate: (filter, _update, options) => ({ lean: async () => {
         assert.equal(filter.approverIds, 'a');
         assert.equal(filter.requestId, 'req');
-        assert.equal(filter.action, 'bulk');
         assert.ok(filter.$or);
         assert.deepEqual(filter.processingAction.$in, [null, '', 'approve']);
         assert.deepEqual(options, { returnDocument: 'after' });
@@ -42,7 +41,7 @@ test('approval claim authorizes atomically without a redundant payload read', as
       } }),
       updateOne: async () => ({ matchedCount: 1 }),
     },
-    requestId: 'req', approverId: 'a', filters: { action: 'bulk' }, renewIntervalMs: 0,
+    requestId: 'req', approverId: 'a', renewIntervalMs: 0,
   });
   assert.equal(result.status, PENDING_APPROVAL_ACCESS.authorized);
   await result.claim.release();
@@ -75,7 +74,6 @@ test('pending approval access returns an authorized payload without probing exis
     PendingApprovalModel,
     requestId: 'req-1',
     approverId: 'user-1',
-    filters: { action: 'bulk' },
   });
 
   assert.deepEqual(result, {
@@ -83,7 +81,6 @@ test('pending approval access returns an authorized payload without probing exis
     payload,
   });
   assert.deepEqual(PendingApprovalModel.calls.findOne[0], {
-    action: 'bulk',
     requestId: 'req-1',
     approverIds: 'user-1',
   });
@@ -106,14 +103,13 @@ test('pending approval access distinguishes another approver from expiry', async
   assert.deepEqual(PendingApprovalModel.calls.exists[0], { requestId: 'req-2' });
 });
 
-test('pending approval access scopes bulk reads and reports expiry', async () => {
+test('pending approval access reports expiry', async () => {
   const PendingApprovalModel = makePendingApprovalStub();
 
   const result = await resolvePendingApprovalAccess({
     PendingApprovalModel,
     requestId: 'req-3',
     approverId: 'user-3',
-    filters: { action: 'bulk' },
   });
 
   assert.deepEqual(result, {
@@ -121,7 +117,6 @@ test('pending approval access scopes bulk reads and reports expiry', async () =>
     payload: null,
   });
   assert.deepEqual(PendingApprovalModel.calls.findOne[0], {
-    action: 'bulk',
     requestId: 'req-3',
     approverIds: 'user-3',
   });

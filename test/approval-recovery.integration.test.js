@@ -25,14 +25,11 @@ async function seedRequest() {
   await PendingApproval.create({ requestId: 'request', guildId: 'guild', channelId: 'channel', type: 'black', name: 'Example', requestedByUserId: 'requester', approverIds: ['a', 'b'] });
 }
 
-test('atomic claim cannot grant access to another recipient or a different request kind', async () => {
+test('atomic claim cannot grant access to another recipient', async () => {
   await seedRequest();
   const denied = await acquire('approve', Date.now(), 'outsider');
   assert.equal(denied.status, 'not_authorized');
   assert.equal(denied.payload, null);
-  const wrongKind = await acquire('approve', Date.now(), 'a', { filters: { action: 'bulk' } });
-  assert.equal(wrongKind.status, 'expired');
-  assert.equal(wrongKind.payload, null);
   const current = await PendingApproval.findOne({ requestId: 'request' }).lean();
   assert.equal(current.processingToken, '');
   assert.equal(current.processingAction, '');

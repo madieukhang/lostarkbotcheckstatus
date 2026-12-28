@@ -1,11 +1,10 @@
 import { createApprovalServices } from './approvals.js';
 import { createListAddExecutor } from './addExecutor.js';
 import { createBroadcastServices } from './broadcasts.js';
-import { createBulkServices } from './bulk.js';
 
 /**
- * Share approval/broadcast services and the same guarded add executor across
- * single-add and bulk flows, so their persistence rules cannot diverge here.
+ * Share approval/broadcast services and the one guarded add executor across
+ * the list handlers, so their persistence rules cannot diverge here.
  * @param {{client: import('discord.js').Client}} deps
  * @returns {Object<string, Function>} Services shared by the list handlers.
  */
@@ -21,6 +20,5 @@ export function createSharedServices({ client }) {
     ...approvals,
     ...broadcasts,
     executeListAddToDatabase,
-    ...createBulkServices({ client, executeListAddToDatabase }),
   };
 }

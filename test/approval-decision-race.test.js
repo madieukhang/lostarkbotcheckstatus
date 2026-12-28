@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { EmbedBuilder } from 'discord.js';
-import GuildConfig from '../bot/models/GuildConfig.js';
 import PendingApproval from '../bot/models/PendingApproval.js';
 import UserPreference from '../bot/models/UserPreference.js';
 import { createListAddApprovalButtonHandler } from '../bot/handlers/list/add/approvalButton.js';
 import { createListAddOverwriteButtonHandler } from '../bot/handlers/list/add/overwriteButton.js';
-import { createMultiaddApprovalButtonHandler } from '../bot/handlers/list/multiadd/approvalButton.js';
 import { clearUserLanguageCache } from '../bot/services/i18n/index.js';
 import { disconnectDB } from '../bot/db.js';
 import { mockPendingApprovalModel } from './helpers/pending-approval-model.js';
@@ -51,7 +48,6 @@ for (const secondAction of ['reject', 'approve']) {
 for (const [customId, factory, action] of [
   ['listadd_approve:race', createListAddApprovalButtonHandler, 'add'],
   ['listadd_keep:race', createListAddOverwriteButtonHandler, 'add'],
-  ['multiaddapprove_approve:race', createMultiaddApprovalButtonHandler, 'bulk'],
 ]) {
   test(`${customId} preserves the request if Discord acknowledgement fails`, async t => {
     const getPending = stubPending(t, { action });
@@ -76,36 +72,6 @@ test('failure to show processing restores an unexecuted approval request', async
     deferUpdate: async () => {}, editReply: async () => { throw new Error('Render failed'); },
   }), /Render failed/);
   assert.ok(getPending());
-});
-
-test('bulk approval acknowledges once, executes, and edits its final card', async t => {
-  const getPending = stubPending(t, {
-    action: 'bulk', guildId: 'bulk-guild', channelId: 'bulk-channel', requestedByUserId: 'requester',
-    bulkRows: [{ name: 'Char', type: 'black', reason: 'Report', scope: 'global' }],
-  });
-  t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
-  const events = [];
-  const handler = createMultiaddApprovalButtonHandler({
-    client: { guilds: { fetch: async () => ({ id: 'bulk-guild', channels: { fetch: async () => ({
-      isTextBased: () => true, send: async () => events.push('notify'),
-    }) } }) } },
-    executeBulkMultiadd: async rows => {
-      assert.deepEqual(events, ['ack', 'edit']);
-      assert.equal(rows[0].name, 'Char');
-      events.push('write');
-      return { added: rows };
-    },
-    broadcastBulkAdd: async () => events.push('broadcast'),
-    buildBulkSummaryEmbed: () => new EmbedBuilder().setTitle('Summary'),
-    syncApproverDmMessages: async () => events.push('dm-sync'),
-  });
-  await handler({
-    customId: 'multiaddapprove_approve:race', user: { id: 'a' }, message: { id: 'dm' },
-    deferUpdate: async () => events.push('ack'), editReply: async () => events.push('edit'),
-    update: () => assert.fail('A deferred interaction must not be acknowledged twice'),
-  });
-  assert.equal(getPending(), null);
-  assert.deepEqual(events, ['ack', 'edit', 'write', 'broadcast', 'edit', 'dm-sync', 'notify']);
 });
 
 test('a transient single-approval failure retains a working retry button and completes on retry', async t => {

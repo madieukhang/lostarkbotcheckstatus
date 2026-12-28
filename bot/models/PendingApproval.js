@@ -35,17 +35,8 @@ const pendingApprovalSchema = new mongoose.Schema({
     enum: ['', 'manual', 'auto-whitelist-local', 'auto-whitelist-public', 'auto-blacklist-local', 'auto-blacklist-public'],
     default: '',
   },
-  // type/name required for single add+edit, optional for bulk (rows carry their own)
-  type: {
-    type: String,
-    required: function () { return this.action !== 'bulk'; },
-    default: '',
-  },
-  name: {
-    type: String,
-    required: function () { return this.action !== 'bulk'; },
-    default: '',
-  },
+  type: { type: String, required: true },
+  name: { type: String, required: true },
   reason: { type: String, default: '' },
   /** Set when an approver edits the reason before approving; keeps the auto-whitelist buff table alongside their custom note. */
   reasonEdited: { type: Boolean, default: false },
@@ -101,8 +92,8 @@ const pendingApprovalSchema = new mongoose.Schema({
   /** Blacklist scope: 'global' or 'server' */
   scope: { type: String, enum: ['global', 'server'], default: 'global' },
 
-  /** Action type: 'add' (single), 'edit' (single), or 'bulk' (multiadd batch) */
-  action: { type: String, enum: ['add', 'edit', 'bulk'], default: 'add' },
+  /** Action type: 'add' or 'edit' */
+  action: { type: String, enum: ['add', 'edit'], default: 'add' },
 
   // Keep an interrupted decision recoverable without letting another action
   // reverse it after some of its writes may already have completed.
@@ -121,32 +112,6 @@ const pendingApprovalSchema = new mongoose.Schema({
 
   /** For overwrite flow: _id of the duplicate entry to delete */
   duplicateEntryId: { type: String, default: '' },
-
-  /**
-   * For action='bulk': parsed rows from /la-list multiadd upload waiting for approval.
-   * Empty for single add/edit actions. Each row mirrors the payload shape used
-   * by executeListAddToDatabase, minus requester info (which lives on the parent doc).
-   */
-  bulkRows: {
-    type: [
-      {
-        _id: false,
-        name: { type: String, required: true },
-        type: { type: String, required: true },
-        reason: { type: String, default: '' },
-        raid: { type: String, default: '' },
-        logsUrl: { type: String, default: '' },
-        imageUrl: { type: String, default: '' },
-        // Rehost refs per row · populated at submit time so member approval
-        // flow does not need to re-download URLs that may have already
-        // expired by the time Senior approves the batch.
-        imageMessageId: { type: String, default: '' },
-        imageChannelId: { type: String, default: '' },
-        scope: { type: String, default: '' },
-      },
-    ],
-    default: [],
-  },
 
   requestedByUserId: { type: String, required: true },
   requestedByTag: { type: String, default: '' },

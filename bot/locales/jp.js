@@ -27,10 +27,7 @@ const jp = {
       addToHistory: '履歴に追加',
       addedToHistory: '履歴に追加済み',
       superseded: '新しいカードを送信済み',
-      approveAdd: '承認 · {count} 件追加',
       confirmAdd: '{count} 件追加を確定',
-      confirmAddCompact: '確定 · {count} 件追加',
-      retryRows: '再試行 · {count} 件',
       savePartial: '途中保存 · {count}',
       continueScan: 'スキャン続行',
       stopScan: 'スキャン停止',
@@ -150,17 +147,6 @@ const jp = {
           '`add-form` で追加 · `edit-form name` で編集',
           'リストとレイドはメニューから選び、画像もその場で添付できますの',
         ],
-      },
-      multiadd: {
-        brief: 'Excel で追加',
-        lead: '一度に30名まで追加できますわ。',
-        lines: [
-          '1. `action:template` でファイルを受け取る',
-          '2. `name`、`type`、`reason`、`raid` を記入。`logs`、`image`、`scope` は任意',
-          '3. `action:file` で送り、確認して **確定**',
-          '不備のある行は飛ばし、正しい行だけ進みますの',
-        ],
-        know: '画像はリンクで。一般メンバーの分は Senior の承認待ちですわ。',
       },
       scope: {
         name: 'Global とサーバー',

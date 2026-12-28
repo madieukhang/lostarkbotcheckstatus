@@ -8,7 +8,7 @@ import mongoose from 'mongoose';
 import { CASE_INSENSITIVE_COLLATION } from './collation.js';
 import { normalizeNameKey } from '../utils/names.js';
 
-// Longest reason a new add, edit or multiadd row may carry. Every card that
+// Longest reason a new add or edit may carry. Every card that
 // shows a reason is shared across servers, and a longer one overflowed them.
 export const LIST_REASON_MAX_LENGTH = 1000;
 

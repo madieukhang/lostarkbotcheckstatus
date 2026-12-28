@@ -6,7 +6,6 @@ process.env.CHANNEL_ID ||= 'test';
 process.env.MONGODB_URI ||= 'mongodb://localhost:27017/test';
 
 const { buildBroadcastFields } = await import('../bot/handlers/list/services/broadcasts.js');
-const { createBulkServices } = await import('../bot/handlers/list/services/bulk.js');
 
 test('broadcast fields keep optional metadata ordered without empty placeholders', () => {
   const rosterField = { name: 'Tracked rosters', value: 'Main\nAlt', inline: false };
@@ -53,31 +52,4 @@ test('broadcast fields keep optional metadata ordered without empty placeholders
   });
   assert.equal(minimal.length, 1);
   assert.equal(minimal[0].inline, false);
-});
-
-test('bulk summary renders each populated outcome once and skips empty buckets', () => {
-  const { buildBulkSummaryEmbed } = createBulkServices({
-    client: {},
-    executeListAddToDatabase: async () => ({ ok: true }),
-  });
-  const embed = buildBulkSummaryEmbed({
-    added: [{ name: 'Added', type: 'black' }],
-    skipped: [{ name: 'Skipped', reason: 'duplicate' }],
-    failed: [{ name: 'Failed', error: 'write failed' }],
-    rehostWarnings: [{ name: 'Image', error: 'upload failed' }],
-  }, { requesterDisplayName: 'Tester' }, 'en').toJSON();
-
-  assert.equal(embed.fields.length, 4);
-  assert.match(embed.fields[0].value, /Added/);
-  assert.match(embed.fields[1].value, /duplicate/);
-  assert.match(embed.fields[2].value, /write failed/);
-  assert.match(embed.fields[3].value, /upload failed/);
-
-  const empty = buildBulkSummaryEmbed({
-    added: [],
-    skipped: [],
-    failed: [],
-    rehostWarnings: [],
-  }, { requesterDisplayName: 'Tester' }, 'en').toJSON();
-  assert.deepEqual(empty.fields || [], []);
 });

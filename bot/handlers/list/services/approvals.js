@@ -1,7 +1,7 @@
 /**
  * handlers/list/services/approvals.js
  * Approval DM dispatch + sync helpers shared across /la-list add (its
- * forms and Quick-Add included), edit and multiadd. Fans out the
+ * forms and Quick-Add included) and edit. Fans out the
  * approval request to every assigned approver, tracks the message IDs
  * so a decision in one DM mirrors to the others (syncApproverDmMessages),
  * and posts the final decision in the requester's origin channel.
@@ -12,19 +12,15 @@ import {
   ButtonBuilder,
   ButtonStyle,
 } from 'discord.js';
-import { createArtistEmbed } from '../../../utils/artistVoice.js';
 
 import {
   autoProposalKind,
   buildListAddApprovalEmbed,
-  formatRequesterValue,
   getApproverRecipientIds,
-  getSeniorApproverIds,
   listTypeIcon,
 } from '../helpers.js';
 import { buildListEntryInlineFields, formatListScopeTag } from '../entryCardFields.js';
 import { formatLinkedCharacter } from '../trackedAltsRender.js';
-import { COLORS } from '../../../utils/ui.js';
 import { AlertSeverity, buildAlertEmbed } from '../../../utils/alertEmbed.js';
 import GuildConfig from '../../../models/GuildConfig.js';
 import RosterSnapshot from '../../../models/RosterSnapshot.js';
@@ -38,7 +34,7 @@ import { buildRosterCharacters } from '../../../services/roster/buildRosterChara
 import { normalizeCombatScore } from '../../../services/roster/parsers.js';
 import { getGuildLanguage, getUserLanguage, t } from '../../../services/i18n/index.js';
 import { editPayload } from '../../../utils/interactionReplies.js';
-import { codeSpanText, escapeEmbedText, escapeLinkBrackets, storedText } from '../../../utils/discordText.js';
+import { escapeLinkBrackets } from '../../../utils/discordText.js';
 import { normalizeNameKey } from '../../../utils/names.js';
 
 /**
@@ -201,7 +197,6 @@ function buildDecisionEmbed(payload, decision, lang, snapshot) {
  *   for user DM fetching + message edits across the approver fan-out.
  * @returns {{
  *   sendListAddApprovalToApprovers: Function,
- *   sendBulkApprovalToApprovers: Function,
  *   syncApproverDmMessages: Function,
  *   notifyRequesterAboutDecision: Function,
  *   findRosterSnapshot: Function,
@@ -212,7 +207,6 @@ export function createApprovalServices({
   getUserLanguageFn = getUserLanguage,
   getGuildLanguageFn = getGuildLanguage,
   getApproverRecipientIdsFn = getApproverRecipientIds,
-  getSeniorApproverIdsFn = getSeniorApproverIds,
   UserPreferenceModel = UserPreference,
   GuildConfigModel = GuildConfig,
   RosterSnapshotModel = RosterSnapshot,
@@ -304,93 +298,6 @@ export function createApprovalServices({
     return { ...delivery, snapshot };
   }
 
-  async function sendBulkApprovalToApprovers(guild, pending) {
-    const approverIds = getSeniorApproverIdsFn();
-    if (approverIds.length === 0) {
-      return {
-        success: false,
-        reason: 'No Senior approver user IDs configured. Set SENIOR_APPROVER_IDS in env.',
-      };
-    }
-
-    const buildRow = (lang) => new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`multiaddapprove_approve:${pending.requestId}`)
-          .setLabel(t('common.actions.approveAdd', lang, { count: pending.rows.length }))
-          .setStyle(ButtonStyle.Success)
-          .setEmoji('✅'),
-        new ButtonBuilder()
-          .setCustomId(`multiaddapprove_reject:${pending.requestId}`)
-          .setLabel(t('common.actions.reject', lang))
-          .setStyle(ButtonStyle.Danger)
-          .setEmoji('✖️')
-      );
-
-    // Per-type breakdown summarizes the pending batch before the detailed
-    // rows. Blacklist-heavy batches receive a stronger visual warning than
-    // all-whitelist batches.
-    const typeCounts = { black: 0, white: 0, watch: 0 };
-    let serverScopedCount = 0;
-    for (const r of pending.rows) {
-      if (typeCounts[r.type] !== undefined) typeCounts[r.type]++;
-      if (r.scope === 'server') serverScopedCount++;
-    }
-    // Color follows the largest list type: blacklist red (it also wins
-    // ties), watchlist yellow (over whitelist on a tie), whitelist green.
-    // Approvers reading a stack of DMs scan colors first.
-    const { color } = [
-      { matches: typeCounts.black >= typeCounts.white && typeCounts.black >= typeCounts.watch, color: COLORS.danger },
-      { matches: typeCounts.watch >= typeCounts.white, color: COLORS.warning },
-      { matches: true, color: COLORS.success },
-    ].find((rule) => rule.matches);
-
-    const buildBulkEmbed = (lang) => {
-      const breakdownParts = [
-        typeCounts.black ? `⛔ **${typeCounts.black}**` : '',
-        typeCounts.watch ? `⚠️ **${typeCounts.watch}**` : '',
-        typeCounts.white ? `✅ **${typeCounts.white}**` : '',
-        serverScopedCount > 0
-          ? `🏠 **${serverScopedCount}** ${t('dialogue.approval.bulk.local', lang)}`
-          : '',
-      ].filter(Boolean);
-
-      const previewLines = pending.rows.slice(0, 20).map((row, index) => {
-        const reasonShort = storedText(row.reason, 40);
-        const scopeTag = row.scope === 'server' ? ` \`[${t('dialogue.approval.scopeTag.local', lang)}]\`` : '';
-        const raidTag = row.raid ? ` \`${codeSpanText(row.raid)}\`` : '';
-        return `\`${String(index + 1).padStart(2, ' ')}.\` ${listTypeIcon(row.type)} **${escapeLinkBrackets(row.name)}**${scopeTag}${raidTag} · ${reasonShort}`;
-      });
-      if (pending.rows.length > 20) {
-        previewLines.push(`*${t('dialogue.approval.bulk.more', lang, { count: pending.rows.length - 20 })}*`);
-      }
-      const headerLine = breakdownParts.length > 0
-        ? `**${t('dialogue.approval.bulk.outcome', lang, { breakdown: breakdownParts.join(' · ') })}**`
-        : t('dialogue.approval.bulk.reviewing', lang, { count: pending.rows.length });
-
-      return createArtistEmbed()
-        .setTitle(`📋 ${t('dialogue.approval.bulk.title', lang, { count: pending.rows.length })}`)
-        .setDescription([headerLine, '', previewLines.join('\n').slice(0, 3800)].join('\n'))
-        .setColor(color)
-        .addFields(
-          { name: `👤 ${t('dialogue.approval.fields.requestedBy', lang)}`, value: formatRequesterValue(pending.requesterDisplayName || pending.requesterTag, pending.requesterId, t('dialogue.common.unknown', lang)), inline: false },
-          { name: `🏠 ${t('dialogue.approval.fields.server', lang)}`, value: escapeEmbedText(guild?.name || pending.guildId || t('dialogue.common.unknown', lang)), inline: true },
-          { name: `📊 ${t('dialogue.approval.fields.total', lang)}`, value: String(pending.rows.length), inline: true },
-          { name: `🆔 ${t('dialogue.approval.fields.requestId', lang)}`, value: `\`${pending.requestId.slice(0, 8)}\``, inline: true },
-        )
-        .setFooter({ text: `🛡️ ${t('dialogue.approval.footer', lang)}` })
-        .setTimestamp(new Date());
-    };
-
-    return deliverApprovalDms({
-      approverIds,
-      logPrefix: '[multiadd]',
-      buildMessage: (lang) => ({
-        embeds: [buildBulkEmbed(lang)],
-        components: [buildRow(lang)],
-      }),
-    });
-  }
-
   async function syncApproverDmMessages(payload, messageOptionsOrBuilder, options = {}) {
     const refs = payload.approverDmMessages || [];
     if (refs.length === 0) return;
@@ -477,7 +384,6 @@ export function createApprovalServices({
 
   return {
     sendListAddApprovalToApprovers,
-    sendBulkApprovalToApprovers,
     syncApproverDmMessages,
     notifyRequesterAboutDecision,
     findRosterSnapshot,

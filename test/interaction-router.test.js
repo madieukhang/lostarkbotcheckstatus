@@ -266,3 +266,14 @@ test('interaction router catches cooldown reply failures on modal submits instea
   // Second submit within cooldown hits refuseCoolingDown -> reply rejects with 10062.
   await assert.doesNotReject(() => handleInteraction(modalSubmit(true)));
 });
+
+test('/la-list multiadd is retired: neither registered nor routed', async () => {
+  const { buildCommands } = await import('../bot/commands/index.js');
+  const list = buildCommands().find(({ name }) => name === 'la-list');
+  assert.ok(list.options.some(({ name }) => name === 'add'));
+  assert.equal(list.options.some(({ name }) => name === 'multiadd'), false);
+  const routes = createButtonRoutes({});
+  for (const id of ['multiadd_confirm:1', 'multiadd_cancel:1', 'multiaddapprove_approve:1', 'multiaddapprove_reject:1']) {
+    assert.equal(findCustomIdRoute(routes, id), undefined, id);
+  }
+});

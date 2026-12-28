@@ -279,27 +279,6 @@ function listCommand(name) {
             .setMinValue(0)
             .setMaxValue(500)
         )
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName('multiadd')
-        .setDescription(commandText('list.subcommands.multiadd.description'))
-        .addStringOption((opt) =>
-          opt
-            .setName('action')
-            .setDescription(commandText('list.subcommands.multiadd.options.action'))
-            .setRequired(true)
-            .addChoices(
-              { name: 'template - download blank template', value: 'template' },
-              { name: 'file - upload filled template', value: 'file' }
-            )
-        )
-        .addAttachmentOption((opt) =>
-          opt
-            .setName('file')
-            .setDescription(commandText('list.subcommands.multiadd.options.file'))
-            .setRequired(false)
-        )
     );
 }
 

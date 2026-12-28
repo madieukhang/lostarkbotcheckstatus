@@ -58,11 +58,6 @@ test('a pending image an entry points at is confirmed; one only a pending reques
   await Blacklist.create({ name: 'Keeptwo', reason: 'r', imageSha256: bySha });
   const byRequest = await storePending('request', 'm-request');
   await PendingApproval.create({ requestId: 'req-1', guildId: 'g', channelId: 'c', name: 'Keepthree', type: 'black', requestedByUserId: 'u', imageMessageId: 'm-request' });
-  const byBulkRow = await storePending('bulk', 'm-bulk');
-  await PendingApproval.create({
-    requestId: 'req-2', guildId: 'g', channelId: 'c', action: 'bulk', type: 'black', requestedByUserId: 'u',
-    bulkRows: [{ name: 'Keepfour', type: 'black', imageMessageId: 'm-bulk' }],
-  });
 
   const client = fakeClient();
   const result = await sweepPendingEvidenceImages({ client });
@@ -73,10 +68,7 @@ test('a pending image an entry points at is confirmed; one only a pending reques
     const doc = await EvidenceImage.findById(sha).lean();
     assert.equal(doc.pending, false, `confirmed ${sha}`);
   }
-  for (const sha of [byRequest, byBulkRow]) {
-    const doc = await EvidenceImage.findById(sha).lean();
-    assert.equal(doc.pending, true, `still pending ${sha}`);
-  }
+  assert.equal((await EvidenceImage.findById(byRequest).lean()).pending, true);
 });
 
 test('an image a rejected or expired request held is swept once the request is gone', async () => {

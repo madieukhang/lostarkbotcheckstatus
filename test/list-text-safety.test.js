@@ -5,7 +5,6 @@ import { buildBroadcastFields } from '../bot/handlers/list/services/broadcasts.j
 import { buildEvidenceEmbed } from '../bot/handlers/list/view/ui.js';
 import { buildCheckEntryDetailsEmbed } from '../bot/handlers/list/check/ui.js';
 import { buildVisibleRosterPresentation } from '../bot/handlers/roster/command.js';
-import { validateMultiaddRow } from '../bot/services/multiadd/parser.js';
 import { codeSpanText, isSafeLogsUrl, storedText } from '../bot/utils/discordText.js';
 import { formatCheckResults } from '../bot/services/list-check/format.js';
 import { buildHiddenFields } from '../bot/handlers/roster/hiddenRoster.js';
@@ -76,18 +75,6 @@ test('a logs link is shown only when it is a plain https URL', () => {
   assert.ok(!allText(unsafe).includes('evil.example'), 'an unsafe logs link is not rendered');
   const safe = buildEvidenceEmbed({ ...decorated, logsUrl: 'https://lostark.bible/logs/abc' }, '', { lang: 'en' });
   assert.ok(allText(safe).includes('https://lostark.bible/logs/abc'));
-});
-
-test('multiadd refuses a logs cell that is not a plain https URL', () => {
-  const row = { rowNum: 2, name: 'Alpha', type: 'black', reason: 'r', raid: 'Serca Hard', logs: 'https://lostark.bible/x) [y](https://evil.example', image: '', scope: '' };
-  const result = validateMultiaddRow(row, { acceptedCount: 0, seenNames: new Set() });
-  assert.match(result.error, /logs/);
-});
-
-test('multiadd refuses a reason over 1000 characters', () => {
-  const row = { rowNum: 3, name: 'Alpha', type: 'black', reason: 'r'.repeat(1001), raid: 'Serca Hard', logs: '', image: '', scope: '' };
-  const result = validateMultiaddRow(row, { acceptedCount: 0, seenNames: new Set() });
-  assert.match(result.error, /reason/);
 });
 
 test('a stored reason of any length leaves the roster card buildable and short', () => {

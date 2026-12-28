@@ -9,42 +9,11 @@ process.env.MONGODB_URI ||= 'mongodb://localhost:27017/test';
 
 const { buildEnrichSuccessEmbed } = await import('../bot/handlers/list/enrich/ui.js');
 const { createEnrichHandlers, resolveScanCancelState } = await import('../bot/handlers/list/enrich/index.js');
-const { resolveMultiaddConfirmState } = await import('../bot/handlers/list/multiadd/confirmButton.js');
 const { findDuplicateEntry } = await import('../bot/handlers/list/add/overwriteButton.js');
 const { formatDeepScanStats } = await import('../bot/handlers/roster/progress.js');
 const { sendScanCompletionDm } = await import('../bot/utils/scanCompletionDm.js');
 const { getClassEmoji } = await import('../bot/models/Class.js');
 const { t } = await import('../bot/services/i18n/index.js');
-
-test('multiadd confirmation policy preserves expiry, ownership, and action priority', () => {
-  const pending = { requesterId: 'requester' };
-
-  assert.equal(resolveMultiaddConfirmState({
-    prefix: 'multiadd_cancel',
-    pending: null,
-    userId: 'requester',
-  }), 'expired');
-  assert.equal(resolveMultiaddConfirmState({
-    prefix: 'multiadd_cancel',
-    pending,
-    userId: 'intruder',
-  }), 'not-yours');
-  assert.equal(resolveMultiaddConfirmState({
-    prefix: 'multiadd_cancel',
-    pending,
-    userId: 'requester',
-  }), 'cancel');
-  assert.equal(resolveMultiaddConfirmState({
-    prefix: 'multiadd_confirm',
-    pending,
-    userId: 'requester',
-  }), 'confirm');
-  assert.equal(resolveMultiaddConfirmState({
-    prefix: 'multiadd_unknown',
-    pending,
-    userId: 'requester',
-  }), 'ignore');
-});
 
 test('scan cancellation policy keeps finished and permission states ordered', () => {
   const activeScan = { callerId: 'caller', cancelFlag: { cancelled: false } };

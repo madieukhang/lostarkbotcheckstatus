@@ -1,6 +1,6 @@
 /**
  * services/roster/buildRosterCharacters.js
- * One-shot roster fetcher used by /la-list add + multiadd. Parses the
+ * One-shot roster fetcher used by /la-list add. Parses the
  * bible roster page and falls back to hidden-roster inference (search
  * API) when the page is gated. Returns a normalised shape with all
  * possible failure reasons surfaced as `failReason` so the caller

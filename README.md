@@ -16,7 +16,6 @@ with screenshots (Gemini OCR) or typed names, with Stronghold-based alt detectio
 - **Checks**: `/la-check` and the auto-check channel read names from screenshots or typed text and cross-check them against every list.
 - **Approvals**: members submit, officers approve instantly, senior approvers always receive the DM.
 - **Evidence**: images are rehosted to a pinned evidence channel and copied to MongoDB, so Discord's 24h CDN expiry never breaks them.
-- **Bulk add**: `/la-list multiadd` takes an Excel template of up to 30 rows, with one approval DM and one broadcast.
 - **ScraperAPI fallback**: `lostark.bible` is fetched directly first, then through up to 3 ScraperAPI keys on 403/503; high-fanout roster, list and OCR paths keep ScraperAPI off by default.
 - **Guild only**: every slash command sets `setDMPermission(false)`; nothing runs in DMs.
 
@@ -45,7 +44,6 @@ with screenshots (Gemini OCR) or typed names, with Stronghold-based alt detectio
 | `/la-list view type [scope]` | Browse entries. `scope` (`all` / `global` / `server`) narrows only the blacklist, so `type:all` with `global` or `server` shows the blacklist alone |
 | `/la-list trust action name [reason]` | `add` or `remove` a trusted user (officer/senior only) |
 | `/la-list enrich name [deep_limit]` | Stronghold scan of an existing entry, appending the alts it finds (officer/senior only, about 10-15 minutes) |
-| `/la-list multiadd action [file]` | `action:template` downloads the Excel template, `action:file` uploads it (≤ 30 rows) |
 
 The rules behind these commands are in [How lists work](#how-lists-work).
 
@@ -105,7 +103,7 @@ is not a permission.
 entry takes precedence in view and check output. The owner guild sees every server-scoped entry
 with a `[S:GuildName]` label; other guilds see their own server entries plus everything global.
 
-**Adding.** Every add names its raid (command, form, Quick-Add and multiadd), with `Other` for a
+**Adding.** Every add names its raid (command, form and Quick-Add), with `Other` for a
 raid outside the list, and a reason is at most 1000 characters. When the character is already listed, the duplicate card offers
 **Add to history**: the typed reason and raid become the entry's latest note, the roster fetched
 for the add is merged into its tracked alts, and a new screenshot replaces the evidence. The card
@@ -156,8 +154,7 @@ matches a name only through an alt (a renamed character on the same roster) adds
 entry, so later checks hit it directly.
 
 **Fair use.** Members who are not officers or seniors wait 15 s between `/la-check` runs, 5 s
-between `/la-roster` or `/la-search` runs, 10 s between list adds and edits (command or form) and
-30 s between `/la-list multiadd action:file` uploads (the template download is free). They can keep
+between `/la-roster` or `/la-search` runs, and 10 s between list adds and edits (command or form). They can keep
 at most 3 screenshot checks waiting in an auto-check channel and attach up to 10 evidence images in
 24 hours. The auto-check channel also keeps a 10 s cooldown per user.
 
@@ -219,10 +216,10 @@ LostArk_LoaLogs/
 |   |-- db.js         # Lazy Mongoose connection
 |   |-- monitor/      # Server status polling
 |   |-- handlers/     # system, meta, setup, search, roster, list
-|   |   `-- list/     # add, edit, remove, view, check, trust, quickadd, enrich, multiadd,
+|   |   `-- list/     # add, edit, remove, view, check, trust, quickadd, enrich,
 |   |                 # form, notes, evidence, services (add/edit/broadcast/approval closures)
 |   |-- services/     # discord, i18n, list-check (Gemini OCR + matching), maintenance,
-|   |                 # multiadd (Excel), roster (lostark.bible), setup, worker
+|   |                 # roster (lostark.bible), setup, worker
 |   |-- locales/      # en, vi, jp copy
 |   |-- utils/        # Shared embeds, text, scope, cache and name helpers
 |   `-- models/       # Mongoose schemas and indexes
@@ -230,13 +227,13 @@ LostArk_LoaLogs/
 |-- assets/           # Class icon PNGs for Discord application emoji
 |-- scripts/          # Development tools (ocr-benchmark.js)
 |-- test/             # node --test suite
-|-- data/, exports/   # Local data, benchmark fixtures, CSV/XLSX drops (git-ignored)
+|-- data/, exports/   # Local data, benchmark fixtures, list exports (git-ignored)
 `-- Dockerfile, railway.toml, .env.example, package.json
 ```
 
 1. **The entry point stays thin.** `bot.js` creates the Discord client, wires the lifecycle and router modules, and installs process-level crash logging.
 2. **Handlers follow feature folders.** `handlers/list/index.js` is the list-family facade; `handlers/list/auto-check.js` owns message-based checks.
-3. **Services wrap external I/O by domain.** `services/roster/index.js` is the `lostark.bible` facade, `services/list-check/service.js` owns OCR and matching, `services/multiadd/index.js` owns Excel import and export, `services/worker/*` owns background scrape work.
+3. **Services wrap external I/O by domain.** `services/roster/index.js` is the `lostark.bible` facade, `services/list-check/service.js` owns OCR and matching, `services/worker/*` owns background scrape work.
 4. **Utilities stay pure where possible.** Name cleanup lives in `utils/names.js`, so slash check, auto-check and list edits normalize the same way.
 5. **Factories for closure-dependent code.** Modules that need the Discord `client` export `create*({ client, ... })`; `app/interaction-router.js` builds them once and routes slash commands, buttons, modals, selects and autocomplete through them. Single, Add-to-history and bulk approval buttons share authentication, acknowledgement and lease cleanup in `handlers/list/services/approvalInteraction.js`.
 

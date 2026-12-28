@@ -6,7 +6,6 @@ import { buildSearchResultEmbed } from '../bot/handlers/search/ui.js';
 import { buildRemoteServerEmbed } from '../bot/handlers/setup/remote.js';
 import { parseListEntryRef } from '../bot/handlers/list/listContext.js';
 
-const { createBulkServices } = await import('../bot/handlers/list/services/bulk.js');
 
 const row = (flags) => ({
   name: 'Ainslinn', cls: 'bard', itemLevel: 1700,
@@ -21,20 +20,6 @@ test('/la-search card color follows black, then watch, then white or trusted', (
   assert.equal(searchColor([row({ white: hit })]), COLORS.success);
   assert.equal(searchColor([row({ trusted: hit })]), COLORS.success);
   assert.equal(searchColor([row({})]), COLORS.info);
-});
-
-test('multiadd summary color: any failure warns, otherwise added succeeds and nothing added fails', () => {
-  const { buildBulkSummaryEmbed } = createBulkServices({ client: {}, executeListAddToDatabase: async () => ({ ok: true }) });
-  const color = (results) => buildBulkSummaryEmbed(
-    { added: [], skipped: [], failed: [], ...results },
-    { requesterDisplayName: 'Tester' },
-    'en',
-  ).toJSON().color;
-  const added = [{ name: 'Added', type: 'black' }];
-  assert.equal(color({ added, failed: [{ name: 'Failed', error: 'x' }] }), COLORS.warning);
-  assert.equal(color({ added, retryable: [{ name: 'Later', error: 'x' }] }), COLORS.warning);
-  assert.equal(color({ added }), COLORS.success);
-  assert.equal(color({ skipped: [{ name: 'Skipped', reason: 'duplicate' }] }), COLORS.danger);
 });
 
 test('/la-remote server card color: owner gold, configured info, unconfigured grey', () => {

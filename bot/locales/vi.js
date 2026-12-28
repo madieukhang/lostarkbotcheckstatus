@@ -27,10 +27,7 @@ const vi = {
       addToHistory: 'Ghi vào lịch sử',
       addedToHistory: 'Đã ghi vào lịch sử',
       superseded: 'Đã có thẻ mới hơn',
-      approveAdd: 'Duyệt · thêm {count}',
       confirmAdd: 'Xác nhận thêm {count}',
-      confirmAddCompact: 'Xác nhận · thêm {count}',
-      retryRows: 'Thử lại · {count}',
       savePartial: 'Lưu tạm · {count}',
       continueScan: 'Quét tiếp',
       stopScan: 'Dừng quét',
@@ -150,17 +147,6 @@ const vi = {
           '`add-form` thêm mới · `edit-form name` sửa',
           'Chọn list và raid bằng menu, gắn ảnh ngay trong form',
         ],
-      },
-      multiadd: {
-        brief: 'thêm bằng Excel',
-        lead: 'Thêm tối đa 30 người một lần.',
-        lines: [
-          '1. `action:template` lấy file mẫu',
-          '2. Điền `name`, `type`, `reason`, `raid`; thêm `logs`, `image`, `scope` nếu có',
-          '3. `action:file` gửi lại, xem trước rồi bấm **Xác nhận**',
-          'Dòng lỗi bị bỏ qua, dòng đúng vẫn chạy',
-        ],
-        know: 'Ảnh phải là link. Thành viên thường thì cả lô chờ Senior duyệt.',
       },
       scope: {
         name: 'Global và server',

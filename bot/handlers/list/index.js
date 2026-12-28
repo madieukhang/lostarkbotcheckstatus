@@ -10,7 +10,6 @@ import {
 } from './evidence/command.js';
 import { createBroadcastEvidenceButtonHandler } from './evidence/broadcastButton.js';
 import { createEntryEvidenceButtonHandler } from './evidence/entryButton.js';
-import { createMultiaddHandlers } from './multiadd/index.js';
 import { createNoteHandlers } from './notes/index.js';
 import { createQuickAddHandlers } from './quickadd/index.js';
 import { createRemoveHandlers } from './remove/index.js';
@@ -42,7 +41,6 @@ export function createListHandlers({ client }) {
     }),
     handleBroadcastEvidenceButton: createBroadcastEvidenceButtonHandler({ client }),
     handleEntryEvidenceButton: createEntryEvidenceButtonHandler({ client }),
-    ...createMultiaddHandlers({ client, services }),
     ...createNoteHandlers({ services }),
     ...createQuickAddHandlers(),
     ...createRemoveHandlers({ services }),

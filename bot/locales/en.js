@@ -27,10 +27,7 @@ const en = {
       addToHistory: 'Add to history',
       addedToHistory: 'Added to History',
       superseded: 'Newer card sent',
-      approveAdd: 'Approve · Add {count}',
       confirmAdd: 'Confirm Add {count}',
-      confirmAddCompact: 'Confirm · Add {count}',
-      retryRows: 'Retry · {count}',
       savePartial: 'Save partial · {count}',
       continueScan: 'Continue scan',
       stopScan: 'Stop scan',
@@ -116,13 +113,6 @@ const en = {
           options: {
             name: 'Character name with an existing list entry',
             deepLimit: 'Max guildmates to scan (leave empty for default limit)',
-          },
-        },
-        multiadd: {
-          description: 'Bulk add via Excel template (officers auto, members via Senior approval)',
-          options: {
-            action: 'template = download blank template, file = upload filled template',
-            file: 'Filled .xlsx file (max 30 rows, required for action:file)',
           },
         },
       },
@@ -304,17 +294,6 @@ const en = {
           '`add-form` adds · `edit-form name` edits',
           'Pick list and raid from menus and attach the image right there',
         ],
-      },
-      multiadd: {
-        brief: 'add from Excel',
-        lead: 'Adds up to 30 people at once.',
-        lines: [
-          '1. `action:template` gives you the file',
-          '2. Fill in `name`, `type`, `reason`, `raid`; `logs`, `image`, `scope` if you have them',
-          '3. `action:file` sends it back; check the preview, then **Confirm**',
-          'Bad rows are skipped, good rows still go in',
-        ],
-        know: 'Images must be links. A regular member\'s batch waits for a Senior.',
       },
       scope: {
         name: 'Global and server',

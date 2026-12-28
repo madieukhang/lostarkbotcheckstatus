@@ -13,7 +13,6 @@ const ROOTS = [
 ];
 
 const DATA_ONLY_FILES = new Set([
-  'bot/handlers/list/multiadd/attachment.js',
   'bot/handlers/list/services/addExecutor.js',
 ]);
 

@@ -3,7 +3,7 @@
  *
  * Run a stronghold deep scan against an existing list entry and append
  * the discovered alts to its `allCharacters` array. The entry must
- * already exist (created via `/la-list add` or `/la-list multiadd`); this
+ * already exist (created via `/la-list add`); this
  * command does NOT create entries, only enriches them.
  *
  * Why this is a separate command:

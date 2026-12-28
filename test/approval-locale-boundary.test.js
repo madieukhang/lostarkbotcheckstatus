@@ -112,50 +112,6 @@ test('single approval delivery localizes each DM and skips bots or failed recipi
   );
 });
 
-test('bulk approval delivery keeps the same tracking contract per localized recipient', async () => {
-  const sentByUser = new Map();
-  const languages = new Map([
-    ['senior-en', 'en'],
-    ['senior-vi', 'vi'],
-  ]);
-  const services = createApprovalServices({
-    client: {
-      users: {
-        fetch: async (id) => createDmUser(id, sentByUser),
-      },
-    },
-    getUserLanguageFn: async (id) => languages.get(id),
-    getSeniorApproverIdsFn: () => ['senior-en', 'senior-vi'],
-  });
-  const pending = {
-    requestId: 'bulk-request-1',
-    requesterId: 'requester-1',
-    requesterDisplayName: 'Requester',
-    guildId: 'guild-1',
-    rows: [
-      { type: 'black', name: 'Alpha', reason: 'Reason A', scope: 'global', raid: '' },
-      { type: 'white', name: 'Beta', reason: 'Reason B', scope: 'global', raid: '' },
-    ],
-  };
-
-  const result = await services.sendBulkApprovalToApprovers(
-    { id: 'guild-1', name: 'Test Guild' },
-    pending,
-  );
-
-  assert.equal(result.success, true);
-  assert.deepEqual([...result.deliveredApproverIds].sort(), ['senior-en', 'senior-vi']);
-  assert.equal(result.deliveredDmMessages.length, 2);
-  assert.equal(
-    sentByUser.get('senior-en').components[0].toJSON().components[0].label,
-    t('common.actions.approveAdd', 'en', { count: pending.rows.length }),
-  );
-  assert.equal(
-    sentByUser.get('senior-vi').components[0].toJSON().components[0].label,
-    t('common.actions.approveAdd', 'vi', { count: pending.rows.length }),
-  );
-});
-
 test('approval DM sync rebuilds each message in its recipient language', async () => {
   const edits = new Map();
   const client = {

@@ -30,7 +30,7 @@ async function broadcastFrom(t, originGuildId, guildConfigs = GUILD_CONFIGS) {
   t.mock.method(GuildConfig, 'find', () => ({ lean: async () => guildConfigs }));
   t.mock.method(GuildConfig, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
   const reached = [];
-  const { broadcastBulkAdd } = createBroadcastServices({
+  const { broadcastListChange } = createBroadcastServices({
     client: {
       channels: {
         fetch: async (id) => ({
@@ -41,9 +41,10 @@ async function broadcastFrom(t, originGuildId, guildConfigs = GUILD_CONFIGS) {
       },
     },
   });
-  await broadcastBulkAdd(
-    [{ type: 'black', entry: { name: 'Someone', type: 'black', reason: 'reason', scope: 'global' } }],
-    { guildId: originGuildId },
+  await broadcastListChange(
+    'added',
+    { name: 'Someone', type: 'black', reason: 'reason', scope: 'global' },
+    { type: 'black', guildId: originGuildId },
   );
   return reached.sort();
 }

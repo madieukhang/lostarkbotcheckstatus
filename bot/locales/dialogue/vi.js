@@ -384,14 +384,14 @@ export default {
     altOne: 'alt', altMany: 'alt',
     fields: { reason: 'Lý do', raid: 'Raid', edited: 'Đã sửa', added: 'Đã thêm', itemLevel: 'ilvl', combatPower: 'CP', trackedRosters: 'Danh sách roster', newAlts: 'Alt mới', noted: 'Đã ghi chú' },
     notAvailable: 'Chưa có', more: '... và {count} tên khác',
-    bulkTitle: 'Thêm hàng loạt{local} · {count} {entryWord}', localSuffix: ' (Nội bộ)', entryOne: 'entry', entryMany: 'entry',
+    entryOne: 'entry', entryMany: 'entry',
   },
   approval: {
     titleAdd: '{icon} Duyệt thêm · {name}', titleEdit: '{icon} Duyệt chỉnh sửa · {name}',
     heroAdd: 'Một thành viên ở **{guild}** muốn thêm {name} vào {list}.',
     heroEdit: 'Một thành viên ở **{guild}** muốn sửa {name} trong {list}.',
     scopeTag: { local: 'Nội bộ server', global: 'Toàn cục' },
-    fields: { list: 'List', raid: 'Raid', scope: 'Scope', reason: 'Lý do', requestedBy: 'Người yêu cầu', requestId: 'Request ID', server: 'Server', total: 'Tổng cộng', trackedAlts: 'Alt đang track' },
+    fields: { list: 'List', raid: 'Raid', scope: 'Scope', reason: 'Lý do', requestedBy: 'Người yêu cầu', requestId: 'Request ID', server: 'Server', trackedAlts: 'Alt đang track' },
     footer: 'Duyệt hoặc từ chối ở các nút bên dưới. Người yêu cầu sẽ nhận kết quả trong channel của họ.',
     decided: {
       title: '{title} · {outcome}',
@@ -506,7 +506,6 @@ export default {
         metrics: { brand: 'Brand', buffAtk: 'Atk', identity: 'Iden', identityZ2: 'Z2' },
       },
     },
-    bulk: { title: 'Duyệt thêm hàng loạt · {count} dòng', outcome: 'Phân loại: {breakdown}', reviewing: 'Đang duyệt **{count}** entry.', local: 'nội bộ', more: '... và {count} dòng khác' },
     public: {
       title: '{list} · {decision} · {name}',
       decisions: { approved: 'Đã duyệt', rejected: 'Bị từ chối', duplicate: 'Không áp dụng', failed: 'Chưa lưu được', noted: 'Đã ghi vào lịch sử' },
@@ -739,42 +738,6 @@ export default {
     removed: { title: 'Trusted · Đã gỡ · {name}', description: '**{name}** và các alt cùng roster giờ có thể được thêm lại vào list kiểm duyệt.', character: 'Character', reason: 'Lý do từng được trust', since: 'Được trust từ', removedBy: 'Gỡ bởi', unknown: 'không rõ', footer: 'Dùng `/la-list trust action:add` nếu đây là thao tác nhầm nhé.' },
     already: { title: 'Đã là trusted', direct: '**{name}** đã nằm trong trusted list.', via: '**{name}** đã được trust qua roster của **{matched}**.' }, blacklisted: { title: 'Character đang bị blacklist', description: '**{name}** hiện khớp entry blacklist **{matched}**.', tip: 'Xóa entry blacklist trước khi đánh dấu character này là trusted nhé' },
     actionAdded: 'Đã thêm', actionRefreshed: 'Đã làm mới', actionKept: 'Giữ roster cũ', success: { title: 'Trusted · {action} · {name}', description: '**{name}** và các alt cùng roster từ giờ không thể bị thêm vào blacklist, whitelist hay watchlist.', character: 'Character', reason: 'Lý do', addedBy: 'Thêm bởi', refreshedBy: 'Làm mới bởi', onlyCharacter: 'Trusted entry này hiện chỉ liên kết character vừa nhập.', trackedAlts: 'Alt đang track', rosterKept: { title: 'Roster chưa được làm mới', description: 'lostark.bible không trả về roster này (roster bị ẩn, không tìm thấy, hoặc trang không phản hồi), nên tớ giữ nguyên các alt trusted đã lưu. Cậu chạy lại lệnh này sau để làm mới nhé.' }, footer: 'Dùng `/la-list view type:trusted` để xem trusted roster.' },
-  },
-  multiadd: {
-    template: {
-      attachmentDescription: 'Template thêm hàng loạt của LoaLogs', title: 'Template thêm hàng loạt',
-      description: 'Điền tối đa **{count} dòng**, rồi tải lên bằng:\n`/la-list multiadd action:file file:<file.xlsx>`',
-      required: 'Cột bắt buộc', optional: 'Cột tùy chọn', tips: 'Một vài lưu ý nhỏ',
-      tipsValue: '• Dùng **dropdown** trong cột `type` và `scope`.\n• Xóa **dòng ví dụ** màu vàng trước khi tải lên.\n• Sheet *Instructions* có hướng dẫn đầy đủ.\n• Tải evidence lên Discord trước rồi dán link vào file.',
-      footer: 'Tối đa {count} dòng · giới hạn 1 MB · chỉ .xlsx',
-    },
-    attachment: { required: 'Đính kèm file `.xlsx` với `action:file` nhé.', wrongType: 'File phải là `.xlsx` (đã nhận `{name}`).', tooLarge: 'File nặng {size} KB; giới hạn là 1 MB.', httpFailed: 'File tải lên trả về HTTP {status}.', networkFailed: 'Lỗi mạng khi tải file: `{error}`' },
-    errors: {
-      template: { title: 'Tạo template thất bại', description: 'Tớ chưa chuẩn bị được file template thêm hàng loạt.' }, invalidAttachment: 'File đính kèm chưa phù hợp', download: 'Tải file thất bại',
-      parse: { title: 'Không đọc được bảng tính', description: 'Tớ chưa đọc được file cậu vừa tải lên.', tip: 'Dùng file mẫu gốc ở định dạng .xlsx rồi thử lại nhé' },
-      noRows: { title: 'Không có dòng hợp lệ', empty: 'Bảng tính đang trống hoặc không có dòng dữ liệu.', tip: 'Sửa các dòng lỗi phía trên rồi tải file lên lại nhé' },
-    },
-    preview: {
-      title: 'Xem trước thêm hàng loạt · {count} {rowWord}', rowOne: 'dòng', rowMany: 'dòng', more: '... và {count} dòng khác',
-      withErrors: '**{valid}** {validWord} hợp lệ · **{errors}** {errorWord} (chi tiết bên dưới)', ready: '**{count}** {rowWord} hợp lệ đã sẵn sàng', errorOne: 'lỗi', errorMany: 'lỗi', validationErrors: 'Lỗi kiểm tra ({count})', sessionFooter: 'Hết hạn sau 5 phút · chỉ người tải file lên được xác nhận',
-    },
-    confirm: {
-      expired: { title: 'Bản xem trước đã hết hạn', description: 'Preview thêm hàng loạt đã hết hạn hoặc được xử lý rồi.', tip: 'Tải lại file bằng /la-list multiadd action:file nhé' },
-      notYours: { title: 'Đây không phải file của cậu', description: 'Chỉ người đã tải bảng tính lên mới dùng được các nút này.' }, cancelled: { title: 'Đã hủy thêm hàng loạt', description: 'Chưa có entry nào được thêm.' },
-      processing: { title: 'Đang xử lý {count} dòng', description: 'Tớ đang chuẩn bị lô này, cậu chờ chút nhé.', tip: 'Có thể mất tới {seconds} giây, cậu không cần bấm gì thêm' },
-      progress: { title: 'Đang thêm {total} dòng', description: 'Xong **{current}/{total}** dòng.', tip: 'Có thể mất tới {seconds} giây, cậu không cần bấm gì thêm' },
-      routing: { title: 'Chưa cấu hình đường duyệt', description: 'Chưa cấu hình người duyệt cấp Senior nào.', tip: 'Đặt SENIOR_APPROVER_IDS, khởi động lại LoaLogs rồi tải file lên lại nhé' },
-      delivery: { title: 'Yêu cầu hàng loạt chưa đi tới nơi', description: 'Tớ chưa đưa được lô này cho ai duyệt cả.', tip: 'Chưa có tên nào được thêm, cậu thử lại hoặc nhờ thẳng Senior nhé' },
-      awaiting: { title: 'Thêm hàng loạt · Đang chờ Senior duyệt', description: 'Lô **{count} dòng** của cậu đã được gửi cho Senior.\n\nTớ sẽ báo quyết định trong channel này.', footer: 'Request ID: {id}' },
-      requestFailed: { title: 'Tạo yêu cầu duyệt thất bại', description: 'Tớ chưa tạo được yêu cầu duyệt hàng loạt, nên chưa có entry nào được thêm.', tip: 'Tải lại file; nếu vẫn lỗi thì báo Senior nhé' },
-    },
-    approval: {
-      rejectedTitle: 'Thêm hàng loạt · Đã từ chối · {count} dòng', rejectedDescription: '<@{user}> đã từ chối yêu cầu thêm hàng loạt này.', rowsDiscarded: 'Dòng đã bỏ', rejectedFooter: 'Đã xử lý lượt duyệt · yêu cầu đã đóng · database không đổi',
-      publicRejected: { title: 'Lô thêm hàng loạt bị từ chối', description: 'Senior đã từ chối lô **{count} dòng** này, nên các list không đổi.' }, processing: { title: 'Đã duyệt, đang thêm {count} dòng', description: 'Tớ đang ghi lô này vào list…' }, approvedBy: 'Duyệt bởi', publicApproved: { title: 'Lô thêm hàng loạt đã được duyệt', description: 'Senior đã duyệt lô này; kết quả nằm ở thẻ bên dưới.' },
-    },
-    summary: {
-      title: 'Thêm hàng loạt hoàn tất · {added}/{total}', none: 'Không có dòng nào được xử lý.', headline: 'Đã thêm **{added}** / **{total}** dòng ({rate}%)', footer: 'Gửi bởi {user} · kiểm tra lại bằng /la-list view', added: 'Đã thêm ({count})', skipped: 'Đã bỏ qua ({count})', retryable: 'Chờ thử lại ({count})', retryHint: 'Các dòng này vẫn được giữ lại vì lostark.bible tạm lỗi. Bấm Thử lại khi hoạt động bình thường nhé.', failed: 'Thất bại ({count})', imageFailed: 'Lưu ảnh vào kho thất bại ({count})', imageLegacy: 'Entry đã được thêm, nhưng các ảnh này vẫn dùng link tạm thời và có thể hết hạn sau khoảng 24 giờ.', more: '... và {count} mục khác',
-    },
   },
   syncImages: {
     progressTitle: 'Đồng bộ ảnh · Đang chạy', progressDescription: 'Tớ đang xử lý **{current}/{total}** mục…',

@@ -34,13 +34,9 @@ export function buildApprovalAccessAlert(status, lang, { evidence = false } = {}
  * @param {Function} handleDecision - invoked with `{interaction, action,
  *   requestId, lang, payload, claim}` once the lease is held; its return
  *   value passes through to the caller.
- * @param {object} [options]
- * @param {object} [options.filters] - extra request filter (e.g.
- *   `{ action: 'bulk' }`) applied to both the request lookup and the lease
- *   claim.
  * @returns {Function} async handler for `action:requestId` custom-id buttons.
  */
-export function createApprovalDecisionHandler(handleDecision, { filters = {} } = {}) {
+export function createApprovalDecisionHandler(handleDecision) {
   return async function handleApprovalDecision(interaction) {
     const [action, requestId] = interaction.customId.split(':');
     await interaction.deferUpdate();
@@ -48,7 +44,7 @@ export function createApprovalDecisionHandler(handleDecision, { filters = {} } =
     const languagePromise = getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
     const access = await claimApproval({
       interaction, PendingApprovalModel: PendingApproval, requestId,
-      approverId: interaction.user.id, filters,
+      approverId: interaction.user.id,
     });
     if (!access.payload) {
       await followUpAlert(interaction, buildApprovalAccessAlert(access.status, await languagePromise));

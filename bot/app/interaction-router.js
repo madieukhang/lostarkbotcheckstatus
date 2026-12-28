@@ -276,19 +276,6 @@ export function createButtonRoutes(listHandlers) {
       label: '[scan] cancel button error:',
       handle: (interaction) => listHandlers.handleScanCancelButton(interaction),
     },
-    {
-      prefixes: ['multiadd_confirm:', 'multiadd_cancel:'],
-      label: '[multiadd] Button handler error:',
-      handle: (interaction) => listHandlers.handleMultiaddConfirmButton(interaction),
-    },
-    {
-      prefixes: [
-        'multiaddapprove_approve:',
-        'multiaddapprove_reject:',
-      ],
-      label: '[multiadd] Approval button error:',
-      handle: (interaction) => listHandlers.handleMultiaddApprovalButton(interaction),
-    },
   ];
 }
 
@@ -373,7 +360,6 @@ export function createCommandRoutes({ systemHandlers, listHandlers }) {
         remove: listHandlers.handleListRemoveCommand,
         view: listHandlers.handleListViewCommand,
         trust: listHandlers.handleListTrustCommand,
-        multiadd: listHandlers.handleListMultiaddCommand,
         enrich: listHandlers.handleListEnrichCommand,
       },
     },

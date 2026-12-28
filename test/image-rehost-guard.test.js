@@ -8,7 +8,7 @@ import { rehostImage } from '../bot/utils/imageRehost.js';
 import EvidenceImage from '../bot/models/EvidenceImage.js';
 import { sha256Hex } from '../bot/utils/evidenceStore.js';
 
-// Multiadd rows carry member-typed image URLs, so the rehost download must
+// An image link may have been typed by a member, so the rehost download must
 // never reach the bot's own network and must upload only images.
 const PUBLIC_ADDRESS = [{ address: '93.184.215.14', family: 4 }];
 
@@ -214,7 +214,7 @@ test('a public image is still archived, through a redirect', async t => {
 });
 
 test('text the image host chose stays out of the error a summary card shows', async t => {
-  // The multiadd summary posts these errors in the requesting channel.
+  // A member can be shown these errors.
   const PHISH = '[Verify your account](https://evil.example/login)';
   const cases = [
     { response: new Response(null, { status: 404, statusText: PHISH }), shown: 'download HTTP 404' },

@@ -18,8 +18,7 @@ export function isSeniorApprover(userId) {
 }
 
 /**
- * Whether the user is a senior or an officer. Stricter than the single-add
- * bypass: only seniors and officers auto-approve /la-list multiadd batches.
+ * Whether the user is a senior or an officer.
  * @param {string} userId - Discord user id
  * @returns {boolean} false for a missing id
  */

@@ -9,8 +9,7 @@ import { listJsFiles } from './helpers/list-js-files.js';
 // these calls does nothing. The language reaches the text through t();
 // buildStrongholdScanLimitEmbed(active, lang) is not listed because its
 // language is a positional argument.
-// editAlertFn and buildAlertEmbedFn are the injected stand-ins for
-// editAlert and buildAlertEmbed.
+// editAlertFn is the injected stand-in for editAlert.
 const CALLEES = [
   'buildAlertEmbed',
   'replyAlert',
@@ -19,7 +18,6 @@ const CALLEES = [
   'followUpAlert',
   'editAlertAfterSavedWrite',
   'editAlertFn',
-  'buildAlertEmbedFn',
 ];
 
 const CALL = new RegExp(`(?<![\\w$])(${CALLEES.join('|')})\\s*\\(`, 'g');

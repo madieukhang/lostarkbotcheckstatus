@@ -46,11 +46,6 @@ export const APPROVAL_EDIT_IDS = Object.freeze({
   image: 'approval_edit_image',
 });
 
-// Single approval requests only; bulk batches have no shared reason or evidence.
-const SINGLE_APPROVAL_FILTER = Object.freeze({
-  action: { $in: ['add', 'edit', null] },
-});
-
 const MODAL_TITLE_LIMIT = 45;
 
 // A request waiting on the duplicate keep or add-to-history choice counts as
@@ -167,7 +162,6 @@ export function createListAddEditHandlers({
         PendingApprovalModel,
         requestId,
         approverId: userId,
-        filters: SINGLE_APPROVAL_FILTER,
       }),
     ]);
     if (!access.payload) {
@@ -254,7 +248,6 @@ export function createListAddEditHandlers({
     const nowDate = new Date(now());
     const updated = await PendingApprovalModel.findOneAndUpdate(
       {
-        ...SINGLE_APPROVAL_FILTER,
         requestId,
         approverIds: interaction.user.id,
         processingAction: { $in: [null, ''] },
@@ -270,7 +263,6 @@ export function createListAddEditHandlers({
         PendingApprovalModel,
         requestId,
         approverId: interaction.user.id,
-        filters: SINGLE_APPROVAL_FILTER,
       });
       const status = current.payload ? PENDING_APPROVAL_ACCESS.processing : current.status;
       await followUpAlert(interaction, buildApprovalAccessAlert(status, lang));

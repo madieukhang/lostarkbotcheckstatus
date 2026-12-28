@@ -120,8 +120,8 @@ export async function rehostImage(originalUrl, client, meta = {}) {
   const throwOnError = meta.throwOnError === true;
   // Local helper: choose between throw and return-null based on the option,
   // and always log to console for Railway log forensics. The thrown message
-  // can reach a channel through the multiadd summary, so `detail`, text the
-  // image host chose, goes to the log only.
+  // can be shown to a member, so `detail`, text the image host chose, goes to
+  // the log only.
   const fail = (msg, detail = '') => {
     console.warn(`[imageRehost] ${msg}${detail ? ` (${detail})` : ''}`);
     if (throwOnError) throw new Error(msg);

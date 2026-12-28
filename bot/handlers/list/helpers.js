@@ -289,11 +289,11 @@ export function buildListEditSuccessEmbeds(entry, options = {}) {
 /**
  * Build approval-DM recipients while preserving the configured senior order.
  * At most one random officer is appended. Overlapping roles never receive
- * duplicate DMs, and senior-only approvals use the same ordered recipient list.
+ * duplicate DMs.
  * @returns {string[]} unique Discord user IDs
  */
 export function getApproverRecipientIds() {
-  const recipientIds = getSeniorApproverIds();
+  const recipientIds = [...new Set(SENIOR_APPROVER_IDS)];
 
   if (OFFICER_APPROVER_IDS.length > 0) {
     const randomOfficerId = OFFICER_APPROVER_IDS[Math.floor(Math.random() * OFFICER_APPROVER_IDS.length)];
@@ -349,22 +349,4 @@ export function buildOfficerOnlyAlert(copyKey, lang, values = {}) {
     ...t(copyKey, lang, values),
     fields: [{ name: t('dialogue.common.fields.whoCanUse', lang), value: t('dialogue.common.officerRoles', lang), inline: true }],
   };
-}
-
-/**
- * Senior-only recipient list for /la-list multiadd bulk approval DMs.
- * Unlike getApproverRecipientIds (which mixes in a random officer), this
- * returns exclusively SENIOR_APPROVER_IDS - bulk batches are a high-impact
- * operation that should always be reviewed by a Senior.
- */
-export function getSeniorApproverIds() {
-  const seen = new Set();
-  const out = [];
-  for (const id of SENIOR_APPROVER_IDS) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      out.push(id);
-    }
-  }
-  return out;
 }

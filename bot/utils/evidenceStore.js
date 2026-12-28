@@ -138,7 +138,7 @@ export async function isKnownArchiveMessage(messageId) {
   const checks = [
     EvidenceImage.exists({ archiveMessageIds: messageId }),
     ...LIST_MODELS.map((model) => model.exists({ imageMessageId: messageId })),
-    PendingApproval.exists({ $or: [{ imageMessageId: messageId }, { 'bulkRows.imageMessageId': messageId }] }),
+    PendingApproval.exists({ imageMessageId: messageId }),
   ];
   return (await Promise.all(checks)).some(Boolean);
 }
@@ -155,7 +155,7 @@ async function isHeldByListEntry(image) {
 // has had.
 async function isHeldByPendingRequest(image) {
   const messageIds = { $in: image.archiveMessageIds || [] };
-  return Boolean(await PendingApproval.exists({ $or: [{ imageMessageId: messageIds }, { 'bulkRows.imageMessageId': messageIds }] }));
+  return Boolean(await PendingApproval.exists({ imageMessageId: messageIds }));
 }
 
 async function deleteArchiveMessages(image, client) {

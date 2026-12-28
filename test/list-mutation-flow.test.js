@@ -50,9 +50,9 @@ test('buildListMutationPayload keeps canonical request and requester metadata', 
   });
 });
 
-test('buildListMutationPayload supports bulk metadata without adding an undefined language', () => {
+test('buildListMutationPayload leaves an unknown language out', () => {
   const payload = buildListMutationPayload({
-    requestId: 'bulk-row-1',
+    requestId: 'request-2',
     guildId: 'guild-1',
     channelId: 'channel-1',
     requester: {
@@ -63,8 +63,7 @@ test('buildListMutationPayload supports bulk metadata without adding an undefine
     requestedByDisplayName: 'Requester Display',
     createdAt: 67890,
     type: 'white',
-    name: 'Bulkname',
-    skipBroadcast: true,
+    name: 'Othername',
   });
 
   assert.equal(Object.hasOwn(payload, 'lang'), false);
@@ -72,7 +71,6 @@ test('buildListMutationPayload supports bulk metadata without adding an undefine
   assert.equal(payload.requestedByTag, 'requester#0001');
   assert.equal(payload.requestedByName, 'requester');
   assert.equal(payload.requestedByDisplayName, 'Requester Display');
-  assert.equal(payload.skipBroadcast, true);
 });
 
 test('persistDeliveredApproval stores only the recipients that received a DM', async () => {

@@ -23,7 +23,6 @@ export const HELP_PAGES = Object.freeze({
   status: { icon: 'pulse', command: '/la-status' },
   list: { icon: 'list', command: '/la-list' },
   form: { icon: 'set', command: '/la-list add-form' },
-  multiadd: { icon: 'excel', command: '/la-list multiadd' },
   scope: { icon: 'globe' },
   officer: { icon: 'shield', audience: 'officer' },
   setup: { icon: 'setup', command: '/la-setup config', audience: 'manager' },
@@ -35,7 +34,7 @@ export const HELP_PAGES = Object.freeze({
 
 const HELP_GROUPS = Object.freeze([
   { key: 'lookup', pages: ['check', 'roster', 'search', 'evidence', 'status'] },
-  { key: 'list', pages: ['list', 'form', 'multiadd', 'scope'] },
+  { key: 'list', pages: ['list', 'form', 'scope'] },
   { key: 'officer', pages: ['officer', 'setup'] },
   { key: 'owner', pages: ['remote', 'syncimages', 'autolist', 'stats'], ownerGuildOnly: true },
 ]);
