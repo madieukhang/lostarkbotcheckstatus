@@ -32,7 +32,7 @@ const ISOLATE_PATTERNS = Object.freeze([
   /\.prototype\b/,
   /process\.env\.(?!(?:DISCORD_TOKEN|CHANNEL_ID|MONGODB_URI)\b)[A-Z0-9_]+\s*=/,
   /mongodb-memory-server|helpers\/mongo|mongoose\.connect|mongoose\.connection|mock\.method\(\s*mongoose/,
-  /globalThis\.[A-Za-z_$][\w$]*\s*=|global\.[A-Za-z_$][\w$]*\s*=/,
+  /globalThis\.[A-Za-z_$][\w$]*\s*=|global\.[A-Za-z_$][\w$]*\s*=|mock\.method\(\s*globalThis/,
   /setGlobalDispatcher|jsdom/,
   /http\.createServer/,
   /process\.on\(|process\.exit/,
