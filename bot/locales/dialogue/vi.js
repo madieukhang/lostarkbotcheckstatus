@@ -76,6 +76,10 @@ export default {
         title: '{server} đóng cửa bảo trì định kỳ',
         description: '**{server}** đã tắt để bảo trì hằng tuần theo lịch. Lúc đăng nhập lại được tớ sẽ báo tiếp nhé.',
       },
+      handover: {
+        title: '{server} đóng cửa để lên Part 2',
+        description: '**{server}** đã tắt để đổi nhà phát hành và lên Part 2. Dự kiến mở lại thứ Tư 20/1. Lúc đăng nhập lại được tớ sẽ báo tiếp nhé.',
+      },
     },
   },
   stats: {

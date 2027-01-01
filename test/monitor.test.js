@@ -360,6 +360,15 @@ test('scheduled downtime starts an hour before the weekly window and ends with i
   assert.equal(isInScheduledDowntime(new Date('2026-11-01T09:00:00Z')), false);
 });
 
+test('the publisher handover of January 2027 is a scheduled downtime from its eve until that week\'s maintenance ends', () => {
+  assert.equal(isInScheduledDowntime(new Date('2027-01-17T22:59:59Z')), false);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-17T23:00:00Z')), true);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-19T12:00:00Z')), true);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-21T06:59:59Z')), true);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-21T07:00:00Z')), false);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-25T12:00:00Z')), false);
+});
+
 test('outside the weekly window the scheduler still checks every two minutes', () => {
   const sunday = new Date('2026-11-01T09:00:00Z');
   assert.equal(shouldRunScheduledCheck(sunday, false, sunday.getTime() - 60_000), false);
@@ -425,8 +434,11 @@ test('a downtime outside the schedule is announced once, then the recovery as us
   assert.match(sent[1].embeds[0].data.title, /^🟢 /);
 });
 
-test('a downtime inside the weekly window posts one scheduled close notice', async t => {
-  const at = Date.parse('2026-11-04T08:00:00Z'); // Wednesday, inside the window
+for (const { name, start, title } of [
+  { name: 'the weekly window', start: '2026-11-04T08:00:00Z', title: /^🛠️ Thaemine is closed for weekly maintenance$/ },
+  { name: 'the publisher handover', start: '2027-01-18T05:00:00Z', title: /^🛠️ Thaemine is closed for Part 2$/ },
+]) test(`a downtime inside ${name} posts one scheduled close notice`, async t => {
+  const at = Date.parse(start);
   t.mock.timers.enable({ apis: ['Date'], now: at });
   t.mock.method(console, 'log', () => {});
   const model = memoryMonitorState();
@@ -465,12 +477,12 @@ test('a downtime inside the weekly window posts one scheduled close notice', asy
   await settle(() => model.docs.get('Thaemine')?.lastStatus === STATUS.ONLINE);
 
   page = 'wrench';
-  await tickAt(30_000, 2);
+  await tickAt(120_000, 2);
   assert.equal(sent.length, 0, 'a single down read announces nothing');
-  await tickAt(60_000, 3);
+  await tickAt(150_000, 3);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].embeds[0].data.title, /^🛠️ /);
+  assert.match(sent[0].embeds[0].data.title, title);
   assert.doesNotMatch(JSON.stringify(sent[0].embeds[0].data), /dialogue\./, 'every scheduled string resolves');
-  await tickAt(90_000, 4);
+  await tickAt(180_000, 4);
   assert.equal(sent.length, 1, 'the scheduled close is announced once');
 });

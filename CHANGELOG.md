@@ -1,5 +1,7 @@
 # Changelog
 
+- Server watch: the closure of 18 to 20 January 2027 (change of publisher, Part 2) gets one "closed for Part 2" notice with the expected day of return, not an alert about unscheduled maintenance.
+
 - `/la-list multiadd` is gone, with its Excel template, its bulk approval cards and broadcasts, its `/la-help` page and the `exceljs` package (85 packages fewer in the image). People are added one at a time with `/la-list add` or its form. A bulk request that was still waiting expires by itself within 24 hours.
 - Internal: `GET /internal/server-status` is gone. Only the Chaos Gate reminder of RaidManage read it, and that reminder was removed.
 

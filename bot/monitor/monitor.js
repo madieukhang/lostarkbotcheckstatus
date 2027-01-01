@@ -89,10 +89,12 @@ function sendOnlineNotification(client, serverName) {
 // weekly maintenance has its own tools glyph, so players can tell the planned
 // close from an unplanned one.
 const SCHEDULED_CLOSE = 'scheduled';
+const HANDOVER_CLOSE = 'handover';
 const OUTAGE_NOTICE_STYLE = Object.freeze({
   [STATUS.MAINTENANCE]: { key: 'maintenance', glyph: '🔧', color: COLORS.warning },
   [STATUS.OFFLINE]: { key: 'offline', glyph: '🔴', color: COLORS.danger },
   [SCHEDULED_CLOSE]: { key: 'scheduled', glyph: '🛠️', color: COLORS.info },
+  [HANDOVER_CLOSE]: { key: 'handover', glyph: '🛠️', color: COLORS.info },
 });
 
 function sendOutageNotification(client, serverName, status) {
@@ -132,15 +134,26 @@ export function needsRecoveryPolling(statusMap) {
   return [...statusMap.values()].some((status) => status !== STATUS.ONLINE);
 }
 
+// The servers close on 18 January 2027 (UTC) for the change of publisher and
+// Part 2, and are expected back on Wednesday the 20th. Like the weekly window,
+// it counts from an hour before, and it ends with that week's window.
+const HANDOVER_FROM_MS = Date.parse('2027-01-17T23:00:00Z');
+const HANDOVER_UNTIL_MS = Date.parse('2027-01-21T07:00:00Z');
+
+function isInHandover(now) {
+  return now.getTime() >= HANDOVER_FROM_MS && now.getTime() < HANDOVER_UNTIL_MS;
+}
+
 /**
- * True from an hour before the weekly maintenance window until it ends. A
- * downtime first seen here is the scheduled one, possibly starting early, so
- * it gets the scheduled close notice and never an outage alert.
+ * True from an hour before the weekly maintenance window until it ends, and
+ * during the publisher handover. A downtime first seen here is the scheduled
+ * one, possibly starting early, so it gets a close notice and never an outage
+ * alert.
  * @param {Date} [now]
  * @returns {boolean}
  */
 export function isInScheduledDowntime(now = new Date()) {
-  return isInMaintenanceWindow(now) || (now.getUTCDay() === 3 && now.getUTCHours() === 6);
+  return isInMaintenanceWindow(now) || (now.getUTCDay() === 3 && now.getUTCHours() === 6) || isInHandover(now);
 }
 
 // Outside the weekly window a light check still catches an unscheduled downtime.
@@ -186,7 +199,9 @@ export async function checkStatus(client, { undelivered = new Set() } = {}) {
     throw err;
   }
 
-  const announceOutage = !isInScheduledDowntime(new Date());
+  const now = new Date();
+  const announceOutage = !isInScheduledDowntime(now);
+  const closeNotice = isInHandover(now) ? HANDOVER_CLOSE : SCHEDULED_CLOSE;
   for (const [server, currentStatus] of statusMap) {
     const transition = await observeServerStatus({ server, status: currentStatus, announceOutage });
     const previousStatus = transition.previousStatus ?? STATUS.UNKNOWN;
@@ -212,8 +227,8 @@ export async function checkStatus(client, { undelivered = new Set() } = {}) {
 
     if (transition.shouldNotifyOutage) {
       const scheduled = transition.outageScheduled === true;
-      console.log(`[monitor] ${server} is ${currentStatus} ${scheduled ? 'for the weekly maintenance - sending the scheduled close' : 'outside the schedule - sending outage'} notification.`);
-      const sent = await sendOutageNotification(client, server, scheduled ? SCHEDULED_CLOSE : currentStatus);
+      console.log(`[monitor] ${server} is ${currentStatus} ${scheduled ? `on schedule - sending the ${closeNotice} close` : 'outside the schedule - sending outage'} notification.`);
+      const sent = await sendOutageNotification(client, server, scheduled ? closeNotice : currentStatus);
       await finishOutageNotification({ server, claimId: transition.outageClaimId, sent, scheduled });
     }
   }
