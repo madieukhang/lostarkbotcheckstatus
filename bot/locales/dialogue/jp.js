@@ -614,7 +614,7 @@ export default {
     ] },
     removedBy: '削除者', removedAt: '削除日時',
     failedSection: '削除できません', legacy: '**{list}**: この古い項目には登録者の記録がありませんの。`/la-list edit` で変更してくださいませ。', ownerOnly: '**{list}**: 追加した方または Senior 承認者だけが削除できますの。', more: '+{count} 名',
-    footerBlocked: '/la-list view で確認し、登録者のない古い項目は /la-list edit で変更してくださいませ。', pickerTitle: '発見 · {name}', pickerDescription: '**{name}** は {count} 件のリストにありますわ。削除対象を選んでくださいませ:', pickerFooter: '30秒で期限切れ · この選択メニューはあなた専用ですの。', pickerExpired: { title: '選択メニューの期限が切れましたわ', description: '何も削除しておりませんの。', tip: 'もう一度 /la-list remove を実行してくださいませ' }, failed: { title: '削除に失敗しましたの', description: '項目を削除できませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, unknown: '不明',
+    footerBlocked: '/la-list view で項目を確認できますわ。', pickerTitle: '発見 · {name}', pickerDescription: '**{name}** は {count} 件のリストにありますわ。削除対象を選んでくださいませ:', pickerFooter: '30秒で期限切れ · この選択メニューはあなた専用ですの。', pickerExpired: { title: '選択メニューの期限が切れましたわ', description: '何も削除しておりませんの。', tip: 'もう一度 /la-list remove を実行してくださいませ' }, failed: { title: '削除に失敗しましたの', description: '項目を削除できませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, unknown: '不明',
   },
   check: {
     modeSaved: { title: '画像モードを保存しましたわ', description: 'モードは **{mode}** ですの。ご自身の画像投稿と、mode を指定しない `/la-check` に適用いたしますわ。', tip: '/la-check-mode mode:daily で戻せますの。/la-check の mode 指定はその画像だけに適用しますわ' },

@@ -113,7 +113,7 @@ test('a scope change on a blacklist entry is marked on the scope field', () => {
   const card = edit({ previousEntry: { ...AFTER, scope: 'global' }, addedAlts: [] });
 
   assert.equal(byPrefix(card, '🌐').name, '🌐 Scope ✏️');
-  assert.equal(byPrefix(card, '🌐').value, '~~Toàn cục~~\nNội bộ server');
+  assert.equal(byPrefix(card, '🌐').value, '~~Global~~\nNội bộ server');
 });
 
 test('the hero keeps the class icon and roster link', (t) => {

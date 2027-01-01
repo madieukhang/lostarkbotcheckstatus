@@ -63,7 +63,7 @@ test('search notices follow the B grammar: a filtered-empty result is an empty n
   assert.match(card.description, /\*\*Jinartist\*\*/);
   assert.deepEqual(card.fields.map(({ name, value }) => [name, value]), [
     ['🎚️ Bộ lọc', 'ilvl ≥ 1700'],
-    ['📋 Trước khi lọc', '2 character'],
+    ['📋 Trước khi lọc', '2 char'],
   ]);
   assert.ok(card.footer.text.startsWith('💡 '), card.footer.text);
   assert.ok(card.timestamp);

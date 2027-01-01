@@ -3,6 +3,7 @@
 - `/la-check` with typed names answers with the same compact card as names typed in the check channel. The old header and footer are gone; they called a name "clear" when it was merely on no list.
 - A removal that was refused no longer shows who removed the entry and when. In the picker, red marks "Remove all" alone, and each list button carries its list icon.
 - English texts say "1 entry" and "2 entries": a locale string can hold `{count|entry|entries}`.
+- Vietnamese texts use one word for each thing: `char`, `kênh`, `global`; the two channels are `kênh soi` and `kênh báo` everywhere, as on the help pages.
 - The message after a deep scan says the scan has ended, which is also true of one that was stopped.
 
 - Server watch: the closure of 18 to 20 January 2027 (change of publisher, Part 2) gets one "closed for Part 2" notice with the expected day of return, not an alert about unscheduled maintenance.

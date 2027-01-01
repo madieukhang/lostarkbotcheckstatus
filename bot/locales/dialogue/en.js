@@ -749,7 +749,7 @@ export default {
     failedSection: 'Could not remove',
     legacy: '**{list}**: this older entry has no recorded creator. Use `/la-list edit` to change it.', ownerOnly: '**{list}**: only the member who added it or a Senior approver can remove this entry.',
     more: '+{count} more',
-    footerBlocked: 'Inspect it with /la-list view; use /la-list edit for older entries without a creator.',
+    footerBlocked: 'See the entry with /la-list view.',
     pickerTitle: 'Found · {name}', pickerDescription: '**{name}** is in {count} lists. Choose what to remove:', pickerFooter: 'Expires in 30 seconds · only you can use this picker.',
     pickerExpired: { title: 'Picker expired', description: 'Nothing was removed.', tip: 'Run /la-list remove again to choose' },
     failed: { title: 'Removal failed', description: 'I could not remove the entry.', tip: 'Try again in a few minutes' }, unknown: 'unknown',

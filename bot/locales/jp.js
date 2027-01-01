@@ -27,7 +27,7 @@ const jp = {
       addToHistory: '履歴に追加',
       addedToHistory: '履歴に追加済み',
       superseded: '新しいカードを送信済み',
-      confirmAdd: '{count} 件追加を確定',
+      confirmAdd: '{count} 件を追加',
       savePartial: '途中保存 · {count}',
       continueScan: 'スキャン続行',
       stopScan: 'スキャン停止',

@@ -188,10 +188,10 @@ test('auto-check: text with non-name tokens is an input notice listing the token
   await autoHandler({ imageChecksEnabled: false })(message);
 
   const card = cardOf(message.replies[0]);
-  assert.equal(card.title, '✏️  Mấy cái này không giống tên character');
+  assert.equal(card.title, '✏️  Mấy cái này không giống tên char');
   assert.equal(card.color, COLORS.warning);
   assert.deepEqual(fieldPairs(card), [['✏️ Không đọc được', '`https://example.com` · `<@123>`']]);
-  assert.equal(card.footer.text, '💡 Sau "check" chỉ gửi tên character thôi nhé');
+  assert.equal(card.footer.text, '💡 Sau "check" chỉ gửi tên char thôi nhé');
 });
 
 test('auto-check: a partly read image batch adds a partial notice naming the unread images', async () => {

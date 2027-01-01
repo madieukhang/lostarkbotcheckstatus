@@ -44,7 +44,7 @@ test('changed list, raid and scope carry the mark and the struck old value', () 
   assert.equal(byPrefix('📒').name, '📒 List ✏️');
   assert.equal(byPrefix('📒').value, '~~⚠️ Watchlist~~\n⛔ Blacklist');
   assert.equal(byPrefix('🗡️').value, '~~Kazeros Hard~~\n`Serca NM`');
-  assert.equal(byPrefix('🌐').value, '~~Toàn cục~~\nNội bộ server');
+  assert.equal(byPrefix('🌐').value, '~~Global~~\nNội bộ server');
   assert.equal(byPrefix('🌍').name, '🌍 Server');
 });
 

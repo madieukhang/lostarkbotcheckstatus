@@ -27,7 +27,7 @@ const en = {
       addToHistory: 'Add to history',
       addedToHistory: 'Added to History',
       superseded: 'Newer card sent',
-      confirmAdd: 'Confirm Add {count}',
+      confirmAdd: 'Add {count} {count|alt|alts}',
       savePartial: 'Save partial · {count}',
       continueScan: 'Continue scan',
       stopScan: 'Stop scan',

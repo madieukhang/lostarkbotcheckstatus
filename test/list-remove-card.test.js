@@ -106,7 +106,9 @@ test('a blocked removal says so without claiming the entry was removed', () => {
   assert.equal(embed.title, '⚠️ Không thể xóa · Zhaohang');
   assert.match(embed.description, /^⚠️ \*\*Blacklist\*\*/u);
   assert.equal(embed.fields, undefined);
-  assert.match(embed.footer.text, /la-list edit/u);
+  // The way out is named once, where the reason is.
+  assert.match(embed.description, /la-list edit/u);
+  assert.doesNotMatch(embed.footer.text, /la-list edit/u);
 });
 
 test('an entry with no reason gets a line that does not promise a copy', () => {

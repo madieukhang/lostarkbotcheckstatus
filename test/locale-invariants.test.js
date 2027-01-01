@@ -158,3 +158,14 @@ test('a word chosen by a count never reaches the reader as typed', () => {
     }
   }
 });
+
+// One thing has one name in Vietnamese. Command and option names, which stand
+// in backticks or after a slash, keep theirs, and so does "Channel ID". The
+// command descriptions have no Vietnamese text and fall back to English.
+test('Vietnamese texts name a character, a channel and the global scope in one way', () => {
+  const outside = (text) => text.replace(/`[^`]*`|\{[^}]*\}|<[^>]*>|\/la-[a-z-]+(?: [a-z-]+:\S+)*|Channel ID/gu, '');
+  const banned = /(?<![\p{L}-])(?:nhân vật|characters?|channels?|toàn cục)(?![\p{L}-])/iu;
+  const offenders = [...MAPS.vi].filter(([key, value]) => !key.startsWith('commands.')
+    && membersOf(value).some((text) => banned.test(outside(text))));
+  assert.deepEqual(offenders.map(([key]) => key), []);
+});
