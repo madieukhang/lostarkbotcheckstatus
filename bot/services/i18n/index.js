@@ -47,13 +47,15 @@ function lookupKey(tree, dottedKey) {
 }
 
 // `{count|entry|entries}` reads `entry` when `count` is 1, else `entries`.
-const PLURAL_FORM = /\{(\w+)\|([^|{}]*)\|([^|{}]*)\}/g;
+// Either word may hold plain `{name}` placeholders.
+const PLURAL_FORM = /\{(\w+)\|((?:[^{}|]|\{\w+\})*)\|((?:[^{}|]|\{\w+\})*)\}/g;
 
 function fillVars(template, vars) {
   return template
-    .replace(PLURAL_FORM, (match, name, one, many) => (
-      Object.hasOwn(vars, name) ? (Number(vars[name]) === 1 ? one : many) : match
-    ))
+    .replace(PLURAL_FORM, (match, name, one, many) => {
+      if (!Object.hasOwn(vars, name)) return match;
+      return Number(vars[name]) === 1 ? one : many;
+    })
     .replace(/\{(\w+)\}/g, (match, name) => (Object.hasOwn(vars, name) ? String(vars[name]) : match));
 }
 

@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { TRANSLATIONS } from '../bot/locales/index.js';
+import { t } from '../bot/services/i18n/index.js';
 
 const LANGS = ['en', 'vi', 'jp'];
 const PLACEHOLDER = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
@@ -146,4 +147,14 @@ test('no footer carries markdown, which Discord shows there as typed', () => {
     .filter(([key, value]) => /footer\w*$/iu.test(key) && /`|\*\*/u.test(JSON.stringify(value)))
     .map(([key]) => `${lang}:${key}`));
   assert.deepEqual(offenders, []);
+});
+
+test('a word chosen by a count never reaches the reader as typed', () => {
+  for (const [key, value] of MAPS.en) {
+    const names = [...membersOf(value).join('\n').matchAll(/\{(\w+)[|}]/g)].map(([, name]) => name);
+    for (const count of [1, 2]) {
+      const shown = JSON.stringify(t(key, 'en', Object.fromEntries(names.map((name) => [name, count]))));
+      assert.doesNotMatch(shown, /\{\w+\|/, `en.${key} with ${count}`);
+    }
+  }
 });
