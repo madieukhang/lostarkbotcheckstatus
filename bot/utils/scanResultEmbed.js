@@ -7,13 +7,11 @@
  * share one layout, icon vocabulary, and resume affordances.
  *
  * Layout (top to bottom):
- *   1. Status banner   - completed | stopped | cap-hit, color follows state
- *   2. Hidden notice   - rendered only when target's roster is hidden;
- *                        explains stronghold detection mechanics + limits
- *   3. Stronghold note - always present; same-account match logic
+ *   1. Outcome         - "complete", or why the scan stopped and what resumes it
+ *   2. Hidden notice   - rendered only when target's roster is hidden
+ *   3. Alt list        - bullet rows with bible roster links, capped 25
  *   4. Stats grid      - scanned / found / failed / remaining counts
- *   5. Alt list        - bullet rows with bible roster links, capped 25
- *   6. Profile link    - title click jumps to lostark.bible character page
+ *   5. Profile link    - title click jumps to lostark.bible character page
  *
  * Buttons are returned separately so the caller can pick the right
  * action set for the command kind (enrich has Save/Continue/Discard;
@@ -76,11 +74,11 @@ export function deriveScanState(result) {
 }
 
 const STATE_STYLE = {
-  completed: { icon: ICONS.done, color: COLORS.success, localeKey: 'completed' },
-  'cap-hit': { icon: ICONS.search, color: COLORS.warning, localeKey: 'capHit' },
-  'failure-storm': { icon: ICONS.warn, color: COLORS.warning, localeKey: 'failureStorm' },
-  'scan-aborted': { icon: ICONS.warn, color: COLORS.warning, localeKey: 'aborted' },
-  stopped: { icon: '🛑', color: COLORS.warning, localeKey: 'stopped' },
+  completed: { icon: ICONS.done, color: COLORS.success },
+  'cap-hit': { icon: ICONS.search, color: COLORS.warning },
+  'failure-storm': { icon: ICONS.warn, color: COLORS.warning },
+  'scan-aborted': { icon: ICONS.warn, color: COLORS.warning },
+  stopped: { icon: '🛑', color: COLORS.warning },
 };
 
 const KIND_LOCALE_KEYS = {
@@ -175,15 +173,14 @@ function buildAltList(alts, { newAltsSet, lang = 'en' } = {}) {
   return lines.join('\n') + extra;
 }
 
-function buildResultSections({ target, result, state, style, alts, altList, summaryLine, actionHint, lang }) {
-  const stateLabel = t(`dialogue.scan.result.states.${style.localeKey}`, lang);
-  const stopHint = buildStopHint(state, result, lang);
+function buildResultSections({ target, result, state, alts, altList, summaryLine, actionHint, lang }) {
+  // A stop is told by its hint; only a finished scan needs a line of its own.
+  const outcome = buildStopHint(state, result, lang) || `*${t('dialogue.scan.result.completed', lang)}.*`;
   return [
-    summaryLine ? `${summaryLine}\n*${stateLabel}.*` : `*${stateLabel}.*`,
+    [summaryLine, outcome].filter(Boolean).join('\n'),
     target.isHidden
       ? `${ICONS.locked} *${t('dialogue.scan.result.hiddenNotice', lang)}*`
       : '',
-    stopHint,
     altList
       ? `**🎯 ${t('dialogue.scan.result.altsFound', lang, { count: alts.length })}**\n${altList}`
       : '',
@@ -281,7 +278,6 @@ export function buildScanResultEmbed({
     target,
     result,
     state,
-    style,
     alts,
     altList,
     summaryLine,

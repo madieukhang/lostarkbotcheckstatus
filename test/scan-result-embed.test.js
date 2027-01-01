@@ -222,3 +222,22 @@ test('scan result button matrix keeps only the actions valid for each state', ()
   ]);
   assert.deepEqual(buttonIds({ kind: 'roster', hasAlts: true, hasRemaining: false }), []);
 });
+
+test('a scan that stopped says why once, and only a finished one is called complete', () => {
+  const target = { name: 'Aki', isHidden: false };
+  const base = { totalEligibleInGuild: 40, checkedCandidates: 10, attemptedCandidates: 12, failedCandidates: 2, alts: [] };
+  for (const lang of ['en', 'vi', 'jp']) {
+    const completed = t('dialogue.scan.result.completed', lang);
+    const textOf = (result) => buildScanResultEmbed({ target, result: { ...base, ...result }, kind: 'enrich', lang }).embed.toJSON().description;
+    assert.equal(textOf({ checkedCandidates: 40 }), `*${completed}.*`, lang);
+    for (const [stop, hint] of Object.entries({
+      cancelled: 'stoppedHint', pausedForFailureStorm: 'failureHint', abortReason: 'abortedHint', capped: 'capHint',
+    })) {
+      const text = textOf({ [stop]: stop === 'abortReason' ? 'discord-progress-update-failed' : true });
+      const opening = t(`dialogue.scan.result.${hint}`, lang, { failed: 2, attempted: 12 }).split(/[.。{*]/u)[0];
+      assert.ok(text.startsWith(opening), `${lang} ${stop}: ${text}`);
+      assert.doesNotMatch(text, /^\*/u, `${lang} ${stop}`);
+      assert.ok(!text.includes('\n\n'), `${lang} ${stop}: one sentence block`);
+    }
+  }
+});

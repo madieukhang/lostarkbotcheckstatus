@@ -5,6 +5,7 @@
 - `/la-remote action:syncimages` says "Incomplete" when an image failed, changed meanwhile or was left for the next run, and warns when an original is gone.
 - English texts say "1 entry" and "2 entries": a locale string can hold `{count|entry|entries}`.
 - Vietnamese texts use one word for each thing: `char`, `kênh`, `global`; the two channels are `kênh soi` and `kênh báo` everywhere, as on the help pages.
+- The result of a deep scan that stopped gives the reason once, not in two sentences.
 - The message after a deep scan says the scan has ended, which is also true of one that was stopped.
 
 - Server watch: the closure of 18 to 20 January 2027 (change of publisher, Part 2) gets one "closed for Part 2" notice with the expected day of return, not an alert about unscheduled maintenance.

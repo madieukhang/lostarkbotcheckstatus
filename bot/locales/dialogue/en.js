@@ -819,7 +819,7 @@ export default {
     stats: { checked: 'checked {count}', attempted: 'attempted {count}', skipped: 'skipped {count} by limit', failed: 'failed {count}', concurrency: 'concurrency {count}', scraper: 'ScraperAPI {state}', on: 'on', off: 'off' },
     progressUi: { more: '... and {count} more', matches: 'Matches so far ({count}):', started: 'Started {time}', lastError: 'Last error: `{error}`', backoff: 'Backoff {ms}ms', retries: '429 retries {count}', interval: '15s update interval', checked: 'Checked **{checked}** / {total} {total|candidate|candidates}', attempts: 'Attempts **{count}**', found: 'Found **{count}** {count|match|matches}', failed: 'Failed **{count}**' },
     result: {
-      states: { completed: 'Scan complete', capHit: 'Scan paused at candidate limit', failureStorm: 'Scan paused because Bible is rejecting profiles', aborted: 'Scan stopped after an issue', stopped: 'Scan stopped early' },
+      completed: 'Scan complete',
       kinds: { enrich: 'Enrich result', hidden: 'Hidden roster scan', deep: 'Deep scan result' }, hiddenNotice: 'This roster is hidden, so these alts were matched by comparing Strongholds.',
       stoppedHint: 'Stopped early. **{remaining}** eligible {remaining|candidate remains|candidates remain}; use **Continue scan** to resume.', abortedHint: 'Stopped: **{label}**. {detail} Use **Continue scan** after the issue clears.', issue: 'Issue detected',
       abortReasons: { userStopped: { label: 'Stopped by user' }, discordUpdateFailed: { label: 'Discord update failed', detail: 'I could not update the scan card several times in a row.' }, bibleFailureStorm: { label: 'Bible rejected candidate profiles' } },
