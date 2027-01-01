@@ -821,7 +821,7 @@ export default {
     result: {
       completed: 'Scan complete',
       kinds: { enrich: 'Enrich result', hidden: 'Hidden roster scan', deep: 'Deep scan result' }, hiddenNotice: 'This roster is hidden, so these alts were matched by comparing Strongholds.',
-      stoppedHint: 'Stopped early. **{remaining}** eligible {remaining|candidate remains|candidates remain}; use **Continue scan** to resume.', abortedHint: 'Stopped: **{label}**. {detail} Use **Continue scan** after the issue clears.', issue: 'Issue detected',
+      stoppedHint: 'Stopped early. **{remaining}** eligible {remaining|candidate remains|candidates remain}; use **Continue scan** to resume.', abortedHint: 'Stopped: **{label}**.{detail} Use **Continue scan** after the issue clears.', issue: 'Issue detected',
       abortReasons: { userStopped: { label: 'Stopped by user' }, discordUpdateFailed: { label: 'Discord update failed', detail: 'I could not update the scan card several times in a row.' }, bibleFailureStorm: { label: 'Bible rejected candidate profiles' } },
       failureHint: 'Bible rejected {failed}/{attempted} profiles ({rate}%), so I paused the scan.{lastError} Continue will retry failed candidates.', lastError: ' Last error: `{error}`.',
       capHint: 'Reached candidate cap {cap}. **{remaining}** eligible {remaining|candidate remains|candidates remain}; use **Continue scan** to walk the rest.', configured: 'configured limit', newTag: 'new', more: '... and {count} more', altsFound: 'Alts found ({count}):',

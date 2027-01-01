@@ -127,7 +127,10 @@ const STOP_HINT_BUILDERS = {
   stopped: ({ state, lang }) => (
     t('dialogue.scan.result.stoppedHint', lang, { remaining: state.remaining })
   ),
-  'scan-aborted': ({ result, lang }) => t('dialogue.scan.result.abortedHint', lang, describeScanAbort(result, lang)),
+  'scan-aborted': ({ result, lang }) => {
+    const { label, detail } = describeScanAbort(result, lang);
+    return t('dialogue.scan.result.abortedHint', lang, { label, detail: detail && ` ${detail}` });
+  },
   'failure-storm': ({ result, lang }) => {
     const attempted = result.attemptedCandidates ?? 0;
     const failed = result.failedCandidates ?? 0;

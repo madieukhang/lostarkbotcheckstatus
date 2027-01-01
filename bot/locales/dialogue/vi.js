@@ -630,7 +630,7 @@ export default {
     line: { variants: [
       'Gỡ {name} rồi nhé. Tớ chép lại lý do cũ ở dưới, phòng khi cậu cần nó lần nữa.',
       'Xong, {name} biến khỏi list rồi. Lý do cũ tớ giữ lại ngay dưới đây.',
-      'Đã gỡ {name}. Sau tin này thì database không còn gì về entry đó, nên tớ để lại bản chép ở dưới.',
+      'Đã gỡ {name}. Sau tin này thì tớ không còn lưu gì về entry đó, nên tớ để lại bản chép ở dưới.',
     ] },
     lineNoReason: { variants: [
       'Gỡ {name} rồi nhé. Entry đó không ghi lý do nên tớ chẳng có gì để giữ lại.',
@@ -690,7 +690,7 @@ export default {
     progressUi: { more: '... và {count} tên khác', matches: 'Kết quả khớp hiện tại ({count}):', started: 'Bắt đầu {time}', lastError: 'Lỗi gần nhất: `{error}`', backoff: 'Backoff {ms}ms', retries: 'Thử lại 429: {count}', interval: 'Cập nhật mỗi 15 giây', checked: 'Đã kiểm tra **{checked}** / {total} char', attempts: 'Đã thử **{count}**', found: 'Tìm thấy **{count}** kết quả', failed: 'Lỗi **{count}**' },
     result: {
       completed: 'Scan hoàn tất', kinds: { enrich: 'Kết quả enrich', hidden: 'Scan roster ẩn', deep: 'Kết quả deep scan' }, hiddenNotice: 'Roster này đang ẩn, nên các alt được tìm ra bằng cách đối chiếu Stronghold.',
-      stoppedHint: 'Đã dừng sớm. Còn **{remaining}** char chưa quét; dùng **Quét tiếp** để quét nốt.', abortedHint: 'Đã dừng: **{label}**. {detail} Dùng **Quét tiếp** sau khi lỗi được giải quyết.', issue: 'Đã phát hiện lỗi', failureHint: 'Bible từ chối {failed}/{attempted} profile ({rate}%) nên tớ tạm dừng.{lastError} Lượt tiếp theo sẽ thử lại những char bị lỗi.', lastError: ' Lỗi gần nhất: `{error}`.', capHint: 'Đã quét đủ {cap} char của một lượt. Còn **{remaining}** char; dùng **Quét tiếp** để quét nốt.', configured: 'số', newTag: 'mới', more: '... và {count} tên khác', altsFound: 'Alt tìm thấy ({count}):',
+      stoppedHint: 'Đã dừng sớm. Còn **{remaining}** char chưa quét; dùng **Quét tiếp** để quét nốt.', abortedHint: 'Đã dừng: **{label}**.{detail} Dùng **Quét tiếp** sau khi lỗi được giải quyết.', issue: 'Đã phát hiện lỗi', failureHint: 'Bible từ chối {failed}/{attempted} profile ({rate}%) nên tớ tạm dừng.{lastError} Lượt tiếp theo sẽ thử lại những char bị lỗi.', lastError: ' Lỗi gần nhất: `{error}`.', capHint: 'Đã quét đủ {cap} char của một lượt. Còn **{remaining}** char; dùng **Quét tiếp** để quét nốt.', configured: 'số', newTag: 'mới', more: '... và {count} tên khác', altsFound: 'Alt tìm thấy ({count}):',
       abortReasons: { userStopped: { label: 'Cậu đã dừng scan' }, discordUpdateFailed: { label: 'Discord cập nhật thất bại', detail: 'Tớ không cập nhật được card scan nhiều lần liên tiếp.' }, bibleFailureStorm: { label: 'Bible từ chối trả profile' } },
       fields: { checked: 'Đã kiểm tra', found: 'Tìm thấy', failed: 'Thất bại', remaining: 'Còn lại', attempts: 'Số lần thử', retries: 'Thử lại 429', scraper: 'ScraperAPI' }, footer: { guild: 'Guild {guild}', members: '{count} thành viên', cap: 'Giới hạn {count}', excluded: 'Bỏ qua {count} tên từ lượt trước' },
     },

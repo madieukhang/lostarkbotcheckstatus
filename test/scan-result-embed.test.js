@@ -241,3 +241,15 @@ test('a scan that stopped says why once, and only a finished one is called compl
     }
   }
 });
+
+test('a stop without a known cause leaves no gap where its detail would stand', () => {
+  for (const lang of ['en', 'vi', 'jp']) {
+    for (const abortReason of ['something-new', 'discord-progress-update-failed']) {
+      const { description } = buildScanResultEmbed({
+        target: { name: 'Aki', isHidden: false }, kind: 'enrich', lang,
+        result: { totalEligibleInGuild: 40, checkedCandidates: 10, alts: [], abortReason },
+      }).embed.toJSON();
+      assert.doesNotMatch(description, / {2}|\{/u, `${lang} ${abortReason}: ${description}`);
+    }
+  }
+});
