@@ -744,7 +744,7 @@ export default {
   },
   syncImages: {
     progressTitle: 'Đồng bộ ảnh · Đang chạy', progressDescription: 'Tớ đang xử lý **{current}/{total}** mục…',
-    completeTitle: 'Đồng bộ ảnh · Hoàn tất', completeDescription: 'Tớ đã kiểm tra **{total}** mục dùng link cũ và **{copies}** ảnh trong kho evidence.',
+    completeTitle: 'Đồng bộ ảnh · Hoàn tất', incompleteTitle: 'Đồng bộ ảnh · Chưa xong hết', completeDescription: 'Tớ đã kiểm tra **{total}** mục dùng link cũ và **{copies}** ảnh trong kho evidence.',
     startingTitle: 'Đồng bộ ảnh · Bắt đầu', startingDescription: 'Tớ tìm thấy **{count}** mục vẫn dùng link ảnh cũ. Bắt đầu chuyển vào kho ngay đây…',
     nothingTitle: 'Đồng bộ ảnh · Không có gì cần làm', nothingDescription: 'Mọi ảnh đều đã nằm trong kho evidence và có bản sao trong database.',
     missingChannel: { title: 'Chưa có kênh ảnh bằng chứng', description: 'Tớ chưa có nơi an toàn để chuyển các ảnh bằng chứng.', tip: 'Đặt /la-remote action:evidencechannel channel:#... trước rồi thử lại nhé' },

@@ -7,6 +7,7 @@ process.env.MONGODB_URI ||= 'mongodb://localhost:27017/test';
 
 const { buildRemoveResultCard } = await import('../bot/handlers/list/remove/index.js');
 const { statMapFromRosterCharacters } = await import('../bot/handlers/list/trackedAltsRender.js');
+const { COLORS } = await import('../bot/utils/ui.js');
 
 const ZWSP = '​';
 
@@ -140,4 +141,17 @@ test('a removal that half succeeds keeps the receipt and names what stayed', () 
 
   assert.match(named(embed.fields, 'Không thể xóa').value, /Watchlist/u);
   assert.equal(named(embed.fields, 'Người gỡ').value, 'Bao');
+});
+
+test('a removal with several successes and one refusal still renders as a mixed warning', () => {
+  const second = { ok: true, entry: { ...ENTRY, reason: 'second list' }, type: 'white', label: 'Whitelist', icon: '✅' };
+  const blocked = { ok: false, reason: 'owner', entry: ENTRY, type: 'watch', label: 'Watchlist', icon: '⚠️' };
+  const embed = buildRemoveResultCard([OK, second, blocked], {
+    name: 'Zhaohang', lang: 'en', removedBy: 'Bao',
+  }).toJSON();
+
+  assert.equal(embed.color, COLORS.warning);
+  assert.equal(embed.title, '⚠️ Mixed result · Zhaohang');
+  assert.match(named(embed.fields, 'Could not remove').value, /Watchlist/u);
+  assert.equal(named(embed.fields, 'Removed by').value, 'Bao');
 });

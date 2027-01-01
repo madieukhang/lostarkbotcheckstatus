@@ -7,6 +7,7 @@ import Whitelist from '../bot/models/Whitelist.js';
 import Watchlist from '../bot/models/Watchlist.js';
 import EvidenceImage from '../bot/models/EvidenceImage.js';
 import { invalidateGuildConfig } from '../bot/utils/scope.js';
+import { COLORS } from '../bot/utils/ui.js';
 import { handleSyncImagesAction } from '../bot/handlers/setup/syncImages.js';
 
 // legacy: entries the first pass rehosts; archived: entries on an archive
@@ -89,6 +90,9 @@ test('syncimages copies archive messages the database does not hold yet', async 
   assert.deepEqual(downloads, ['https://cdn.discordapp.com/attachments/1/2/proof.png']);
   assert.equal(interaction.replies.length > 0, true);
   const summary = interaction.replies.at(-1);
+  const embed = summary.embeds[0].toJSON();
+  assert.equal(embed.color, COLORS.success);
+  assert.match(embed.title, /^✅ /);
   assert.equal(fieldValue(summary, /Copied to database/), '1');
   assert.equal(fieldValue(summary, /Left for next run/), '0');
 });
@@ -108,10 +112,14 @@ test('syncimages stops starting copies after its time budget and says how many a
   await handleSyncImagesAction(interaction, 'en', { now: () => clock, copyBudgetMs: 1000 });
 
   const summary = interaction.replies.at(-1);
+  const embed = summary.embeds[0].toJSON();
+  assert.equal(embed.color, COLORS.warning);
+  assert.match(embed.title, /^⚠️ /);
+  assert.doesNotMatch(embed.title, /Complete/);
   assert.equal(fieldValue(summary, /Copied to database/), '1');
   assert.equal(fieldValue(summary, /Left for next run/), '1');
   // The image left for the next run was not checked in this one.
-  assert.match(summary.embeds[0].toJSON().description, /\*\*1\*\* archived image\b/);
+  assert.match(embed.description, /\*\*1\*\* archived image\b/);
 });
 
 test('syncimages counts a gone archive message as dead and a failed download as failed', async t => {
@@ -127,6 +135,10 @@ test('syncimages counts a gone archive message as dead and a failed download as 
   await handleSyncImagesAction(interaction, 'en');
 
   const summary = interaction.replies.at(-1);
+  const embed = summary.embeds[0].toJSON();
+  assert.equal(embed.color, COLORS.warning);
+  assert.match(embed.title, /^⚠️ /);
+  assert.doesNotMatch(embed.title, /Complete/);
   assert.equal(fieldValue(summary, /Copied to database/), '0');
   assert.equal(fieldValue(summary, /Dead URLs/), '1');
   assert.equal(fieldValue(summary, /Failed/), '1');
@@ -176,7 +188,14 @@ test('syncimages stops starting legacy rehosts once the time budget is reached',
     copyBudgetMs: 1000,
   });
 
-  const summary = JSON.stringify(interaction.replies.at(-1));
+  const reply = interaction.replies.at(-1);
+  const embed = reply.embeds[0].toJSON();
+  const summary = JSON.stringify(reply);
   assert.match(summary, /LegacyOne/);
   assert.doesNotMatch(summary, /LegacyTwo/, 'second legacy entry must wait for the next run after budget expires');
+  assert.equal(embed.color, COLORS.warning);
+  assert.match(embed.title, /^⚠️ /);
+  assert.doesNotMatch(embed.title, /Complete/);
+  assert.equal(fieldValue(reply, /Left for next run/), '1');
+  assert.match(embed.description, /\*\*1\*\* legacy entry\b/);
 });

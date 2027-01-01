@@ -109,7 +109,7 @@ function buildSyncStatsFields(stats, lang) {
     { name: `🔀 ${t('dialogue.syncImages.fields.raced', lang)}`, value: String(stats.skippedRaced), inline: true },
     { name: `❌ ${t('dialogue.syncImages.fields.failed', lang)}`, value: String(stats.failed), inline: true },
     { name: `🗄️ ${t('dialogue.syncImages.fields.copied', lang)}`, value: String(stats.copied), inline: true },
-    { name: `⏭️ ${t('dialogue.syncImages.fields.copyLeft', lang)}`, value: String(stats.copyLeft), inline: true },
+    { name: `⏭️ ${t('dialogue.syncImages.fields.copyLeft', lang)}`, value: String(stats.copyLeft + stats.legacyLeft), inline: true },
   ];
 }
 
@@ -127,15 +127,20 @@ async function sendProgress(interaction, current, total, stats, lang) {
 }
 
 function buildSummaryPayload(interaction, total, stats, lang) {
-  const summaryColor =
-    stats.failed > 0 || stats.skippedDead > 0 || stats.skippedRaced > 0
-      ? COLORS.warning
-      : COLORS.success;
+  const left = stats.copyLeft + stats.legacyLeft;
+  const isIncomplete = stats.failed > 0 || stats.skippedDead > 0 || stats.skippedRaced > 0 || left > 0;
+  const summaryColor = isIncomplete ? COLORS.warning : COLORS.success;
+  const summaryTitle = isIncomplete
+    ? `⚠️ ${t('dialogue.syncImages.incompleteTitle', lang)}`
+    : `✅ ${t('dialogue.syncImages.completeTitle', lang)}`;
 
   const summaryEmbed = createArtistEmbed()
-    .setTitle(`✅ ${t('dialogue.syncImages.completeTitle', lang)}`)
-    // Images left for the next run were not checked in this one.
-    .setDescription(t('dialogue.syncImages.completeDescription', lang, { total, copies: stats.copyTotal - stats.copyLeft }))
+    .setTitle(summaryTitle)
+    // Entries and images left for the next run were not checked in this one.
+    .setDescription(t('dialogue.syncImages.completeDescription', lang, {
+      total: total - stats.legacyLeft,
+      copies: stats.copyTotal - stats.copyLeft,
+    }))
     .addFields(...buildSyncStatsFields(stats, lang))
     .setColor(summaryColor)
     .setFooter({ text: t('dialogue.syncImages.summaryFooter', lang, { user: interaction.user.tag }) })
@@ -161,7 +166,7 @@ function buildSummaryPayload(interaction, total, stats, lang) {
       `Date: ${new Date().toISOString()}`,
       `By: ${interaction.user.tag}`,
       `Total entries: ${total}`,
-      `Synced: ${stats.synced} | Dead: ${stats.skippedDead} | Raced: ${stats.skippedRaced} | Failed: ${stats.failed} | Copied: ${stats.copied} | Left: ${stats.copyLeft}`,
+      `Synced: ${stats.synced} | Dead: ${stats.skippedDead} | Raced: ${stats.skippedRaced} | Failed: ${stats.failed} | Copied: ${stats.copied} | Left: ${left}`,
       `${'-'.repeat(60)}`,
       '',
     ].join('\n');
@@ -196,7 +201,10 @@ async function findArchiveCopyTargets() {
 
 async function runLegacyPass(legacyEntries, interaction, stats, lang, { startedAt, now, copyBudgetMs }) {
   for (let i = 0; i < legacyEntries.length; i++) {
-    if (now() - startedAt >= copyBudgetMs) return;
+    if (now() - startedAt >= copyBudgetMs) {
+      stats.legacyLeft = legacyEntries.length - i;
+      return;
+    }
     const { entry, model, type } = legacyEntries[i];
 
     try {
@@ -305,7 +313,7 @@ export async function handleSyncImagesAction(interaction, lang = 'en', {
 
   const stats = {
     synced: 0, skippedDead: 0, skippedRaced: 0, failed: 0,
-    copied: 0, copyLeft: 0, copyTotal: copyTargets.length, errors: [],
+    copied: 0, copyLeft: 0, legacyLeft: 0, copyTotal: copyTargets.length, errors: [],
   };
 
   if (legacyEntries.length > 0) {
@@ -334,5 +342,5 @@ export async function handleSyncImagesAction(interaction, lang = 'en', {
   } catch (err) {
     console.warn('[syncimages] Summary edit failed:', err.message);
   }
-  console.log(`[syncimages] Done by ${interaction.user.tag}: ${stats.synced} synced, ${stats.skippedDead} dead, ${stats.skippedRaced} raced, ${stats.failed} failed, ${stats.copied} copied, ${stats.copyLeft} left`);
+  console.log(`[syncimages] Done by ${interaction.user.tag}: ${stats.synced} synced, ${stats.skippedDead} dead, ${stats.skippedRaced} raced, ${stats.failed} failed, ${stats.copied} copied, ${stats.copyLeft + stats.legacyLeft} left`);
 }

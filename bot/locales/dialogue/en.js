@@ -904,6 +904,7 @@ export default {
     progressTitle: 'Sync images · In progress',
     progressDescription: 'I am processing **{current}/{total}** entries…',
     completeTitle: 'Sync images · Complete',
+    incompleteTitle: 'Sync images · Incomplete',
     completeDescription: 'I checked **{total}** legacy {total|entry|entries} and **{copies}** archived {copies|image|images}.',
     startingTitle: 'Sync images · Starting',
     startingDescription: 'I found **{count}** legacy {count|entry|entries} across all lists. Migration is starting now…',

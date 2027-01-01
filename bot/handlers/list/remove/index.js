@@ -68,7 +68,7 @@ const REMOVE_RESULT_PRESENTATIONS = [
     }),
   },
   {
-    matches: ({ oks }) => oks.length > 1,
+    matches: ({ oks, fails }) => oks.length > 1 && fails.length === 0,
     resolve: ({ oks, name, lang }) => ({
       color: COLORS.success,
       titleIcon: '🗑️',

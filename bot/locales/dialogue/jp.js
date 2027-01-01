@@ -720,7 +720,7 @@ export default {
   },
   syncImages: {
     progressTitle: '画像同期 · 実行中', progressDescription: '**{current}/{total}** 件を処理中ですわ…',
-    completeTitle: '画像同期 · 完了', completeDescription: '古いリンクの項目 **{total}** 件と保管画像 **{copies}** 件を確認しましたわ。',
+    completeTitle: '画像同期 · 完了', incompleteTitle: '画像同期 · 一部未完了', completeDescription: '古いリンクの項目 **{total}** 件と保管画像 **{copies}** 件を確認しましたわ。',
     startingTitle: '画像同期 · 開始', startingDescription: '全リストから古い画像リンクの項目 **{count}** 件を見つけましたわ。保管庫への移行を始めますの…',
     nothingTitle: '画像同期 · 作業なし', nothingDescription: '画像はすべて保管済みで、データベースにも控えがありますの。',
     missingChannel: { title: '証拠チャンネルがありませんの', description: '証拠画像を安全に移す場所がまだ決まっておりませんわ。', tip: '先に /la-remote action:evidencechannel channel:#... を設定してくださいませ' },
