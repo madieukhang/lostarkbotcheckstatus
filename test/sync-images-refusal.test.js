@@ -147,6 +147,18 @@ test('syncimages counts a gone archive message as dead and a failed download as 
   assert.match(errors, /Broken: download HTTP 500/);
 });
 
+test('syncimages is complete, with a warning, when the only losses are messages gone for good', async t => {
+  setup(t, { archived: [{ name: 'Gone', imageMessageId: 'm2', imageChannelId: 'evidence' }] });
+  const interaction = interactionFor({ archive: {} });
+
+  await handleSyncImagesAction(interaction, 'en');
+
+  const embed = interaction.replies.at(-1).embeds[0].toJSON();
+  assert.equal(embed.color, COLORS.warning);
+  assert.match(embed.title, /^⚠️ .*Complete$/);
+  assert.equal(fieldValue(interaction.replies.at(-1), /Dead URLs/), '1');
+});
+
 test('syncimages reports nothing to do only when both passes are empty', async t => {
   setup(t, { archived: [{ name: 'Stored', imageMessageId: 'm1', imageChannelId: 'evidence' }], stored: ['m1'] });
   t.mock.method(globalThis, 'fetch', async url => assert.fail(`unexpected request to ${url}`));

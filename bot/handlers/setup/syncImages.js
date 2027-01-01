@@ -128,21 +128,21 @@ async function sendProgress(interaction, current, total, stats, lang) {
 
 function buildSummaryPayload(interaction, total, stats, lang) {
   const left = stats.copyLeft + stats.legacyLeft;
-  const isIncomplete = stats.failed > 0 || stats.skippedDead > 0 || stats.skippedRaced > 0 || left > 0;
-  const summaryColor = isIncomplete ? COLORS.warning : COLORS.success;
-  const summaryTitle = isIncomplete
-    ? `⚠️ ${t('dialogue.syncImages.incompleteTitle', lang)}`
-    : `✅ ${t('dialogue.syncImages.completeTitle', lang)}`;
+  // Another run can finish what failed, changed or was left; an image that is
+  // gone stays gone, so it warns without calling the run incomplete.
+  const unfinished = stats.failed + stats.skippedRaced + left > 0;
+  const hasWarning = unfinished || stats.skippedDead > 0;
+  const title = t(`dialogue.syncImages.${unfinished ? 'incompleteTitle' : 'completeTitle'}`, lang);
 
   const summaryEmbed = createArtistEmbed()
-    .setTitle(summaryTitle)
+    .setTitle(`${hasWarning ? '⚠️' : '✅'} ${title}`)
     // Entries and images left for the next run were not checked in this one.
     .setDescription(t('dialogue.syncImages.completeDescription', lang, {
       total: total - stats.legacyLeft,
       copies: stats.copyTotal - stats.copyLeft,
     }))
     .addFields(...buildSyncStatsFields(stats, lang))
-    .setColor(summaryColor)
+    .setColor(hasWarning ? COLORS.warning : COLORS.success)
     .setFooter({ text: t('dialogue.syncImages.summaryFooter', lang, { user: interaction.user.tag }) })
     .setTimestamp();
 

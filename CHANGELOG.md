@@ -2,7 +2,7 @@
 
 - `/la-check` with typed names answers with the same compact card as names typed in the check channel. The old header and footer are gone; they called a name "clear" when it was merely on no list.
 - A removal that was refused no longer shows who removed the entry and when; a removal with several successes and at least one refusal renders as a mixed warning instead of green success. In the picker, red marks "Remove all" alone, and each list button carries its list icon.
-- `/la-remote action:syncimages` shows an incomplete warning title and colour whenever any item failed, was skipped, or was left for the next run.
+- `/la-remote action:syncimages` says "Incomplete" when an image failed, changed meanwhile or was left for the next run, and warns when an original is gone.
 - English texts say "1 entry" and "2 entries": a locale string can hold `{count|entry|entries}`.
 - Vietnamese texts use one word for each thing: `char`, `kênh`, `global`; the two channels are `kênh soi` and `kênh báo` everywhere, as on the help pages.
 - The message after a deep scan says the scan has ended, which is also true of one that was stopped.
