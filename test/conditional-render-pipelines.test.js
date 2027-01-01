@@ -122,7 +122,7 @@ test('enrich success card drops the scan badges it has no numbers for', () => {
   // One alt gets its own phrasing pool rather than the plural line.
   assert.doesNotMatch(embed.description, /\*\*1\*\*/u);
   // With no read-back total the footer falls back to what was just added.
-  assert.match(embed.footer.text, /1 characters/u);
+  assert.match(embed.footer.text, /1 character ·/u);
 });
 
 test('deep scan metric table keeps optional metrics in display order', () => {

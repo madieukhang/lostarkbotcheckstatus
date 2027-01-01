@@ -97,11 +97,15 @@ test('a blocked removal says so without claiming the entry was removed', () => {
     ok: false, reason: 'legacy', entry: { name: 'Zhaohang' },
     type: 'black', label: 'Blacklist', icon: '⛔',
   };
-  const embed = buildRemoveResultCard([blocked], { name: 'Zhaohang', lang: 'vi' }).toJSON();
+  const embed = buildRemoveResultCard([blocked], {
+    name: 'Zhaohang', lang: 'vi', world: 'Vairgrys', removedBy: 'Bao',
+  }).toJSON();
 
-  assert.ok(named(embed.fields, 'Không thể xóa'));
-  assert.equal(embed.fields.some((f) => f.name.includes('Lý do')), false);
-  assert.equal(embed.description, undefined);
+  // Nobody removed anything, so no field names a remover, a time or a reason;
+  // the title says "cannot remove" once, and the description says why.
+  assert.equal(embed.title, '⚠️ Không thể xóa · Zhaohang');
+  assert.match(embed.description, /^⚠️ \*\*Blacklist\*\*/u);
+  assert.equal(embed.fields, undefined);
   assert.match(embed.footer.text, /la-list edit/u);
 });
 
@@ -126,4 +130,12 @@ test('a removal blocked by ownership names no reporter, in every language', () =
     assert.doesNotMatch(text, /Reporter|123456789012345678|\{owner\}/u, lang);
     assert.match(text, /Blacklist/u, lang);
   }
+});
+
+test('a removal that half succeeds keeps the receipt and names what stayed', () => {
+  const blocked = { ok: false, reason: 'owner', entry: ENTRY, type: 'watch', label: 'Watchlist', icon: '⚠️' };
+  const embed = buildRemoveResultCard([OK, blocked], { name: 'Zhaohang', lang: 'vi', removedBy: 'Bao' }).toJSON();
+
+  assert.match(named(embed.fields, 'Không thể xóa').value, /Watchlist/u);
+  assert.equal(named(embed.fields, 'Người gỡ').value, 'Bao');
 });

@@ -12,8 +12,6 @@ const build = (results) => buildListCheckEmbed({
   // Discord builders reject an empty description, so mirror production where
   // every checked name yields a formatted line.
   formattedLines: results.map((_, i) => `- name${i}`),
-  limitedNamesCount: results.length,
-  mode: 'slash',
   lang: 'en',
 }).embed.toJSON();
 
@@ -30,8 +28,6 @@ test('a check card past 4096 characters ends its description on a whole characte
   const description = buildListCheckEmbed({
     results: [{}],
     formattedLines: [`${'x'.repeat(4095)}😀tail`],
-    limitedNamesCount: 1,
-    mode: 'slash',
     lang: 'en',
   }).embed.toJSON().description;
   assert.equal(description, 'x'.repeat(4095));

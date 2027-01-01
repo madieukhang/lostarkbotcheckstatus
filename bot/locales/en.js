@@ -377,7 +377,7 @@ const en = {
       trusted: 'Trusted Users',
     },
     summary: {
-      entries: 'entries',
+      entries: '{count|entry|entries}',
       footer: 'Refresh with /la-list view · navigate with the buttons below',
     },
     scope: {
@@ -395,12 +395,12 @@ const en = {
       refresh: 'Refresh',
       expired: 'Session expired · re-run /la-list view',
       noReason: 'No reason',
-      noteCount: '{count} notes',
+      noteCount: '{count} {count|note|notes}',
     },
     empty: {
-      allTitle: 'All Lists Empty',
+      allTitle: 'All lists are empty',
       allDescription: 'No entries in any list yet.',
-      typedTitle: '{label} Empty',
+      typedTitle: 'The {label} is empty',
       typedDescription: 'No entries in the {label} yet.',
     },
     trusted: {

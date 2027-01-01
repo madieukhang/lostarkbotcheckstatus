@@ -260,3 +260,10 @@ test('language caches reload entries after their lazy TTL expires', async (t) =>
   assert.equal(userReads, 2);
   assert.equal(guildReads, 2);
 });
+
+test('a text picks its word by the count beside it', () => {
+  const read = (count) => t('dialogue.notes.countLine', 'en', { count, date: 'today' });
+  assert.match(read(1), /^1 note ·/u);
+  assert.match(read(2), /^2 notes ·/u);
+  assert.match(read(0), /^0 notes ·/u);
+});

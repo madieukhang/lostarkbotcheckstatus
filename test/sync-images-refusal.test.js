@@ -111,7 +111,7 @@ test('syncimages stops starting copies after its time budget and says how many a
   assert.equal(fieldValue(summary, /Copied to database/), '1');
   assert.equal(fieldValue(summary, /Left for next run/), '1');
   // The image left for the next run was not checked in this one.
-  assert.match(summary.embeds[0].toJSON().description, /\*\*1\*\* archived images/);
+  assert.match(summary.embeds[0].toJSON().description, /\*\*1\*\* archived image\b/);
 });
 
 test('syncimages counts a gone archive message as dead and a failed download as failed', async t => {

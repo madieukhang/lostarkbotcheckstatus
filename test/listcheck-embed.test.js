@@ -14,8 +14,6 @@ test('auto text card uses the compact search author and omits redundant chrome',
   const { embed } = buildListCheckEmbed({
     results,
     formattedLines: ['⚠️ **A** · `1730`', '🛡️ **B** · `1750`'],
-    limitedNamesCount: 8,
-    mode: 'auto',
   });
   const j = embed.toJSON();
   assert.equal(j.author.name, '🔎 Here is what I found for the names you sent.');
@@ -26,18 +24,18 @@ test('auto text card uses the compact search author and omits redundant chrome',
   assert.ok(j.description.includes('⚠️ **A**'));
 });
 
-test('slash mode kicker + all-clear footer (0 flagged -> // CLEAR)', () => {
-  const results = [trusted(), unlisted()];
+test('a typed /la-check answers with the same compact card as names typed in the check channel', () => {
   const { embed } = buildListCheckEmbed({
-    results,
+    results: [trusted(), unlisted()],
     formattedLines: ['🛡️ **B**', '❓ C'],
-    limitedNamesCount: 2,
-    mode: 'slash',
+    elapsedMs: 1800,
   });
   const j = embed.toJSON();
-  assert.equal(j.author.name, '// LIST CHECK · 2 NAMES');
-  assert.equal(j.title, '🛡️ 1 · ❓ 1 not listed');
-  assert.match(j.footer.text, /^\/\/ CLEAR/u);
+  assert.equal(j.author.name, '🔎 Here is what I found for the names you sent.');
+  assert.equal(j.title, undefined);
+  // A name on no list is unknown, not cleared: the card never calls it safe.
+  assert.doesNotMatch(JSON.stringify(j), /\/\/ |CLEAR|SRC/u);
+  assert.match(j.footer.text, /^⏱️ .*1\.8s/u);
 });
 
 test('OCR image card uses the compact camera author and omits redundant chrome', () => {
@@ -69,8 +67,6 @@ test('OCR image card uses the compact camera author and omits redundant chrome',
   const { embed, counts } = buildListCheckEmbed({
     results,
     formattedLines,
-    limitedNamesCount: 2,
-    mode: 'auto',
     lang: 'vi',
   });
 
@@ -89,8 +85,6 @@ test('Vietnamese auto text card uses the compact name-based author', () => {
   const { embed } = buildListCheckEmbed({
     results: [{ inputName: 'Altchxr', inputSource: 'text', name: 'Altchar' }],
     formattedLines: ['❓ Altchar'],
-    limitedNamesCount: 1,
-    mode: 'auto',
     lang: 'vi',
   });
 
@@ -105,44 +99,26 @@ test('list-check card reports candidates rejected by identity verification', () 
   const { embed } = buildListCheckEmbed({
     results: [{ name: 'Realname', identityVerified: true }],
     formattedLines: ['❓ Realname'],
-    limitedNamesCount: 2,
     unverifiedCount: 1,
-    mode: 'slash',
   });
 
-  assert.match(embed.toJSON().description, /Skipped 1 unverified candidate/u);
+  assert.match(embed.toJSON().description, /Skipped 1 unverified name;/u);
 });
 
-test('a compact card speaks the elapsed line rather than labelling it', () => {
-  // Compact chrome deliberately drops title, footer and timestamp. How
-  // long the wait was is the one fact the rows above cannot carry, so it
-  // is allowed back in alone rather than dragging the chrome with it.
-  const { embed } = buildListCheckEmbed({
-    results: [unlisted()],
-    formattedLines: ['x'],
-    limitedNamesCount: 1,
-    mode: 'auto',
-    elapsedMs: 4237,
-  });
+test('the card says how long the check took in one spoken line', () => {
+  const { embed } = buildListCheckEmbed({ results: [unlisted()], formattedLines: ['x'], elapsedMs: 4237 });
   const j = embed.toJSON();
 
-  assert.match(j.footer.text, /^⏱️ /u);
-  assert.match(j.footer.text, /4\.2s/u);
+  assert.match(j.footer.text, /^⏱️ .*4\.2s/u);
   assert.equal(j.title, undefined);
   assert.equal(j.timestamp, undefined);
-  // The uppercase HUD label belongs to the full footer where it has
-  // peers · alone under a sentence-case card it read as a fragment of a
-  // different card, which is what this whole change is about.
-  assert.doesNotMatch(j.footer.text, /TOOK|SRC|CLEAR|FLAGGED/u);
 });
 
-test('a compact card with no measurement keeps no footer at all', () => {
+test('a card with no measurement has no footer', () => {
   for (const elapsedMs of [null, undefined, 0, -12]) {
     const { embed } = buildListCheckEmbed({
       results: [unlisted()],
       formattedLines: ['x'],
-      limitedNamesCount: 1,
-      mode: 'auto',
       elapsedMs,
     });
     // A clock that went backwards must print nothing, not "-0.0s".
@@ -150,30 +126,11 @@ test('a compact card with no measurement keeps no footer at all', () => {
   }
 });
 
-test('the full footer puts elapsed between the status and the hint', () => {
-  const { embed } = buildListCheckEmbed({
-    results: [unlisted()],
-    formattedLines: ['x'],
-    limitedNamesCount: 1,
-    mode: 'slash',
-    textRequest: true,
-    elapsedMs: 1820,
-  });
-  const parts = embed.toJSON().footer.text.split(' · ');
-
-  assert.match(parts[0], /^\/\//u, 'status kicker stays first');
-  assert.ok(parts.includes('⏱️ TOOK 1.8s'));
-  assert.ok(
-    parts.indexOf('⏱️ TOOK 1.8s') < parts.findIndex((p) => p.startsWith('SRC')),
-    'elapsed sits ahead of the source citation'
-  );
-});
-
 test('elapsed rounds to one decimal because the extra digits are noise', () => {
   const seconds = (ms) => {
     const { embed } = buildListCheckEmbed({
-      results: [unlisted()], formattedLines: ['x'], limitedNamesCount: 1,
-      mode: 'auto', elapsedMs: ms,
+      results: [unlisted()], formattedLines: ['x'],
+      elapsedMs: ms,
     });
     return embed.toJSON().footer.text;
   };
@@ -190,8 +147,8 @@ test('the spoken line changes tone with how long the wait was', async () => {
   const pool = (key, secs) => TRANSLATIONS.en.dialogue.check.embed[key].variants
     .map((line) => line.replace('{seconds}', secs));
   const line = (ms) => buildListCheckEmbed({
-    results: [unlisted()], formattedLines: ['x'], limitedNamesCount: 1,
-    mode: 'auto', elapsedMs: ms,
+    results: [unlisted()], formattedLines: ['x'],
+    elapsedMs: ms,
   }).embed.toJSON().footer.text;
 
   // Sampled repeatedly because the pool picks at random · a single draw

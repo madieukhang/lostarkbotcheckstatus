@@ -135,3 +135,15 @@ test('locale copy contains no em-dash', () => {
   }
   assert.deepEqual(offenders, []);
 });
+
+test('no English text leaves the plural to the reader', () => {
+  const offenders = [...MAPS.en].filter(([, value]) => /\w\((?:e?s|ies)\)/u.test(JSON.stringify(value)));
+  assert.deepEqual(offenders.map(([key]) => key), []);
+});
+
+test('no footer carries markdown, which Discord shows there as typed', () => {
+  const offenders = LANGS.flatMap((lang) => [...MAPS[lang]]
+    .filter(([key, value]) => /footer\w*$/iu.test(key) && /`|\*\*/u.test(JSON.stringify(value)))
+    .map(([key]) => `${lang}:${key}`));
+  assert.deepEqual(offenders, []);
+});

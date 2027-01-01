@@ -234,7 +234,7 @@ export function buildListPageEmbed(options) {
   );
 
   return createArtistEmbed()
-    .setTitle(`${titleIcon} ${labelCap} · ${totalCount} ${t('listView.summary.entries', lang)}`)
+    .setTitle(`${titleIcon} ${labelCap} · ${totalCount} ${t('listView.summary.entries', lang, { count: totalCount })}`)
     .setDescription(description)
     .setColor(currentType === 'all' ? COLORS.info : ctx.color)
     .setFooter({

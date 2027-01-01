@@ -334,11 +334,9 @@ export function createCheckHandlers({
       const { embed } = buildListCheckEmbed({
         results,
         formattedLines,
-        limitedNamesCount: limitedNames.length,
         ignoredCount: names.length - limitedNames.length,
         unverifiedCount: unverified.length,
         maxNames,
-        mode: 'slash',
         lang,
         elapsedMs: Date.now() - startedAt,
       });

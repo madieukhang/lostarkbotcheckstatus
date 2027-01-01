@@ -231,11 +231,9 @@ export function createAutoCheckMessageHandler({
     const { embed } = buildListCheckEmbedFn({
       results,
       formattedLines: formatCheckResultsFn(results, lang),
-      limitedNamesCount: limitedNames.length,
       ignoredCount: names.length - limitedNames.length,
       unverifiedCount: unverified.length,
       maxNames: effectiveMaxNames,
-      mode: 'auto',
       lang,
       elapsedMs: Date.now() - startedAt,
     });

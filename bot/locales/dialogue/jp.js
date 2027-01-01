@@ -614,7 +614,7 @@ export default {
     ] },
     removedBy: '削除者', removedAt: '削除日時',
     failedSection: '削除できません', legacy: '**{list}**: この古い項目には登録者の記録がありませんの。`/la-list edit` で変更してくださいませ。', ownerOnly: '**{list}**: 追加した方または Senior 承認者だけが削除できますの。', more: '+{count} 名',
-    footerBlocked: '`/la-list view` で確認し、登録者のない古い項目は `/la-list edit` で変更してくださいませ。', pickerTitle: '発見 · {name}', pickerDescription: '**{name}** は {count} 件のリストにありますわ。削除対象を選んでくださいませ:', pickerFooter: '30秒で期限切れ · この選択メニューはあなた専用ですの。', pickerExpired: { title: '選択メニューの期限が切れましたわ', description: '何も削除しておりませんの。', tip: 'もう一度 /la-list remove を実行してくださいませ' }, failed: { title: '削除に失敗しましたの', description: '項目を削除できませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, unknown: '不明',
+    footerBlocked: '/la-list view で確認し、登録者のない古い項目は /la-list edit で変更してくださいませ。', pickerTitle: '発見 · {name}', pickerDescription: '**{name}** は {count} 件のリストにありますわ。削除対象を選んでくださいませ:', pickerFooter: '30秒で期限切れ · この選択メニューはあなた専用ですの。', pickerExpired: { title: '選択メニューの期限が切れましたわ', description: '何も削除しておりませんの。', tip: 'もう一度 /la-list remove を実行してくださいませ' }, failed: { title: '削除に失敗しましたの', description: '項目を削除できませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, unknown: '不明',
   },
   check: {
     modeSaved: { title: '画像モードを保存しましたわ', description: 'モードは **{mode}** ですの。ご自身の画像投稿と、mode を指定しない `/la-check` に適用いたしますわ。', tip: '/la-check-mode mode:daily で戻せますの。/la-check の mode 指定はその画像だけに適用しますわ' },
@@ -643,7 +643,7 @@ export default {
           '画像から **{count}** {word}を検出 · 確認しておりますわ…',
         ],
     }, imageQueueFull: { title: '画像チェックの順番待ちがいっぱいですの', description: '画像チェックの順番待ちがいっぱいで、まだお預かりできませんの。', tip: 'この依頼は保持しておりませんの。列が進んでから画像をもう一度お送りくださいませ' }, imageUserQueueFull: { title: 'すでに待機中の画像チェックがありますの', description: 'お一人が待てる画像チェックの数に達していますので、まだお預かりできませんの。', tip: 'この依頼は保持しておりませんの。どれか一つが終わってから画像をもう一度お送りくださいませ' }, imageQueued: '画像チェックを順番待ちに入れましたわ · 前に **{count}** 件ございますの…', imageProgress: '画像を受け取りましたわ · **{current}/{count}** 枚目を読み取り中ですの…', imageCooldownWait: 'API エラーのため Gemini が休憩中ですの · **{seconds}秒** 後に画像 **{current}/{count}** を再試行いたしますわ…', imageIgnored: '一度に処理できるのは {limit} 枚までですので、あふれた **{count}** 枚は見送りましたわ。', partialImages: { title: '一部の画像を読み取れませんでしたの', description: 'OCR エラーのため **{failed}/{count}** 枚を見送りましたわ。上の結果は、読み取りに成功した画像だけを使っておりますの。', tip: '失敗した画像だけをもう一度お送りくだされば、続きを確認いたしますわ' }, ignored: '一度にお預かりできるのは {limit} 名までですので、あふれた **{count}** 名は見送りましたわ。', nameOne: '名', nameMany: '名', failed: { title: '確認が最後まで終わりませんでしたの', description: '画像から名前は読み取れましたけれど、リストとの照合を最後まで終えられませんでしたわ。', tip: '数分後にもう一度お試しくださいませ' }, autoFailed: { title: 'その確認を終えられませんでしたの', description: '途中でつまずいてしまいましたの。', tip: 'もう一度貼っていただければ、また見てみますわ' },
-    embed: { imageAuthor: 'お預かりしたスクリーンショットの確認結果ですわ。', textAuthor: 'お預かりしたお名前の確認結果ですわ。', autoKicker: 'AUTO-CHECK', slashKicker: 'LIST CHECK', names: 'NAMES', notListed: '未登録', configured: '設定済み', ignored: '上限 {limit} のため {count} {word}を除外しましたの。', unverified: '未確認の候補 {count} 件を除外し、Quick Add を無効にしましたの。', flagged: 'FLAGGED {count}', clear: 'CLEAR', elapsed: '⏱️ 解析 {seconds}s', elapsedQuick: { variants: [
+    embed: { imageAuthor: 'お預かりしたスクリーンショットの確認結果ですわ。', textAuthor: 'お預かりしたお名前の確認結果ですわ。', configured: '設定済み', ignored: '上限 {limit} のため {count} {word}を除外しましたの。', unverified: '未確認の候補 {count} 件を除外し、Quick Add を無効にしましたの。', elapsedQuick: { variants: [
         '⏱️ {seconds}s で終わりましたわ。',
         '⏱️ たった {seconds}s ですの。',
         '⏱️ {seconds}s で完了ですわ。',
@@ -655,7 +655,7 @@ export default {
         '⏱️ {seconds}s もお待たせしてごめんなさい。名前が多くて時間がかかりましたの。',
         '⏱️ {seconds}s ですわ。当てずっぽうより、ゆっくり読む方を選びましたの。',
         '⏱️ 長い {seconds}s でしたが、推測は一つもしておりませんわ。',
-      ] }, correctedOcr: 'OCR 補正 {count} 名 · スクリーンショットと照合', correctedText: '入力名を {count} 名補正 · 元の入力と照合', quickFlagged: 'ドロップダウンで未登録名を Quick Add · /la-roster <name> で詳細', quickClean: '下のドロップダウンで未登録名を Quick Add', rosterTip: '/la-roster <name> で該当キャラのロスター全体を確認', rerunTip: '新しい画像でもう一度チェックしてくださいませ', source: 'SRC db blacklist + whitelist + watchlist + trusted' },
+      ] } },
     format: { via: '**{name}** 経由', correctedOcr: '**{input}** と読み取り、**{name}** に一致', correctedText: '**{input}** と入力、**{name}** に一致', rosterVia: '**{name}** と同じロスター', rosterEntry: '**{name}** と同じロスター、**{entry}** として登録', alts: '別キャラ', more: '+{count} 名', local: 'サーバー内', trusted: 'trusted' },
   },
   scan: {
@@ -671,7 +671,7 @@ export default {
       fields: { checked: '確認済み', found: '発見', failed: '失敗', remaining: '残り', attempts: '試行回数', retries: '429 再試行', scraper: 'ScraperAPI' }, footer: { guild: 'ギルド {guild}', members: '{count} 名', cap: '上限 {count}', excluded: '前回分から {count} 名を除外' },
     },
     dm: {
-      outcomes: { completed: 'スキャン完了', saved: '項目に保存済み', noAlts: 'スキャン完了 · 0 名', stoppedWith: '停止 · 途中結果あり', stoppedNone: '停止 · 0 名' }, more: '...ほか {count} 名', matches: '一致 ({count}):', hero: 'あなたの `{command}` スキャン{channel} が完了しましたわ。', inChannel: '（{channel}）', guild: 'ギルド: **{guild}**', fields: { checked: '確認済み', found: '発見', failed: '失敗', attempts: '試行回数', scraper: 'ScraperAPI', stopReason: '停止理由' }, author: 'LoaLogs · スキャン通知', footer: 'あなたが開始したコマンドなので非公開通知をお送りしましたの。',
+      outcomes: { completed: 'スキャン完了', saved: '項目に保存済み', noAlts: 'スキャン完了 · 0 名', stoppedWith: '停止 · 途中結果あり', stoppedNone: '停止 · 0 名' }, more: '...ほか {count} 名', matches: '一致 ({count}):', hero: 'あなたの `{command}` スキャン{channel} が終了しましたわ。', inChannel: '（{channel}）', guild: 'ギルド: **{guild}**', fields: { checked: '確認済み', found: '発見', failed: '失敗', attempts: '試行回数', scraper: 'ScraperAPI', stopReason: '停止理由' }, author: 'LoaLogs · スキャン通知', footer: 'あなたが開始したコマンドなので非公開通知をお送りしましたの。',
     },
   },
   roster: {
@@ -714,9 +714,9 @@ export default {
   },
   trust: {
     officerOnly: { title: 'Officer 限定ですの', description: 'Trusted リストは Officer と Senior が管理しておりますの。', tip: 'Officer に実行をお願いしてくださいませ' }, notTrusted: { title: '削除するものがありませんの', description: '**{name}** は Trusted リストにいませんわ。' },
-    removed: { title: 'Trusted · 削除 · {name}', description: '**{name}** と同じロスターの別キャラは、再び管理リストへ追加可能になりましたわ。', character: 'キャラクター', reason: 'Trust の理由', since: 'Trusted 登録日', removedBy: '削除者', unknown: '不明', footer: '間違いなら `/la-list trust action:add` で登録し直せますの。' },
+    removed: { title: 'Trusted · 削除 · {name}', description: '**{name}** と同じロスターの別キャラは、再び管理リストへ追加可能になりましたわ。', character: 'キャラクター', reason: 'Trust の理由', since: 'Trusted 登録日', removedBy: '削除者', unknown: '不明', footer: '間違いなら /la-list trust action:add で登録し直せますの。' },
     already: { title: 'すでに Trusted ですの', direct: '**{name}** はすでに Trusted リストにいますわ。', via: '**{name}** はロスター **{matched}** 経由ですでに Trusted ですの。' }, blacklisted: { title: 'Blacklist 登録中のキャラクターですの', description: '**{name}** は Blacklist 項目 **{matched}** に一致しますわ。', tip: 'Trust する前に Blacklist 項目を削除してくださいませ' },
-    actionAdded: '追加', actionRefreshed: '更新', actionKept: 'ロスター維持', success: { title: 'Trusted · {action} · {name}', description: '**{name}** と同じロスターの別キャラは、これから Blacklist / Whitelist / Watchlist へ追加できませんの。', character: 'キャラクター', reason: '理由', addedBy: '追加者', refreshedBy: '更新者', onlyCharacter: 'この Trusted 項目は現在このキャラクターだけを紐づけておりますわ。', trackedAlts: '追跡中の別キャラ', rosterKept: { title: 'ロスターは更新されていませんわ', description: 'lostark.bible がこのロスターを返しませんでした（非公開か、見つからないか、サイトが応答しませんでしたの）。保存済みの Trusted 別キャラはそのまま残しましたわ。後でもう一度実行して更新してくださいませ。' }, footer: '`/la-list view type:trusted` で Trusted ロスターを確認できますの。' },
+    actionAdded: '追加', actionRefreshed: '更新', actionKept: 'ロスター維持', success: { title: 'Trusted · {action} · {name}', description: '**{name}** と同じロスターの別キャラは、これから Blacklist / Whitelist / Watchlist へ追加できませんの。', character: 'キャラクター', reason: '理由', addedBy: '追加者', refreshedBy: '更新者', onlyCharacter: 'この Trusted 項目は現在このキャラクターだけを紐づけておりますわ。', trackedAlts: '追跡中の別キャラ', rosterKept: { title: 'ロスターは更新されていませんわ', description: 'lostark.bible がこのロスターを返しませんでした（非公開か、見つからないか、サイトが応答しませんでしたの）。保存済みの Trusted 別キャラはそのまま残しましたわ。後でもう一度実行して更新してくださいませ。' }, footer: '/la-list view type:trusted で Trusted ロスターを確認できますの。' },
   },
   syncImages: {
     progressTitle: '画像同期 · 実行中', progressDescription: '**{current}/{total}** 件を処理中ですわ…',

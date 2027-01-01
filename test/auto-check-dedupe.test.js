@@ -520,7 +520,7 @@ test('auto-check scales the name cap across multiple attached images', async () 
   await handler(message);
 
   assert.deepEqual(checked, [[...firstParty, ...secondParty]]);
-  assert.equal(renderOptions.limitedNamesCount, 13);
+  assert.equal(renderOptions.results.length, 13);
   assert.equal(renderOptions.ignoredCount, 0);
   assert.equal(renderOptions.maxNames, 16);
 });

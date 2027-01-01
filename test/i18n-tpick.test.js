@@ -10,7 +10,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { t, tPick } from '../bot/services/i18n/index.js';
-import dialogueEn from '../bot/locales/dialogue/en.js';
 
 test('plain string keys pass straight through to t()', () => {
   const key = 'autoCheckWelcome.title';
@@ -27,13 +26,12 @@ test('bare arrays are multi-line blocks, never variant pools', () => {
 
 test('a {variants} pool yields one member, selectable by index', () => {
   const key = 'dialogue.cleanupNotice.trivial';
-  const pool = dialogueEn.cleanupNotice.trivial.variants;
-  const filled = (line) => line.replace('{n}', '3');
+  const pool = t(key, 'en', { n: 3 }).variants;
 
-  assert.equal(tPick(key, 'en', { n: 3 }, { index: 0 }), filled(pool[0]));
-  assert.equal(tPick(key, 'en', { n: 3 }, { index: -1 }), filled(pool.at(-1)));
-  assert.equal(tPick(key, 'en', { n: 3 }, { index: pool.length }), filled(pool[0]));
-  assert.equal(tPick(key, 'en', { n: 3 }, { random: () => 0.999 }), filled(pool.at(-1)));
+  assert.equal(tPick(key, 'en', { n: 3 }, { index: 0 }), pool[0]);
+  assert.equal(tPick(key, 'en', { n: 3 }, { index: -1 }), pool.at(-1));
+  assert.equal(tPick(key, 'en', { n: 3 }, { index: pool.length }), pool[0]);
+  assert.equal(tPick(key, 'en', { n: 3 }, { random: () => 0.999 }), pool.at(-1));
 });
 
 test('a missing key still degrades to the raw key string', () => {
@@ -41,7 +39,6 @@ test('a missing key still degrades to the raw key string', () => {
 });
 
 test('interpolation still applies to a non-pool key', () => {
-  const withVars = tPick('dialogue.check.embed.flagged', 'en', { count: 3 });
-  assert.equal(typeof withVars, 'string');
-  assert.doesNotMatch(withVars, /\{count\}/);
+  const withVars = tPick('dialogue.notes.countLine', 'en', { count: 3, date: 'today' });
+  assert.match(withVars, /^3 notes/u);
 });

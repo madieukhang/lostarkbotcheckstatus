@@ -70,7 +70,7 @@ test('a channel set result names the channel in its description and offers the c
   assert.match(auto.description, /^📍 <#123>\n/);
   assert.match(auto.description, /notification channel/);
   assert.deepEqual(auto.fields.map((field) => field.value), [
-    'Pinned · replaced 1 old pin(s)',
+    'Pinned · replaced 1 old pin',
     'Off',
     '`/la-setup config action:cleanup-on`',
   ]);

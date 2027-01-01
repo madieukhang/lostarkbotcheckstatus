@@ -130,18 +130,23 @@ export function buildRemoveResultCard(outcomes, {
       .map((o) => `${o.icon} **${o.label}**: ${escapeLinkBrackets(o.entry.reason.trim())}`)
       .join('\n');
 
-  const failedField = fails.length > 0 ? {
-    name: `🚫 ${t('dialogue.remove.failedSection', lang)}`,
-    value: fails.map((o) => {
-      if (o.reason === 'legacy') {
-        return `⚠️ ${t('dialogue.remove.legacy', lang, { list: o.label })}`;
-      }
-      // The reporter stays private: the card names no one, so a member
-      // cannot learn who reported them by trying to remove the entry.
-      return `⛔ ${t('dialogue.remove.ownerOnly', lang, { list: o.label })}`;
-    }).join('\n').slice(0, 1024),
-    inline: false,
-  } : null;
+  const blockedLines = fails.map((o) => {
+    if (o.reason === 'legacy') {
+      return `⚠️ ${t('dialogue.remove.legacy', lang, { list: o.label })}`;
+    }
+    // The reporter stays private: the card names no one, so a member
+    // cannot learn who reported them by trying to remove the entry.
+    return `⛔ ${t('dialogue.remove.ownerOnly', lang, { list: o.label })}`;
+  }).join('\n').slice(0, 1024);
+
+  const embed = createArtistEmbed()
+    .setTitle(`${titleIcon} ${title}`)
+    .setColor(color)
+    .setTimestamp();
+  if (fails.length > 0) embed.setFooter({ text: t('dialogue.remove.footerBlocked', lang) });
+  // Nothing was removed: the title says so and the lines say why. The receipt
+  // below (reason, remover, time, roster) belongs to a removal alone.
+  if (oks.length === 0) return embed.setDescription(blockedLines);
 
   // Roster preview identifies the removal target. Scan all entries
   // (successes and failures) for allCharacters; the first one with > 1
@@ -183,7 +188,11 @@ export function buildRemoveResultCard(outcomes, {
   ].filter(Boolean));
 
   const fields = [
-    failedField,
+    fails.length > 0 ? {
+      name: `🚫 ${t('dialogue.remove.failedSection', lang)}`,
+      value: blockedLines,
+      inline: false,
+    } : null,
     reasonValue ? {
       name: `📝 ${t('dialogue.broadcast.fields.reason', lang)}`,
       value: reasonValue.slice(0, 1024),
@@ -193,20 +202,11 @@ export function buildRemoveResultCard(outcomes, {
     rosterField,
   ].filter(Boolean);
 
-  const embed = createArtistEmbed()
-    .setTitle(`${titleIcon} ${title}`)
+  return embed
     .addFields(fields)
-    .setColor(color)
-    .setTimestamp();
-  // The line says the entry was removed, so a card where nothing was
-  // removed goes without it rather than contradict its own title.
-  if (oks.length > 0) {
-    embed.setDescription(tPick(`dialogue.remove.${reasonValue ? 'line' : 'lineNoReason'}`, lang, {
+    .setDescription(tPick(`dialogue.remove.${reasonValue ? 'line' : 'lineNoReason'}`, lang, {
       name: formatLinkedCharacter(name, statMap.get(normalizeNameKey(name))),
     }));
-  }
-  if (fails.length > 0) embed.setFooter({ text: t('dialogue.remove.footerBlocked', lang) });
-  return embed;
 }
 
 /**
@@ -380,19 +380,19 @@ export function createRemoveHandlers({ services }) {
       // picker matches the post-confirm result card. Custom IDs carry the
       // entry index: several same-type entries (e.g. a server and a global
       // blacklist under one name) must stay separately addressable.
-      const buttonStyles = { black: ButtonStyle.Danger, white: ButtonStyle.Success, watch: ButtonStyle.Secondary };
       const buttons = [
         ...found.map((f, i) => {
           const label = t(`dialogue.broadcast.list.${f.type}`, lang);
           return new ButtonBuilder()
             .setCustomId(`remove_${i}`)
             .setLabel(t('remove.removeFrom', lang, { index: i + 1, label }))
-            .setStyle(buttonStyles[f.type] || ButtonStyle.Secondary);
+            .setEmoji(getListContext(f.type).icon)
+            .setStyle(ButtonStyle.Secondary);
         }),
         new ButtonBuilder()
           .setCustomId('remove_all')
           .setLabel(t('remove.removeAll', lang, { index: found.length + 1 }))
-          .setStyle(ButtonStyle.Secondary),
+          .setStyle(ButtonStyle.Danger),
       ];
       // Discord caps a row at five components · longer pickers wrap onto
       // further rows instead of dropping entries.

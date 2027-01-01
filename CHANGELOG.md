@@ -1,5 +1,10 @@
 # Changelog
 
+- `/la-check` with typed names answers with the same compact card as names typed in the check channel. The old header and footer are gone; they called a name "clear" when it was merely on no list.
+- A removal that was refused no longer shows who removed the entry and when. In the picker, red marks "Remove all" alone, and each list button carries its list icon.
+- English texts say "1 entry" and "2 entries": a locale string can hold `{count|entry|entries}`.
+- The message after a deep scan says the scan has ended, which is also true of one that was stopped.
+
 - Server watch: the closure of 18 to 20 January 2027 (change of publisher, Part 2) gets one "closed for Part 2" notice with the expected day of return, not an alert about unscheduled maintenance.
 
 - `/la-list multiadd` is gone, with its Excel template, its bulk approval cards and broadcasts, its `/la-help` page and the `exceljs` package (85 packages fewer in the image). People are added one at a time with `/la-list add` or its form. A bulk request that was still waiting expires by itself within 24 hours.

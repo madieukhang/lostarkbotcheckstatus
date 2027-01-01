@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ButtonStyle } from 'discord.js';
 
 process.env.DISCORD_TOKEN = 'test';
 process.env.CHANNEL_ID = 'test';
@@ -118,6 +119,9 @@ test('remove picker offers both server and global entries under one name', async
     buttons.map((button) => button.data.custom_id),
     ['remove_0', 'remove_1', 'remove_all'],
   );
+  // Red marks the one button that takes everything; the others show their list.
+  assert.deepEqual(buttons.map((button) => button.data.style), [ButtonStyle.Secondary, ButtonStyle.Secondary, ButtonStyle.Danger]);
+  assert.deepEqual(buttons.slice(0, 2).map((button) => button.data.emoji.name), ['⛔', '⛔']);
   assert.deepEqual(deletes, [{ _id: globalEntry._id }]);
   assert.equal(updates.length, 1);
 });
@@ -266,7 +270,7 @@ test('non-senior officers and regular members still cannot remove another member
     assert.equal(replies.length, 1);
     const card = replies[0].embeds[0].toJSON();
     assert.match(card.title, /Removal blocked/i, callerId);
-    assert.match(card.fields[0].value, /Senior approver/i, `${callerId}: blocked copy should name Senior approver`);
+    assert.match(card.description, /Senior approver/i, `${callerId}: blocked copy should name Senior approver`);
     assert.doesNotMatch(JSON.stringify(card), /OwnerA|owner-a/, `${callerId}: must not leak reporter`);
   }
 });

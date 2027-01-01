@@ -46,6 +46,17 @@ function lookupKey(tree, dottedKey) {
   return cursor;
 }
 
+// `{count|entry|entries}` reads `entry` when `count` is 1, else `entries`.
+const PLURAL_FORM = /\{(\w+)\|([^|{}]*)\|([^|{}]*)\}/g;
+
+function fillVars(template, vars) {
+  return template
+    .replace(PLURAL_FORM, (match, name, one, many) => (
+      Object.hasOwn(vars, name) ? (Number(vars[name]) === 1 ? one : many) : match
+    ))
+    .replace(/\{(\w+)\}/g, (match, name) => (Object.hasOwn(vars, name) ? String(vars[name]) : match));
+}
+
 function applyVars(template, vars) {
   const templateType = Array.isArray(template) ? 'array' : typeof template;
   switch (templateType) {
@@ -58,11 +69,7 @@ function applyVars(template, vars) {
           )
         : template;
     case 'string':
-      return vars
-        ? template.replace(/\{(\w+)\}/g, (match, name) => (
-            Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
-          ))
-        : template;
+      return vars ? fillVars(template, vars) : template;
     default:
       return template;
   }
@@ -95,7 +102,7 @@ export function t(key, lang = DEFAULT_LANGUAGE, vars = null) {
  *
  * @param {string} key - dotted translation key
  * @param {string} [lang] - locale code; falls back like t()
- * @param {Object|null} [vars] - {name} interpolation values
+ * @param {Object|null} [vars] - {name} interpolation values; `{n|one|many}` picks a word by `n`
  * @param {{index?: number, random?: () => number}} [opts] - deterministic
  *   selection for tests: `index` wins, else `random` (defaults to Math.random)
  * @returns {string|string[]} the chosen variant, or t()'s result verbatim

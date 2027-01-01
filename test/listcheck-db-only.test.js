@@ -60,8 +60,6 @@ test('unmatched OCR names render as not listed instead of roster lookup status',
   const { counts, embed } = buildListCheckEmbed({
     results,
     formattedLines,
-    limitedNamesCount: 1,
-    mode: 'auto',
   });
 
   assert.deepEqual(counts, {

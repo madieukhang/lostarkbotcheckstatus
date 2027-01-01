@@ -7,7 +7,7 @@ import {
   postCleanupNotice,
 } from '../bot/services/setup/cleanupNotice.js';
 import { resolveCleanupVolume } from '../bot/services/setup/cleanupVolume.js';
-import { TRANSLATIONS } from '../bot/locales/index.js';
+import { t } from '../bot/services/i18n/index.js';
 
 test('volume buckets scale with how much was cleared', () => {
   assert.equal(resolveCleanupVolume(1), 'trivial');
@@ -24,14 +24,16 @@ test('an empty sweep says nothing at all', () => {
   assert.equal(buildCleanupNoticeContent(0, 'en'), null);
 });
 
+// Every line of one pool, as t() fills it for a count.
+const poolOf = (bucket, lang, n) => t(`dialogue.cleanupNotice.${bucket}`, lang, { n }).variants;
+
 test('the notice renders the count and comes from the right pool', () => {
   for (const [deleted, bucket] of [[3, 'trivial'], [12, 'normal'], [40, 'heavy']]) {
     const content = buildCleanupNoticeContent(deleted, 'en');
     assert.match(content, new RegExp(`\\b${deleted}\\b`), 'count must appear');
     assert.doesNotMatch(content, /\{n\}/, 'placeholder must be interpolated');
-    const pool = TRANSLATIONS.en.dialogue.cleanupNotice[bucket].variants;
     assert.ok(
-      pool.some((v) => v.replace('{n}', String(deleted)) === content),
+      poolOf(bucket, 'en', deleted).includes(content),
       `content should come from the ${bucket} pool`
     );
   }
@@ -40,8 +42,7 @@ test('the notice renders the count and comes from the right pool', () => {
 test('the notice renders in the guild language', () => {
   for (const lang of ['en', 'vi', 'jp']) {
     const content = buildCleanupNoticeContent(9, lang);
-    const pool = TRANSLATIONS[lang].dialogue.cleanupNotice.normal.variants;
-    assert.ok(pool.some((v) => v.replace('{n}', '9') === content), `${lang} pool`);
+    assert.ok(poolOf('normal', lang, 9).includes(content), `${lang} pool`);
   }
 });
 
