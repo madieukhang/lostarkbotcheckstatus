@@ -1,5 +1,10 @@
 # Changelog
 
+- An unreadable 200 page from `lostark.bible` (no characters, no profile header, no not-found marker) now reports Bible as unavailable instead of "no roster found", so `/la-roster` says so and approving a card keeps the pending approval and its auto-list resend schedule.
+- Server watch: the Part 2 handover runs from 17 January 00:00 PT (08:00 UTC) until the first reopening after that (at the latest 27 January 07:00 UTC), so a late opening or retried close notice still names Part 2 while an outage after reopening reports as weekly or unscheduled. The `aria-label` fallback requires a standalone server-status phrase, and `STATUS_URL` overrides the status page URL.
+- `/la-roster` and `/la-check` omit the Combat Power badge when a character has no positive number to show.
+- Japanese server-status footers use Japanese source wording, and `README.md` matches the current scope tags, model list and environment variables.
+
 - `/la-check` with typed names answers with the same compact card as names typed in the check channel. The old header and footer are gone; they called a name "clear" when it was merely on no list.
 - A removal that was refused no longer shows who removed the entry and when; a removal with several successes and at least one refusal renders as a mixed warning instead of green success. In the picker, red marks "Remove all" alone, and each list button carries its list icon.
 - `/la-remote action:syncimages` says "Incomplete" when an image failed, changed meanwhile or was left for the next run, and warns when an original is gone.

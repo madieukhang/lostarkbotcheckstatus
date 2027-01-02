@@ -63,3 +63,41 @@ test('an online aria label still wins over a stale offline class', async () => {
   );
   assert.equal(statuses.get('Thaemine'), STATUS.ONLINE);
 });
+
+test('aria-label fallback accepts standalone status labels for the server', async () => {
+  const cases = [
+    ['Thaemine is online', STATUS.ONLINE],
+    ['Thaemine is busy', STATUS.ONLINE],
+    ['Thaemine is full', STATUS.ONLINE],
+    ['Thaemine is offline', STATUS.OFFLINE],
+    ['Thaemine is in maintenance', STATUS.MAINTENANCE],
+    ['Thaemine: online', STATUS.ONLINE],
+  ];
+  for (const [label, expected] of cases) {
+    const statuses = await parseServerStatuses(
+      `<div aria-label="${label}">Thaemine</div>`,
+      ['Thaemine'],
+      { logger: silentLogger },
+    );
+    assert.equal(statuses.get('Thaemine'), expected, label);
+  }
+});
+
+test('aria-label fallback ignores labels that carry extra text or another server name', async () => {
+  const labels = [
+    'Thaemine server online news',
+    'Thaemine is online news',
+    'Thaemine full patch notes',
+    'Thaemine is not online',
+    'Thaemine will be online on Wednesday',
+    'Thaemine2 is online',
+  ];
+  for (const label of labels) {
+    const statuses = await parseServerStatuses(
+      `<div aria-label="${label}">News</div>`,
+      ['Thaemine'],
+      { logger: silentLogger },
+    );
+    assert.equal(statuses.get('Thaemine'), STATUS.UNKNOWN, label);
+  }
+});

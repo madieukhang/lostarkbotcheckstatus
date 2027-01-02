@@ -101,6 +101,34 @@ function resolveStatusFromClass(className) {
   return rules.find(({ matches }) => matches())?.status || STATUS.UNKNOWN;
 }
 
+// Fallback labels outside the normal server rows count only when the label
+// states that server's status and nothing else (never news or banner text).
+const FALLBACK_ARIA_STATUS_PATTERNS = Object.freeze([
+  {
+    pattern: /^(?:\s*[:\-]\s*|\s+(?:is\s+(?:currently\s+)?(?:in\s+|under\s+)?)?)maintenance\.?$/i,
+    status: STATUS.MAINTENANCE,
+  },
+  {
+    pattern: /^(?:\s*[:\-]\s*|\s+(?:is\s+(?:currently\s+)?)?)offline\.?$/i,
+    status: STATUS.OFFLINE,
+  },
+  {
+    pattern: /^(?:\s*[:\-]\s*|\s+(?:is\s+(?:currently\s+)?)?)(?:online|busy|full)\.?$/i,
+    status: STATUS.ONLINE,
+  },
+]);
+
+function resolveFallbackAriaStatus(ariaLabel, serverName) {
+  const label = String(ariaLabel || '').trim();
+  const target = String(serverName || '').trim();
+  if (!label || !target || !label.toLowerCase().startsWith(target.toLowerCase())) {
+    return STATUS.UNKNOWN;
+  }
+  const rest = label.slice(target.length);
+  return FALLBACK_ARIA_STATUS_PATTERNS.find(({ pattern }) => pattern.test(rest))?.status
+    || STATUS.UNKNOWN;
+}
+
 /**
  * Determine status from the aria-label attribute on the server name element.
  * The live page uses labels like "Thaemine is online" / "Thaemine is offline".
@@ -173,14 +201,12 @@ export async function parseServerStatuses(html, serverNames, { logger = console 
 
     for (const node of ariaNodes) {
       const label = node.getAttribute('aria-label') ?? '';
-      if (!label.toLowerCase().startsWith(target.toLowerCase())) continue;
+      const status = resolveFallbackAriaStatus(label, target);
+      if (status === STATUS.UNKNOWN) continue;
 
-      const status = resolveStatusFromAriaLabel(label);
       logger.log?.(`[serverStatus] ${target}: fallback → ${status}`);
-      if (status !== STATUS.UNKNOWN) {
-        statusMap.set(target, status);
-        break;
-      }
+      statusMap.set(target, status);
+      break;
     }
   }
 

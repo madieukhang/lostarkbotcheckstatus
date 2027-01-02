@@ -134,26 +134,38 @@ export function needsRecoveryPolling(statusMap) {
   return [...statusMap.values()].some((status) => status !== STATUS.ONLINE);
 }
 
-// The servers close on 18 January 2027 (UTC) for the change of publisher and
-// Part 2, and are expected back on Wednesday the 20th. Like the weekly window,
-// it counts from an hour before, and it ends with that week's window.
-const HANDOVER_FROM_MS = Date.parse('2027-01-17T23:00:00Z');
-const HANDOVER_UNTIL_MS = Date.parse('2027-01-21T07:00:00Z');
+// The servers close for the change of publisher and Part 2. The handover window
+// opens on 17 January 2027 at 00:00 PT (08:00 UTC) and ends once the server
+// comes back online after that (recorded in lastAlertTime), or at 27 January
+// 2027 07:00 UTC at the latest.
+const HANDOVER_FROM_MS = Date.parse('2027-01-17T08:00:00Z');
+const HANDOVER_UNTIL_MS = Date.parse('2027-01-27T07:00:00Z');
 
-function isInHandover(now) {
-  return now.getTime() >= HANDOVER_FROM_MS && now.getTime() < HANDOVER_UNTIL_MS;
+function toTimestampMs(value) {
+  if (typeof value === 'number') return value;
+  if (value instanceof Date) return value.getTime();
+  return value ? Date.parse(value) : NaN;
+}
+
+export function isInHandover(now = new Date(), lastAlertTime = null) {
+  const at = now.getTime();
+  if (at < HANDOVER_FROM_MS || at >= HANDOVER_UNTIL_MS) return false;
+  return !(toTimestampMs(lastAlertTime) >= HANDOVER_FROM_MS);
 }
 
 /**
  * True from an hour before the weekly maintenance window until it ends, and
- * during the publisher handover. A downtime first seen here is the scheduled
- * one, possibly starting early, so it gets a close notice and never an outage
- * alert.
+ * during the publisher handover before the server reopens. A downtime first
+ * seen here is the scheduled one, possibly starting early, so it gets a close
+ * notice and never an outage alert.
  * @param {Date} [now]
+ * @param {{lastAlertTime?: Date|string|number|null}} [options]
  * @returns {boolean}
  */
-export function isInScheduledDowntime(now = new Date()) {
-  return isInMaintenanceWindow(now) || (now.getUTCDay() === 3 && now.getUTCHours() === 6) || isInHandover(now);
+export function isInScheduledDowntime(now = new Date(), { lastAlertTime = null } = {}) {
+  return isInMaintenanceWindow(now)
+    || (now.getUTCDay() === 3 && now.getUTCHours() === 6)
+    || isInHandover(now, lastAlertTime);
 }
 
 // Outside the weekly window a light check still catches an unscheduled downtime.
@@ -200,10 +212,13 @@ export async function checkStatus(client, { undelivered = new Set() } = {}) {
   }
 
   const now = new Date();
-  const announceOutage = !isInScheduledDowntime(now);
-  const closeNotice = isInHandover(now) ? HANDOVER_CLOSE : SCHEDULED_CLOSE;
   for (const [server, currentStatus] of statusMap) {
-    const transition = await observeServerStatus({ server, status: currentStatus, announceOutage });
+    const transition = await observeServerStatus({
+      server,
+      status: currentStatus,
+      announceOutage: (previous) => !isInScheduledDowntime(now, { lastAlertTime: previous?.lastAlertTime }),
+      now: () => now,
+    });
     const previousStatus = transition.previousStatus ?? STATUS.UNKNOWN;
     console.log(`[monitor] ${server}: ${currentStatus} (was: ${previousStatus})`);
 
@@ -214,6 +229,7 @@ export async function checkStatus(client, { undelivered = new Set() } = {}) {
         server,
         claimId: transition.claimId,
         sent,
+        now: () => now,
       });
       if (!sent) {
         // Keep the scheduler alive beyond the fixed maintenance window until
@@ -227,6 +243,9 @@ export async function checkStatus(client, { undelivered = new Set() } = {}) {
 
     if (transition.shouldNotifyOutage) {
       const scheduled = transition.outageScheduled === true;
+      const closeNotice = isInHandover(now, transition.lastAlertTime)
+        ? HANDOVER_CLOSE
+        : SCHEDULED_CLOSE;
       console.log(`[monitor] ${server} is ${currentStatus} ${scheduled ? `on schedule - sending the ${closeNotice} close` : 'outside the schedule - sending outage'} notification.`);
       const sent = await sendOutageNotification(client, server, scheduled ? closeNotice : currentStatus);
       await finishOutageNotification({ server, claimId: transition.outageClaimId, sent, scheduled });

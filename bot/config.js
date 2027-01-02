@@ -71,6 +71,21 @@ function parsePositiveIntEnv(key, defaultValue) {
   return Number.isFinite(raw) && raw > 0 ? raw : defaultValue;
 }
 
+const DEFAULT_STATUS_URL = 'https://www.playlostark.com/en-gb/support/server-status';
+
+function parseStatusUrlEnv(raw = process.env.STATUS_URL) {
+  const value = String(raw || '').trim();
+  if (!value) return DEFAULT_STATUS_URL;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
+  } catch {
+    // Fall through to default with a warning.
+  }
+  console.warn(`[config] Ignoring invalid STATUS_URL (${value}), defaulting to ${DEFAULT_STATUS_URL}.`);
+  return DEFAULT_STATUS_URL;
+}
+
 function parseRatioEnv(key, defaultValue) {
   const raw = Number(process.env[key]);
   if (!Number.isFinite(raw) || raw <= 0) return defaultValue;
@@ -291,8 +306,8 @@ const config = {
   /** Bind host for the optional internal HTTP bridge (0.0.0.0 for Railway load balancer). */
   internalApiHost: (process.env.INTERNAL_API_HOST || '0.0.0.0').trim() || '0.0.0.0',
 
-  /** Lost Ark server status page URL */
-  statusUrl: 'https://www.playlostark.com/en-gb/support/server-status',
+  /** Lost Ark server status page URL (override with STATUS_URL if the address moves). */
+  statusUrl: parseStatusUrlEnv(),
 
   /** This deployment intentionally monitors Thaemine only. */
   targetServers: Object.freeze(['Thaemine']),

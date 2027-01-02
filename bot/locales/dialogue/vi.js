@@ -78,7 +78,7 @@ export default {
       },
       handover: {
         title: '{server} đóng cửa để lên Part 2',
-        description: '**{server}** đã tắt để đổi nhà phát hành và lên Part 2. Dự kiến mở lại thứ Tư 20/1. Lúc đăng nhập lại được tớ sẽ báo tiếp nhé.',
+        description: '**{server}** đã tắt để đổi nhà phát hành và lên Part 2, với kế hoạch mở lại vào thứ Tư 20/1. Lúc đăng nhập lại được tớ sẽ báo tiếp nhé.',
       },
     },
   },

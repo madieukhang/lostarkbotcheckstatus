@@ -93,7 +93,7 @@ export default {
       },
       handover: {
         title: '{server} is closed for Part 2',
-        description: '**{server}** went down for the change of publisher and Part 2. It is expected back on Wednesday, 20 January. I will ping again when logins open.',
+        description: '**{server}** went down for the change of publisher and Part 2, with reopening planned for Wednesday, 20 January. I will ping again when logins open.',
       },
     },
   },

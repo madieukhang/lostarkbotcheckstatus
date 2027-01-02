@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import {
+  checkStatus,
+  isInHandover,
   isInMaintenanceWindow,
   isInScheduledDowntime,
   needsRecoveryPolling,
   shouldRunScheduledCheck,
   startMonitor,
 } from '../bot/monitor/monitor.js';
+import { t } from '../bot/services/i18n/index.js';
 import { STATUS } from '../bot/monitor/serverStatus.js';
 import config from '../bot/config.js';
 import ServerMonitorStateModel from '../bot/models/ServerMonitorState.js';
@@ -360,13 +364,16 @@ test('scheduled downtime starts an hour before the weekly window and ends with i
   assert.equal(isInScheduledDowntime(new Date('2026-11-01T09:00:00Z')), false);
 });
 
-test('the publisher handover of January 2027 is a scheduled downtime from its eve until that week\'s maintenance ends', () => {
-  assert.equal(isInScheduledDowntime(new Date('2027-01-17T22:59:59Z')), false);
-  assert.equal(isInScheduledDowntime(new Date('2027-01-17T23:00:00Z')), true);
-  assert.equal(isInScheduledDowntime(new Date('2027-01-19T12:00:00Z')), true);
-  assert.equal(isInScheduledDowntime(new Date('2027-01-21T06:59:59Z')), true);
-  assert.equal(isInScheduledDowntime(new Date('2027-01-21T07:00:00Z')), false);
-  assert.equal(isInScheduledDowntime(new Date('2027-01-25T12:00:00Z')), false);
+test('the publisher handover of January 2027 runs from 17 Jan 08:00Z until reopening or 27 Jan 07:00Z', () => {
+  assert.equal(isInHandover(new Date('2027-01-17T07:59:59Z')), false);
+  assert.equal(isInHandover(new Date('2027-01-17T08:00:00Z')), true);
+  assert.equal(isInHandover(new Date('2027-01-19T12:00:00Z')), true);
+  assert.equal(isInHandover(new Date('2027-01-21T07:00:00Z')), true);
+  assert.equal(isInHandover(new Date('2027-01-27T06:59:59Z')), true);
+  assert.equal(isInHandover(new Date('2027-01-27T07:00:00Z')), false);
+  assert.equal(isInHandover(new Date('2027-01-20T21:00:00Z'), new Date('2027-01-20T18:00:00Z')), false);
+  assert.equal(isInHandover(new Date('2027-01-20T21:00:00Z'), Date.parse('2027-01-20T18:00:00Z')), false);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-25T12:00:00Z'), { lastAlertTime: new Date('2027-01-20T18:00:00Z') }), false);
 });
 
 test('outside the weekly window the scheduler still checks every two minutes', () => {
@@ -485,4 +492,164 @@ for (const { name, start, title } of [
   assert.doesNotMatch(JSON.stringify(sent[0].embeds[0].data), /dialogue\./, 'every scheduled string resolves');
   await tickAt(180_000, 4);
   assert.equal(sent.length, 1, 'the scheduled close is announced once');
+});
+
+test('handover opens on 17 Jan 08:00Z, holds until first reopening or 27 Jan 07:00Z, and covers cases A, B, C and post-opening outages', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+
+  // Window bounds before any reopening (no lastAlertTime or one before handover).
+  const beforeHandoverAlert = new Date('2027-01-13T11:00:00Z');
+  assert.equal(isInScheduledDowntime(new Date('2027-01-17T07:59:59Z'), { lastAlertTime: beforeHandoverAlert }), false);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-17T08:00:00Z'), { lastAlertTime: beforeHandoverAlert }), true);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-21T08:00:00Z'), { lastAlertTime: beforeHandoverAlert }), true);
+  assert.equal(isInScheduledDowntime(new Date('2027-01-26T23:59:59Z'), { lastAlertTime: beforeHandoverAlert }), true);
+  // Once reopened inside the handover window, a non-weekly day is no longer scheduled.
+  const reopenedJan20 = new Date('2027-01-20T18:00:00Z');
+  assert.equal(isInScheduledDowntime(new Date('2027-01-21T08:00:00Z'), { lastAlertTime: reopenedJan20 }), false);
+
+  const statusClass = 'ags-ServerStatus-content-responses-response-server-status';
+  const pages = {
+    online: '<div aria-label="Thaemine is online">Thaemine</div>',
+    wrench: `<div class="ags-ServerStatus-content-responses-response-server">
+      <div class="${statusClass} ${statusClass}--maintenance"></div>
+      <div class="ags-ServerStatus-content-responses-response-server-name" aria-label="Thaemine is offline">Thaemine</div>
+    </div>`,
+  };
+
+  async function runScenario(steps) {
+    const model = memoryMonitorState();
+    t.mock.method(ServerMonitorStateModel, 'findOneAndUpdate', (...args) => model.findOneAndUpdate(...args));
+    t.mock.method(ServerMonitorStateModel, 'updateOne', (...args) => model.updateOne(...args));
+    let currentPage = 'online';
+    let allowSend = true;
+    const sent = [];
+    t.mock.method(globalThis, 'fetch', async () => new Response(pages[currentPage]));
+    const client = {
+      channels: {
+        fetch: async () => ({
+          isTextBased: () => true,
+          send: async (payload) => {
+            if (!allowSend) throw new Error('discord down');
+            sent.push(payload.embeds[0].toJSON().title);
+          },
+        }),
+      },
+    };
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse(steps[0].at) });
+    try {
+      for (const step of steps) {
+        t.mock.timers.setTime(Date.parse(step.at));
+        currentPage = step.page;
+        allowSend = step.allowSend !== false;
+        await checkStatus(client);
+      }
+    } finally {
+      t.mock.timers.reset();
+    }
+    return sent;
+  }
+
+  // Case A: page missing across Jan 18-20, first down reads on Jan 21 before any reopening.
+  const caseA = await runScenario([
+    { at: '2027-01-13T07:00:00Z', page: 'wrench' },
+    { at: '2027-01-13T11:00:00Z', page: 'online' },
+    { at: '2027-01-21T08:00:00Z', page: 'wrench' },
+    { at: '2027-01-21T08:02:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(caseA, ['🟢 Thaemine is back online', '🛠️ Thaemine is closed for Part 2']);
+
+  // Case B: Part 2 close notice fails on Jan 18 and retries on Jan 21.
+  const caseB = await runScenario([
+    { at: '2027-01-13T07:00:00Z', page: 'wrench' },
+    { at: '2027-01-13T11:00:00Z', page: 'online' },
+    { at: '2027-01-18T00:00:00Z', page: 'wrench' },
+    { at: '2027-01-18T00:02:00Z', page: 'wrench', allowSend: false },
+    { at: '2027-01-21T08:00:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(caseB, ['🟢 Thaemine is back online', '🛠️ Thaemine is closed for Part 2']);
+
+  // Case C: early closure on Sunday 17 Jan PT (17:00Z = 09:00 PST).
+  const caseC = await runScenario([
+    { at: '2027-01-13T07:00:00Z', page: 'wrench' },
+    { at: '2027-01-13T11:00:00Z', page: 'online' },
+    { at: '2027-01-17T17:00:00Z', page: 'wrench' },
+    { at: '2027-01-17T17:02:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(caseC, ['🟢 Thaemine is back online', '🛠️ Thaemine is closed for Part 2']);
+
+  // Post-opening outage 3h after 20 Jan opening (Wed 21:00Z is weekly, not Part 2 again).
+  const afterJan20 = await runScenario([
+    { at: '2027-01-18T00:00:00Z', page: 'wrench' },
+    { at: '2027-01-18T00:02:00Z', page: 'wrench' },
+    { at: '2027-01-20T18:00:00Z', page: 'online' },
+    { at: '2027-01-20T21:00:00Z', page: 'wrench' },
+    { at: '2027-01-20T21:02:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(afterJan20, [
+    '🛠️ Thaemine is closed for Part 2',
+    '🟢 Thaemine is back online',
+    '🛠️ Thaemine is closed for weekly maintenance',
+  ]);
+
+  // Post-opening outage 3h after 22 Jan opening (Fri 21:00Z is unscheduled, not Part 2 again).
+  const afterJan22 = await runScenario([
+    { at: '2027-01-18T00:00:00Z', page: 'wrench' },
+    { at: '2027-01-18T00:02:00Z', page: 'wrench' },
+    { at: '2027-01-22T18:00:00Z', page: 'online' },
+    { at: '2027-01-22T21:00:00Z', page: 'wrench' },
+    { at: '2027-01-22T21:02:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(afterJan22, [
+    '🛠️ Thaemine is closed for Part 2',
+    '🟢 Thaemine is back online',
+    '🔧 Thaemine is in unscheduled maintenance',
+  ]);
+});
+
+test('handover close copy says planned rather than expected back across all three languages', () => {
+  const en = t('dialogue.system.outageNotice.handover.description', 'en', { server: 'Thaemine' });
+  const vi = t('dialogue.system.outageNotice.handover.description', 'vi', { server: 'Thaemine' });
+  const jp = t('dialogue.system.outageNotice.handover.description', 'jp', { server: 'Thaemine' });
+  assert.match(en, /planned for Wednesday, 20 January/i);
+  assert.doesNotMatch(en, /expected back/i);
+  assert.match(vi, /kế hoạch mở lại.*thứ Tư 20\/1/i);
+  assert.match(jp, /1月20日\(水\)の予定/);
+});
+
+test('STATUS_URL overrides config.statusUrl and defaults to playlostark.com', () => {
+  const readUrl = (envExtra) => execFileSync(
+    process.execPath,
+    ['-e', 'import("./bot/config.js").then(m => console.log(m.default.statusUrl))'],
+    {
+      cwd: new URL('..', import.meta.url),
+      env: {
+        ...process.env,
+        DISCORD_TOKEN: 'test',
+        CHANNEL_ID: 'test',
+        MONGODB_URI: 'mongodb://127.0.0.1:27017/test',
+        ...envExtra,
+      },
+      encoding: 'utf8',
+    },
+  ).trim().split(/\r?\n/).at(-1);
+
+  assert.equal(readUrl({ STATUS_URL: '' }), 'https://www.playlostark.com/en-gb/support/server-status');
+  assert.equal(readUrl({ STATUS_URL: 'https://status.example.test/lost-ark' }), 'https://status.example.test/lost-ark');
+  assert.equal(readUrl({ STATUS_URL: 'not-a-url' }), 'https://www.playlostark.com/en-gb/support/server-status');
+  assert.match(readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /`STATUS_URL`/);
+});
+
+test('Japanese status and online notice footers use Japanese source wording and README matches current tags and models', () => {
+  assert.match(t('dialogue.system.status.footer', 'jp', { refresh: '🔄' }), /^出典: playlostark\.com/);
+  assert.match(t('dialogue.system.onlineNotice.footer', 'jp'), /^出典: playlostark\.com/);
+
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /`\[Server only\]`/);
+  assert.match(readme, /`\[Server: Name\]`/);
+  assert.match(readme, /`\[Server: GuildName\]`/);
+  assert.doesNotMatch(readme, /`\[S(?::(?:Name|GuildName))?\]`/);
+  assert.match(readme, /MongoDB, fifteen models:/);
+  assert.match(readme, /`WhitelistSupAutoConfig`/);
+  assert.doesNotMatch(readme, /Base of roster links and lookups/);
 });

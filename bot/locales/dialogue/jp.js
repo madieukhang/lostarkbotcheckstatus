@@ -32,7 +32,7 @@ export default {
         offline: '**{count}** サーバーがオフラインですわ。', maintenance: '**{count}** サーバーがメンテナンス中ですの。',
         online: '監視中の **{count}** サーバーはすべてオンラインですわ。良いレイドを〜', unknown: '**{count}** サーバーから応答がないため、不明としておきますの。',
       },
-      checked: '{time} にもう一度確認しましたわ。', footer: 'Source: playlostark.com · {refresh} /la-status でもう一度確認',
+      checked: '{time} にもう一度確認しましたわ。', footer: '出典: playlostark.com · {refresh} /la-status でもう一度確認',
       failed: { title: 'サーバー状況を読めませんでしたの', description: '今回は状況ソースから返事がありませんでしたわ。', tip: '少し待ってからお試しくださいませ' },
     },
     reset: { title: '保存した状況を消しましたわ', description: '保存中のサーバー状態を消しました。次の監視周期から LoaLogs が追跡し直しますの。' },
@@ -40,7 +40,7 @@ export default {
     onlineNotice: {
       author: 'Artist · サーバー見守り', title: '{server} がオンラインに戻りましたわ',
       description: '**{server}** にまたログインできますの。レイドのお時間ですわね〜',
-      serverField: 'サーバー', onlineAtField: 'オンライン復帰', footer: 'Source: playlostark.com · /la-status でライブ表示',
+      serverField: 'サーバー', onlineAtField: 'オンライン復帰', footer: '出典: playlostark.com · /la-status でライブ表示',
     },
     outageNotice: {
       sinceField: 'ダウン開始',
@@ -58,7 +58,7 @@ export default {
       },
       handover: {
         title: '{server} は Part 2 のため閉鎖中ですわ',
-        description: '**{server}** は運営会社の交代と Part 2 の適用のため停止しましたの。再開は1月20日(水)の予定ですわ。ログインできるようになったらまたお知らせしますわね。',
+        description: '**{server}** は運営会社の交代と Part 2 の適用のため停止しましたの。再開は1月20日(水)の予定となっておりますわ。ログインできるようになったらまたお知らせしますわね。',
       },
     },
   },

@@ -113,10 +113,13 @@ export async function observeServerStatus({
       },
       { upsert: true, returnDocument: 'before' },
     );
+    const shouldAnnounceOutage = typeof announceOutage === 'function'
+      ? Boolean(announceOutage(previous))
+      : announceOutage;
     const outage = await claimOutageNotice({
       server,
       previous,
-      announceOutage,
+      announceOutage: shouldAnnounceOutage,
       ServerMonitorState,
       observedAt,
       claimId,
@@ -124,6 +127,7 @@ export async function observeServerStatus({
     });
     return {
       previousStatus: previous?.lastStatus ?? null,
+      lastAlertTime: previous?.lastAlertTime ?? null,
       shouldNotify: false,
       claimId: null,
       ...outage,

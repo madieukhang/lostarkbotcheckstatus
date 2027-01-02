@@ -94,14 +94,14 @@ is not a permission.
 | ⚠️ | Watchlist (under investigation) |
 | ❓ | Not in any list, roster exists |
 | 🛡️ | Trusted user (cannot be added to any list) |
-| `[S]` | Server-scoped blacklist entry |
-| `[S:Name]` | Server-scoped entry with its server name (owner view) |
+| `[Server only]` | Server-scoped blacklist entry |
+| `[Server: Name]` | Server-scoped entry with its server name (owner view) |
 
 ## How lists work
 
 **Scope.** Blacklist entries are `global` or `server`. When both exist for one name, the server
 entry takes precedence in view and check output. The owner guild sees every server-scoped entry
-with a `[S:GuildName]` label; other guilds see their own server entries plus everything global.
+with a `[Server: GuildName]` label; other guilds see their own server entries plus everything global.
 
 **Adding.** Every add names its raid (command, form and Quick-Add), with `Other` for a
 raid outside the list, and a reason is at most 1000 characters. When the character is already listed, the duplicate card offers
@@ -169,7 +169,7 @@ at most 3 screenshot checks waiting in an auto-check channel and attach up to 10
 
 ## Data
 
-MongoDB, twelve models:
+MongoDB, fifteen models:
 
 | Model | Holds |
 |---|---|
@@ -182,6 +182,7 @@ MongoDB, twelve models:
 | `EvidenceImage` | One stored copy of each distinct evidence image (`evidence_images`) |
 | `ServerMonitorState` | The server monitor's last status and alert claim (`server_monitor_states`) |
 | `ScrapeJob`, `WorkerHeartbeat` | The Bible worker's job queue (jobs expire after 1h) and liveness |
+| `WhitelistSupAutoConfig`, `WhitelistSupAutoState`, `WhitelistSupAutoNearMissBudget` | Support auto-list thresholds, per-support proposal/cooldown state, and daily near-miss/blacklist budgets |
 
 The blacklist is unique on `(name, scope, guildId)`, so one name can have a `global` entry and
 server entries side by side; the other lists are unique on `name`. Names compare case-insensitively.
@@ -280,6 +281,7 @@ Copy `.env.example` to `.env` and fill it in. Only the first three are required.
 | `AUTO_CHECK_CHANNEL_IDS` | - | Global fallback for auto-check channels (prefer per-server `/la-setup`); `AUTO_CHECK_CHANNEL_ID` is an alias |
 | `LIST_NOTIFY_CHANNEL_IDS` | - | Global fallback for list notifications |
 | `CHECK_INTERVAL` | `30` | Status check interval in seconds during maintenance or a pending recovery (min 10) |
+| `STATUS_URL` | `https://www.playlostark.com/en-gb/support/server-status` | Server status page URL watched by the monitor and `/la-status` |
 | `GEMINI_API_KEY` | - | Gemini API key for OCR |
 | `SCRAPERAPI_KEY`, `SCRAPERAPI_KEY_2`, `SCRAPERAPI_KEY_3` | - | ScraperAPI keys, tried in order on 403/503 (the next one after a 429 or an invalid key) |
 | `INTERNAL_API_SECRET` | - | Shared Bearer secret (16 characters or more) for the internal HTTP bridge that receives support auto-whitelist candidates from RaidManage. Unset: the HTTP server does not start |
@@ -313,7 +315,7 @@ Copy `.env.example` to `.env` and fill it in. Only the first three are required.
 
 | Var | Default | Notes |
 |---|---|---|
-| `BIBLE_BASE_URL` | `https://lostark.bible/character/NA/` | Base of roster links and lookups |
+| `BIBLE_BASE_URL` | `https://lostark.bible/character/NA/` | Base of character and roster display links (controls links only, not scrape URLs) |
 | `NAME_SUGGESTION_CACHE_TTL_MS` | `300000` | TTL for successful Bible name searches |
 | `NAME_SUGGESTION_EMPTY_CACHE_TTL_MS` | `30000` | Shorter TTL for empty name searches |
 | `NAME_SUGGESTION_CACHE_MAX_SIZE` | `1000` | Size cap for cached name searches |
