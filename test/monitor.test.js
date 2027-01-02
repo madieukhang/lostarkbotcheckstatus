@@ -371,6 +371,8 @@ test('the publisher handover of January 2027 runs from 17 Jan 08:00Z until reope
   assert.equal(isInHandover(new Date('2027-01-21T07:00:00Z')), true);
   assert.equal(isInHandover(new Date('2027-01-27T06:59:59Z')), true);
   assert.equal(isInHandover(new Date('2027-01-27T07:00:00Z')), false);
+  assert.equal(isInHandover(new Date('2027-01-19T12:00:00Z'), new Date('2027-01-19T10:00:00Z')), true);
+  assert.equal(isInHandover(new Date('2027-01-21T07:00:00Z'), new Date('2027-01-19T10:00:00Z')), true);
   assert.equal(isInHandover(new Date('2027-01-20T21:00:00Z'), new Date('2027-01-20T18:00:00Z')), false);
   assert.equal(isInHandover(new Date('2027-01-20T21:00:00Z'), Date.parse('2027-01-20T18:00:00Z')), false);
   assert.equal(isInScheduledDowntime(new Date('2027-01-25T12:00:00Z'), { lastAlertTime: new Date('2027-01-20T18:00:00Z') }), false);
@@ -605,6 +607,34 @@ test('handover opens on 17 Jan 08:00Z, holds until first reopening or 27 Jan 07:
     '🟢 Thaemine is back online',
     '🔧 Thaemine is in unscheduled maintenance',
   ]);
+
+  // False online flicker before 20 Jan 00:00 PT (08:00Z) does not end the handover.
+  const flickerJan19 = await runScenario([
+    { at: '2027-01-18T00:00:00Z', page: 'wrench' },
+    { at: '2027-01-18T00:02:00Z', page: 'wrench' },
+    { at: '2027-01-19T10:00:00Z', page: 'online' },
+    { at: '2027-01-19T10:05:00Z', page: 'wrench' },
+    { at: '2027-01-19T10:07:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(flickerJan19, [
+    '🛠️ Thaemine is closed for Part 2',
+    '🟢 Thaemine is back online',
+    '🛠️ Thaemine is closed for Part 2',
+  ]);
+
+  // A flicker on 19 Jan also does not poison a late close-notice read on 21 Jan before real reopening.
+  const flickerThenLateRetry = await runScenario([
+    { at: '2027-01-18T00:00:00Z', page: 'wrench' },
+    { at: '2027-01-18T00:02:00Z', page: 'wrench' },
+    { at: '2027-01-19T10:00:00Z', page: 'online' },
+    { at: '2027-01-21T08:00:00Z', page: 'wrench' },
+    { at: '2027-01-21T08:02:00Z', page: 'wrench' },
+  ]);
+  assert.deepEqual(flickerThenLateRetry, [
+    '🛠️ Thaemine is closed for Part 2',
+    '🟢 Thaemine is back online',
+    '🛠️ Thaemine is closed for Part 2',
+  ]);
 });
 
 test('handover close copy says planned rather than expected back across all three languages', () => {
@@ -613,7 +643,7 @@ test('handover close copy says planned rather than expected back across all thre
   const jp = t('dialogue.system.outageNotice.handover.description', 'jp', { server: 'Thaemine' });
   assert.match(en, /planned for Wednesday, 20 January/i);
   assert.doesNotMatch(en, /expected back/i);
-  assert.match(vi, /kế hoạch mở lại.*thứ Tư 20\/1/i);
+  assert.match(vi, /Theo lịch thì thứ Tư 20\/1 mở lại\./);
   assert.match(jp, /1月20日\(水\)の予定/);
 });
 

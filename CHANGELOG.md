@@ -1,7 +1,7 @@
 # Changelog
 
 - An unreadable 200 page from `lostark.bible` (no characters, no profile header, no not-found marker) now reports Bible as unavailable instead of "no roster found", so `/la-roster` says so and approving a card keeps the pending approval and its auto-list resend schedule.
-- Server watch: the Part 2 handover runs from 17 January 00:00 PT (08:00 UTC) until the first reopening after that (at the latest 27 January 07:00 UTC), so a late opening or retried close notice still names Part 2 while an outage after reopening reports as weekly or unscheduled. The `aria-label` fallback requires a standalone server-status phrase, and `STATUS_URL` overrides the status page URL.
+- Server watch: the Part 2 handover runs from 17 January 00:00 PT (08:00 UTC) until the first reopening from 20 January 00:00 PT (at the latest 27 January 07:00 UTC), so a pre-opening online flicker, a late opening, or a retried close notice still names Part 2 while an outage after reopening reports as weekly or unscheduled. The `aria-label` fallback requires a standalone server-status phrase, and `STATUS_URL` overrides the status page URL.
 - `/la-roster` and `/la-check` omit the Combat Power badge when a character has no positive number to show.
 - Japanese server-status footers use Japanese source wording, and `README.md` matches the current scope tags, model list and environment variables.
 

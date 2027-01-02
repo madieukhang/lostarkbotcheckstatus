@@ -135,10 +135,13 @@ export function needsRecoveryPolling(statusMap) {
 }
 
 // The servers close for the change of publisher and Part 2. The handover window
-// opens on 17 January 2027 at 00:00 PT (08:00 UTC) and ends once the server
-// comes back online after that (recorded in lastAlertTime), or at 27 January
-// 2027 07:00 UTC at the latest.
+// opens on 17 January 2027 at 00:00 PT (08:00 UTC). Any downtime before the
+// planned reopening day begins (20 January 00:00 PT / 08:00 UTC) stays the
+// handover even if the status page flickers online while changing hands; from
+// then on it ends once the server reopens (recorded in lastAlertTime), or at
+// 27 January 2027 07:00 UTC at the latest.
 const HANDOVER_FROM_MS = Date.parse('2027-01-17T08:00:00Z');
+const HANDOVER_REOPEN_FLOOR_MS = Date.parse('2027-01-20T08:00:00Z');
 const HANDOVER_UNTIL_MS = Date.parse('2027-01-27T07:00:00Z');
 
 function toTimestampMs(value) {
@@ -150,7 +153,8 @@ function toTimestampMs(value) {
 export function isInHandover(now = new Date(), lastAlertTime = null) {
   const at = now.getTime();
   if (at < HANDOVER_FROM_MS || at >= HANDOVER_UNTIL_MS) return false;
-  return !(toTimestampMs(lastAlertTime) >= HANDOVER_FROM_MS);
+  if (at < HANDOVER_REOPEN_FLOOR_MS) return true;
+  return !(toTimestampMs(lastAlertTime) >= HANDOVER_REOPEN_FLOOR_MS);
 }
 
 /**
