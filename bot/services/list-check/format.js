@@ -4,6 +4,7 @@ import { normalizeNameKey } from '../../utils/names.js';
 import { rosterUrl } from '../../utils/rosterLink.js';
 import { ICONS } from '../../utils/ui.js';
 import { t } from '../i18n/index.js';
+import { formatCombatPower } from '../roster/parsers.js';
 import { groupListCheckResults } from './displayGroups.js';
 import { didListCheckNameChange } from './matchResolution.js';
 
@@ -106,9 +107,9 @@ function getClassPrefix(item) {
 function getStatSuffix(item) {
   // CP carries its unit inside the badge, as every other character row
   // in the bot does · one badge, one labelled value.
-  return item.snapItemLevel > 0
-    ? ` · \`${item.snapItemLevel.toFixed(2)}\`${item.snapCombatScore ? ` · \`${item.snapCombatScore} CP\`` : ''}`
-    : '';
+  if (!(item.snapItemLevel > 0)) return '';
+  const combatPower = formatCombatPower(item.snapCombatScore);
+  return ` · \`${item.snapItemLevel.toFixed(2)}\`${combatPower ? ` · \`${combatPower}\`` : ''}`;
 }
 
 // Only a history worth opening is counted; one note is the reason line itself.

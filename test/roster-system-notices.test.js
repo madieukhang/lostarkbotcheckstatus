@@ -21,6 +21,8 @@ const { createSystemHandlers } = await import('../bot/handlers/system/index.js')
 const { handleSyncImagesAction } = await import('../bot/handlers/setup/syncImages.js');
 const { handleRosterCommand, loadVisibleRosterMatches, runRosterLookup } = await import('../bot/handlers/roster/command.js');
 const { bibleClient } = await import('../bot/services/roster/index.js');
+const { clearMetaCache } = await import('../bot/utils/cache/metaCache.js');
+const { clearNameSuggestionCache } = await import('../bot/services/roster/search.js');
 const { handleRosterDeepContinueButton } = await import('../bot/handlers/roster/deepContinue.js');
 const { buildDeepScanStoppedNotice } = await import('../bot/handlers/roster/deepResult.js');
 const { createRosterContinuationSession, clearRosterDeepSession } = await import('../bot/utils/rosterDeepSession.js');
@@ -297,5 +299,71 @@ test('rosterDeepSession stores evidenceRows so Continue does not lose View Evide
     assert.deepEqual(session.evidenceRows, [evidenceRow]);
   } finally {
     clearRosterDeepSession(session.sessionId);
+  }
+});
+
+test('/la-roster lookup: an unreadable 200 roster page reports Bible as unavailable without meta or suggestion calls', async (context) => {
+  clearMetaCache();
+  clearNameSuggestionCache();
+  context.mock.method(mongoose, 'connect', async () => mongoose);
+  const fetched = [];
+  context.mock.method(bibleClient, 'fetch', async (url) => {
+    fetched.push(String(url));
+    return new Response(
+      '<html><head><title>Maintenance</title></head><body><h1>Updating for Part 2</h1></body></html>',
+      { status: 200 },
+    );
+  });
+  context.after(async () => {
+    clearMetaCache();
+    clearNameSuggestionCache();
+    await disconnectDB();
+  });
+
+  const edits = [];
+  const rendered = await runRosterLookup({
+    name: 'Maintchar',
+    guildId: 'guild',
+    lang: 'en',
+    replyEditor: { edit: async (payload) => edits.push(payload) },
+  });
+
+  assert.equal(rendered, false);
+  assert.equal(fetched.length, 1, 'an unreadable 200 roster page must not trigger meta or suggestion fetches');
+  const card = edits[0].embeds[0].toJSON();
+  const unavailable = t('dialogue.search.bibleUnavailable', 'en');
+  assert.equal(card.title, `🚦  ${unavailable.title}`);
+  assert.equal(card.description, unavailable.description);
+});
+
+test('/la-roster lookup: 404 and header:null roster pages still report not found', async (context) => {
+  clearMetaCache();
+  clearNameSuggestionCache();
+  context.mock.method(mongoose, 'connect', async () => mongoose);
+  context.after(async () => {
+    clearMetaCache();
+    clearNameSuggestionCache();
+    await disconnectDB();
+  });
+
+  for (const [label, rosterResponse] of [
+    ['404', () => new Response('', { status: 404 })],
+    ['header:null', () => new Response('<html><body><script>data:{header:null,roster:[]}</script></body></html>', { status: 200 })],
+  ]) {
+    context.mock.method(bibleClient, 'fetch', async (url) => (
+      String(url).includes('/_app/remote/ngsbie/search')
+        ? Response.json({ type: 'result', data: [[]] })
+        : rosterResponse()
+    ));
+    const edits = [];
+    const rendered = await runRosterLookup({
+      name: `Unknown${label.replace(/[^a-z0-9]/gi, '')}`,
+      guildId: 'guild',
+      lang: 'en',
+      replyEditor: { edit: async (payload) => edits.push(payload) },
+    });
+    assert.equal(rendered, false, label);
+    const card = edits[0].embeds[0].toJSON();
+    assert.equal(card.title, `🔍  ${t('dialogue.listAdd.noRoster.title', 'en')}`, label);
   }
 });

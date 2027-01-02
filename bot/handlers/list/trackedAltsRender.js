@@ -9,7 +9,7 @@
  */
 
 import { getClassEmoji, getClassName } from '../../models/Class.js';
-import { normalizeCombatScore, parsePositiveNumber } from '../../services/roster/parsers.js';
+import { formatCombatPower, parsePositiveNumber } from '../../services/roster/parsers.js';
 import { escapeLinkBrackets } from '../../utils/discordText.js';
 import { normalizeNameKey } from '../../utils/names.js';
 import { rosterUrl } from '../../utils/rosterLink.js';
@@ -20,18 +20,13 @@ function classNameFromRecord(record) {
   return record?.className || (record?.classId ? getClassName(record.classId) : '');
 }
 
-function formatCombatPower(combatScore) {
-  if (!combatScore) return '';
-  return /\sCP$/iu.test(combatScore) ? combatScore : `${combatScore} CP`;
-}
-
 /**
  * Format the two numeric roster values once so standalone metadata fields and
  * tracked-roster rows cannot drift on precision, code badges, or the CP unit.
  */
 export function formatRosterStatBadges(record) {
   const itemLevel = parsePositiveNumber(record?.itemLevel);
-  const combatPower = formatCombatPower(normalizeCombatScore(record?.combatScore));
+  const combatPower = formatCombatPower(record?.combatScore);
 
   return {
     itemLevel: itemLevel > 0 ? `\`${itemLevel.toFixed(2)}\`` : '',

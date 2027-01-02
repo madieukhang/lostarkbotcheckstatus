@@ -322,6 +322,8 @@ async function replyWithHiddenRosterSuggestions(replyEditor, name, lang) {
  * @param {object|null} [args.meta=null] - pre-parsed profile meta from the roster HTML
  * @param {boolean} [args.notFound=false] - true when the roster page already
  *   confirmed the character does not exist
+ * @param {boolean} [args.unreadable=false] - true when a 200 roster page had
+ *   no characters, no profile header block, and no not-found marker
  * @returns {Promise<boolean|void>} `false` when no roster card was shown:
  *   Bible has no profile for the name, or the profile request failed;
  *   otherwise nothing.
@@ -336,7 +338,12 @@ export async function handleHiddenRosterResult({
   lang,
   meta: preloadedMeta = null,
   notFound = false,
+  unreadable = false,
 }) {
+  if (unreadable) {
+    await replyWithBibleUnavailable(replyEditor, lang);
+    return false;
+  }
   await connectDB();
   if (notFound) {
     await replyWithHiddenRosterSuggestions(replyEditor, name, lang);

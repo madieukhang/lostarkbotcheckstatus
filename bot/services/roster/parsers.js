@@ -20,15 +20,26 @@ export function parsePositiveNumber(value) {
 
 /**
  * Clean a raw combat score for storage and display. Trims whitespace and
- * drops empty/falsy values and the missing-value placeholder '?' so every
- * roster and card surface applies the same unknown-CP rule.
+ * drops zero and every text without a positive digit, such as the placeholder
+ * '?', so every roster and card surface applies the same unknown-CP rule.
  * @param {unknown} value - raw combat score such as "≈4501.2", "4501.2", or "?"
  * @returns {string} cleaned score text, or '' when unavailable
  */
 export function normalizeCombatScore(value) {
-  if (value === null || value === undefined || value === 0 || value === false) return '';
-  const text = String(value).trim();
-  return text && text !== '?' ? text : '';
+  const text = String(value ?? '').trim();
+  return /[1-9]/.test(text) ? text : '';
+}
+
+/**
+ * Format a Combat Power value with its unit, or return empty when there is no
+ * positive number to print. Strips any trailing CP unit already present.
+ * @param {unknown} combatScore - as scraped or stored, such as "≈6180.57" or "?"
+ * @returns {string}
+ */
+export function formatCombatPower(combatScore) {
+  const cleaned = normalizeCombatScore(combatScore);
+  if (!cleaned) return '';
+  return `${cleaned.replace(/\s*CP$/iu, '')} CP`;
 }
 
 const HEADER_BLOCK_MARKER = 'header:{';
@@ -47,6 +58,19 @@ export function isCharacterNotFoundHtml(html) {
   if (typeof html !== 'string' || !html) return false;
   if (html.includes(HEADER_BLOCK_MARKER)) return false;
   return BIBLE_NOT_FOUND_HEADER_RE.test(html);
+}
+
+/**
+ * Whether a 200 /roster HTML page lacks both a `header:{` profile block and
+ * Bible's explicit not-found marker (`header: void 0` or `header: null`).
+ * When no roster characters were parsed either, this marks a maintenance page,
+ * soft block, or changed markup rather than an unknown character.
+ * @param {string} html
+ * @returns {boolean}
+ */
+export function isUnreadableRosterHtml(html) {
+  if (typeof html !== 'string' || !html) return true;
+  return !html.includes(HEADER_BLOCK_MARKER) && !BIBLE_NOT_FOUND_HEADER_RE.test(html);
 }
 
 // Slice the balanced `header:{...}` literal in linear time so header-only

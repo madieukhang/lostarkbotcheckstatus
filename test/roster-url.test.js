@@ -66,7 +66,7 @@ test('buildRosterCharacters can accept hidden rosters when profile meta exists',
     requestedUrls.push(requestedUrl);
 
     if (requestedUrl.endsWith('/roster')) {
-      return new Response('<html><body><h1>Hidden roster</h1></body></html>', { status: 200 });
+      return new Response('<html><body><h1>Hidden roster</h1><script>data:{header:{id:1},roster:[]}</script></body></html>', { status: 200 });
     }
 
     if (requestedUrl.endsWith('/__data.json')) {
@@ -118,7 +118,7 @@ test('buildRosterCharacters keeps hidden roster fallback opt-in', async () => {
 
   globalThis.fetch = async (url) => {
     requestedUrls.push(String(url));
-    return new Response('<html><body><h1>Hidden roster</h1></body></html>', { status: 200 });
+    return new Response('<html><body><h1>Hidden roster</h1><script>data:{header:{id:1},roster:[]}</script></body></html>', { status: 200 });
   };
 
   try {
@@ -551,7 +551,7 @@ async function buildWithResponses(t, statusFor) {
     const requestedUrl = String(url);
     const status = statusFor(requestedUrl);
     return status === 200
-      ? new Response('<html><body><h1>Hidden roster</h1></body></html>', { status })
+      ? new Response('<html><body><h1>Hidden roster</h1><script>data:{header:{id:1},roster:[]}</script></body></html>', { status })
       : new Response('', { status });
   };
   return buildRosterCharacters('Ainslinn', { hiddenRosterFallback: true });
@@ -694,7 +694,7 @@ test('fetchCharacterMeta replays retryable statuses of a shared fetch to the cal
 
 test('concurrent buildRosterCharacters calls both report a failed profile read behind a hidden roster', async (t) => {
   mockMetaFetch(t, (url) => (url.endsWith('/roster')
-    ? new Response('<html><body><h1>Hidden roster</h1></body></html>', { status: 200 })
+    ? new Response('<html><body><h1>Hidden roster</h1><script>data:{header:{id:1},roster:[]}</script></body></html>', { status: 200 })
     : new Response('busy', { status: 503 })));
   const options = { ...SHARED_META_OPTIONS, hiddenRosterFallback: true };
 
@@ -777,4 +777,36 @@ test('buildRosterCharacters reuses hidden-roster header meta and CP in one reque
     combatScore: '≈4626.86',
     world: 'Thaemine',
   }]);
+});
+
+test('buildRosterCharacters treats a 200 maintenance or changed roster page as unreadable, not missing', async (t) => {
+  const fetchState = mockMetaFetch(t, () => new Response(
+    '<html><head><title>Maintenance</title></head><body><h1>lostark.bible is updating</h1></body></html>',
+    { status: 200 },
+  ));
+
+  const result = await buildRosterCharacters('MaintTarget', {
+    ...SHARED_META_OPTIONS,
+    hiddenRosterFallback: true,
+  });
+
+  assert.equal(result.hasValidRoster, false);
+  assert.ok(result.failReason, 'an unreadable 200 roster page must report a failReason');
+  assert.equal(fetchState.calls, 1, 'an unreadable roster page must not trigger redundant meta fetches');
+});
+
+test('buildRosterCharacters keeps header:null on a 200 roster page as not found', async (t) => {
+  const fetchState = mockMetaFetch(t, () => new Response(
+    '<html><body><h1>Character Not Found</h1><script>data:{header:null,roster:[]}</script></body></html>',
+    { status: 200 },
+  ));
+
+  const result = await buildRosterCharacters('NullHeaderChar', {
+    ...SHARED_META_OPTIONS,
+    hiddenRosterFallback: true,
+  });
+
+  assert.equal(result.hasValidRoster, false);
+  assert.equal(result.failReason, null);
+  assert.equal(fetchState.calls, 1);
 });

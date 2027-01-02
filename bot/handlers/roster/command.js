@@ -19,7 +19,9 @@ import UserPreference from '../../models/UserPreference.js';
 import { CASE_INSENSITIVE_COLLATION } from '../../models/collation.js';
 import {
   bibleClient,
+  formatCombatPower,
   isCharacterNotFoundHtml,
+  isUnreadableRosterHtml,
   parseCharacterMetaFromHtml,
   parseRosterCharactersFromHtml,
   handleRosterBlackListCheck,
@@ -58,7 +60,9 @@ export function formatVisibleRosterLine(character, index, {
   classPrefix,
   delta = '',
 } = {}) {
-  return `**${index + 1}.** ${classPrefix} ${character.name} · \`${character.itemLevel}\`${delta} · \`${character.combatScore} CP\``;
+  const combatPower = formatCombatPower(character.combatScore);
+  const cpBadge = combatPower ? ` · \`${combatPower}\`` : '';
+  return `**${index + 1}.** ${classPrefix} ${character.name} · \`${character.itemLevel}\`${delta}${cpBadge}`;
 }
 
 function parseItemLevel(value) {
@@ -112,6 +116,7 @@ async function fetchRosterCharacters(name, deep) {
     world,
     meta: parsedMeta || null,
     notFound: characters.length === 0 && !parsedMeta && isCharacterNotFoundHtml(html),
+    unreadable: characters.length === 0 && !parsedMeta && isUnreadableRosterHtml(html),
   };
 }
 
@@ -384,7 +389,7 @@ export async function runRosterLookup({
     ? Promise.resolve(requestedLang)
     : getUserLanguage(interaction.user.id, { UserPreferenceModel: UserPreference });
   try {
-    const [lang, { characters, world, meta, notFound = false }] = await Promise.all([
+    const [lang, { characters, world, meta, notFound = false, unreadable = false }] = await Promise.all([
       languagePromise,
       fetchRoster(name, deep),
     ]);
@@ -393,6 +398,7 @@ export async function runRosterLookup({
       interaction, guildId, replyEditor, name, deep, deepOptions, characters, lang, world,
       ...(meta !== undefined ? { meta } : {}),
       ...(notFound ? { notFound: true } : {}),
+      ...(unreadable ? { unreadable: true } : {}),
     });
     return rendered !== false;
   } catch (err) {

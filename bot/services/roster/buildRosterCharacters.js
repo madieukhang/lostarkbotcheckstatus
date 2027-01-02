@@ -19,6 +19,7 @@ import { parseRosterDocument } from './dom.js';
 import {
   extractPageCharacterName,
   isCharacterNotFoundHtml,
+  isUnreadableRosterHtml,
   normalizeCombatScore,
   parseCharacterMetaFromHtml,
   parseItemLevelValue,
@@ -188,6 +189,8 @@ async function buildRosterCharactersOnce(name, options) {
         // Dedup by name string so two same-named entries (rare on
         // bible) collapse to one.
         allCharacters = [...new Set(rosterChars.map((c) => c.name))];
+      } else if (isUnreadableRosterHtml(html)) {
+        failReason = 'Unreadable response';
       } else if (hiddenRosterFallback && !isCharacterNotFoundHtml(html)) {
         // Reuse profile meta already parsed from the /roster HTML when it
         // matches the queried character, avoiding a second round-trip.

@@ -1,7 +1,9 @@
 export { bibleClient } from './bibleClient.js';
 
 export {
+  formatCombatPower,
   isCharacterNotFoundHtml,
+  isUnreadableRosterHtml,
   parseCharacterMetaFromHtml,
   parseRosterCharactersFromHtml,
 } from './parsers.js';

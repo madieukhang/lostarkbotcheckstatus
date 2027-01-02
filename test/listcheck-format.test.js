@@ -336,3 +336,18 @@ test('formatCheckResults orders multi-list branches black -> watch -> white with
   assert.equal(branches[2], '   ↳ ✅ *White note*');
   assert.match(branches[3], /^   ↳ via \*\*\[Whitemain\]\(\S+\)\*\*$/u);
 });
+
+test('formatCheckResults omits the Combat Power badge when snapCombatScore has no positive number', () => {
+  for (const snapCombatScore of ['', '?', '0', '0.00', 'N/A', null, undefined]) {
+    const [line] = formatCheckResults([{
+      name: 'Nocpchar',
+      blackEntry: { name: 'Nocpchar', reason: 'bad', scope: 'global' },
+      snapClassName: 'Bard',
+      snapItemLevel: 1800,
+      snapCombatScore,
+    }], 'en');
+    const [headline] = line.split('\n');
+    assert.match(headline, /`1800\.00`$/u, `snapCombatScore=${JSON.stringify(snapCombatScore)}`);
+    assert.doesNotMatch(headline, /CP`/u);
+  }
+});

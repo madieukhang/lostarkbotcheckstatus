@@ -312,3 +312,24 @@ test('a guild hit whose stored name is in decomposed Unicode still shows its ite
   const hitField = fields.find((field) => !field.inline);
   assert.match(hitField.value, /1700\.00/);
 });
+
+test('/la-roster omits the Combat Power badge when there is no positive number', () => {
+  for (const combatScore of ['', '   ', '?', '0', '0.00', 'N/A', null, undefined]) {
+    const line = formatVisibleRosterLine({
+      name: 'Traceralt',
+      itemLevel: '1800',
+      combatScore,
+    }, 0, {
+      classPrefix: 'Tracer',
+    });
+    assert.equal(line, '**1.** Tracer Traceralt · `1800`', `combatScore=${JSON.stringify(combatScore)}`);
+  }
+  assert.equal(
+    formatVisibleRosterLine({
+      name: 'Traceralt',
+      itemLevel: '1800',
+      combatScore: '≈6180.57 CP',
+    }, 0, { classPrefix: 'Tracer' }),
+    '**1.** Tracer Traceralt · `1800` · `≈6180.57 CP`',
+  );
+});
