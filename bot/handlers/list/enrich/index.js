@@ -49,12 +49,12 @@ import { buildOfficerOnlyAlert, buildTrustedBlockEmbed, isOfficerOrSenior } from
 import { findTrustedEditConflict } from '../edit/trustedGuard.js';
 import { MODELS_BY_TYPE } from './data.js';
 import {
+  claimEnrichSession,
   clearEnrichSession,
   getCooldownWaitSeconds,
-  getEnrichSession,
   markCooldown,
   refreshEnrichSession,
-  takeEnrichSession,
+  releaseEnrichSession,
 } from './state.js';
 import { buildEnrichSuccessEmbed } from './ui.js';
 import { getScan } from '../../../utils/scanSession.js';
@@ -89,7 +89,10 @@ export {
   resolveScanCancelState,
 };
 
-export function createEnrichHandlers({ services }) {
+export function createEnrichHandlers({
+  services,
+  executeEnrichScanFn = executeEnrichScan,
+} = {}) {
   // Guild-broadcast notifier shared with /la-list add/edit. Fired on Confirm
   // so the notify channels learn an entry just gained newly-discovered alts.
   const { broadcastListChange } = services || {};
@@ -130,7 +133,10 @@ export function createEnrichHandlers({ services }) {
       lang,
       replyEditor,
     });
-    if (!target) return;
+    if (!target) {
+      if (existingSession) clearEnrichSession(existingSession.sessionId);
+      return;
+    }
 
     const scan = await beginEnrichScan({
       interaction,
@@ -143,7 +149,7 @@ export function createEnrichHandlers({ services }) {
       guildMembers: target.guildMembers,
       lang,
     });
-    const { result, error } = await executeEnrichScan({
+    const { result, error } = await executeEnrichScanFn({
       name,
       meta: target.meta,
       guildMembers: target.guildMembers,
@@ -159,10 +165,12 @@ export function createEnrichHandlers({ services }) {
         { name, reason: error.message || t('dialogue.scan.unexpectedError', lang) },
         { clearContent: true }
       );
+      if (existingSession) clearEnrichSession(existingSession.sessionId);
       return;
     }
     if (!result) {
       await editEnrichError(replyEditor, 'dialogue.enrich.scanFailed', lang, { name });
+      if (existingSession) clearEnrichSession(existingSession.sessionId);
       return;
     }
 
@@ -183,7 +191,6 @@ export function createEnrichHandlers({ services }) {
       sessionProgress: cumulative.sessionProgress,
     });
     const cumulativeResult = buildCumulativeEnrichResult(result, cumulative);
-    if (existingSession) refreshEnrichSession(existingSession);
 
     const card = buildEnrichResultCard({
       name,
@@ -196,6 +203,10 @@ export function createEnrichHandlers({ services }) {
       session,
       lang,
     });
+    if (existingSession) {
+      if (card.buttonRow) refreshEnrichSession(existingSession);
+      else clearEnrichSession(existingSession.sessionId);
+    }
     await replyEditor.edit({
       content: '',
       embeds: [card.embed],
@@ -255,24 +266,34 @@ export function createEnrichHandlers({ services }) {
     }
   }
 
-  async function requireOwnedEnrichSession(interaction, sessionId, actionLabel) {
+  // Claim ownership synchronously before any await (including the language
+  // read) so rapid Continue, Confirm, and Cancel clicks on one card cannot
+  // overtake each other. A second click by the owner while the first holds
+  // the session acknowledges quietly without touching the card.
+  async function claimOwnedEnrichSession(interaction, sessionId, actionLabel, { onMissing } = {}) {
+    const claim = claimEnrichSession(sessionId, interaction.user.id);
+    if (claim.status === 'claimed') return claim.session;
+    if (claim.status === 'busy') {
+      await deferUpdate(interaction);
+      return null;
+    }
     const lang = await resolveInteractionLang(interaction);
-    const session = getEnrichSession(sessionId);
-    if (!session) {
-      await replyAlert(interaction, {
-        kind: NoticeKind.EXPIRED,
-        ...t('dialogue.enrich.sessionExpired', lang),
-      });
+    if (claim.status === 'missing') {
+      if (onMissing) {
+        await onMissing(lang);
+      } else {
+        await replyAlert(interaction, {
+          kind: NoticeKind.EXPIRED,
+          ...t('dialogue.enrich.sessionExpired', lang),
+        });
+      }
       return null;
     }
-    if (session.callerId !== interaction.user.id) {
-      await replyAlert(interaction, {
-        kind: NoticeKind.GUARD,
-        ...t('dialogue.enrich.notYourSession', lang, { action: t(`dialogue.enrich.${actionLabel}`, lang) }),
-      });
-      return null;
-    }
-    return session;
+    await replyAlert(interaction, {
+      kind: NoticeKind.GUARD,
+      ...t('dialogue.enrich.notYourSession', lang, { action: t(`dialogue.enrich.${actionLabel}`, lang) }),
+    });
+    return null;
   }
 
   async function startNewEnrichScan(interaction, name, cap, lang) {
@@ -326,53 +347,51 @@ export function createEnrichHandlers({ services }) {
    * gate + cooldown and refreshes the session TTL.
    */
   async function handleListEnrichContinueButton(interaction) {
-    const lang = await resolveInteractionLang(interaction);
     const sessionId = interaction.customId.split(':')[2];
-    const session = await requireOwnedEnrichSession(interaction, sessionId, 'actionContinue');
+    const session = await claimOwnedEnrichSession(interaction, sessionId, 'actionContinue');
     if (!session) return;
-    refreshEnrichSession(session);
 
-    await startReservedEnrichFlow(interaction, {
-      name: session.entryName,
-      cap: session.cap,
-      reservationLabel: `/la-list enrich continue ${session.entryName}`,
-      deferInteraction: deferUpdate,
-      existingSession: session,
-      cooldownCopy: (wait) => t('dialogue.enrich.continueCooldown', lang, { seconds: wait, name: session.entryName }),
-    });
+    try {
+      const lang = await resolveInteractionLang(interaction);
+      await startReservedEnrichFlow(interaction, {
+        name: session.entryName,
+        cap: session.cap,
+        reservationLabel: `/la-list enrich continue ${session.entryName}`,
+        deferInteraction: deferUpdate,
+        existingSession: session,
+        cooldownCopy: (wait) => t('dialogue.enrich.continueCooldown', lang, { seconds: wait, name: session.entryName }),
+      });
+    } finally {
+      releaseEnrichSession(session);
+    }
   }
 
   async function handleListEnrichConfirmButton(interaction) {
     const sessionId = interaction.customId.split(':')[2];
-    const session = await requireOwnedEnrichSession(interaction, sessionId, 'actionConfirm');
+    const session = await claimOwnedEnrichSession(interaction, sessionId, 'actionConfirm');
     if (!session) return;
-    // Two quick clicks can both pass the check above before either writes;
-    // the first to take the session confirms, the other only acknowledges.
-    if (!takeEnrichSession(sessionId)) {
-      await deferUpdate(interaction);
-      return;
-    }
-    const lang = await resolveInteractionLang(interaction);
-
-    await deferUpdate(interaction);
 
     const Model = MODELS_BY_TYPE[session.type];
     const altNames = session.newAlts.map((a) => a.name);
-    if (altNames.length === 0) {
-      await editAlert(interaction, {
-        kind: NoticeKind.EMPTY,
-        ...t('dialogue.enrich.nothing', lang),
-      }, { components: [] });
-      return;
-    }
-
-    // The session was taken above so a second click cannot write twice. A
-    // database error up to and including the write gives it back, so Confirm
-    // can be clicked again; the write itself is safe to repeat ($addToSet).
+    let lang;
     let currentEntry;
     let trusted;
     let updateResult;
+    // Claimed synchronously above so a second press cannot overlap. Any error
+    // up through the DB write gives the session back so Confirm can be clicked
+    // again; the write itself is safe to repeat ($addToSet).
     try {
+      await deferUpdate(interaction);
+      lang = await resolveInteractionLang(interaction);
+      if (altNames.length === 0) {
+        clearEnrichSession(sessionId);
+        await editAlert(interaction, {
+          kind: NoticeKind.EMPTY,
+          ...t('dialogue.enrich.nothing', lang),
+        }, { components: [] });
+        return;
+      }
+
       await connectDB();
       currentEntry = await Model.findById(session.entryId).lean();
       // Confirm can arrive minutes after discovery; enforce the same Trusted
@@ -390,8 +409,9 @@ export function createEnrichHandlers({ services }) {
           }
         );
       }
+      clearEnrichSession(sessionId);
     } catch (err) {
-      refreshEnrichSession(session);
+      releaseEnrichSession(session);
       throw err;
     }
 
@@ -453,30 +473,28 @@ export function createEnrichHandlers({ services }) {
   }
 
   async function handleListEnrichCancelButton(interaction) {
-    const lang = await resolveInteractionLang(interaction);
     const sessionId = interaction.customId.split(':')[2];
-    const session = getEnrichSession(sessionId);
-    if (!session) {
+    const session = await claimOwnedEnrichSession(interaction, sessionId, 'actionCancel', {
+      onMissing: async (lang) => {
+        await updateAlert(interaction, {
+          kind: NoticeKind.EXPIRED,
+          ...t('dialogue.enrich.sessionExpired', lang),
+        }, { content: '', components: [] });
+      },
+    });
+    if (!session) return;
+
+    try {
+      const lang = await resolveInteractionLang(interaction);
       await updateAlert(interaction, {
-        kind: NoticeKind.EXPIRED,
-        ...t('dialogue.enrich.sessionExpired', lang),
-      }, { content: '', components: [] });
-      return;
+        kind: NoticeKind.DONE,
+        ...t('dialogue.enrich.cancelled', lang),
+      }, { content: null, components: [] });
+      clearEnrichSession(sessionId);
+    } catch (err) {
+      releaseEnrichSession(session);
+      throw err;
     }
-    if (session.callerId !== interaction.user.id) {
-      await replyAlert(interaction, {
-        kind: NoticeKind.GUARD,
-        ...t('dialogue.enrich.notYourSession', lang, { action: t('dialogue.enrich.actionCancel', lang) }),
-      });
-      return;
-    }
-
-    clearEnrichSession(sessionId);
-
-    await updateAlert(interaction, {
-      kind: NoticeKind.DONE,
-      ...t('dialogue.enrich.cancelled', lang),
-    }, { content: null, components: [] });
   }
 
   /**

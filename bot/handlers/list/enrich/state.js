@@ -7,6 +7,10 @@ const SESSION_TTL_MS = 5 * 60 * 1000;
 
 const enrichCooldown = createCooldownStore(ENRICH_COOLDOWN_MS);
 const sessionStore = createExpiringSessionStore({ ttlMs: SESSION_TTL_MS });
+// Sessions currently owned by an in-flight Continue, Confirm, or Cancel press.
+// Kept outside the idle TTL store so a long scan cannot expire mid-run while
+// still letting a second press distinguish "busy" from "expired".
+const claimedSessions = new Map();
 
 /**
  * @param {string} name Character whose scan cooldown is checked.
@@ -44,6 +48,8 @@ export function touchEnrichSession(sessionId) {
  * TTL and render fresh buttons backed by an expired session.
  */
 export function refreshEnrichSession(session) {
+  if (!session?.sessionId) return null;
+  claimedSessions.delete(session.sessionId);
   return sessionStore.refresh(session);
 }
 
@@ -52,17 +58,40 @@ export function getEnrichSession(sessionId) {
 }
 
 export function clearEnrichSession(sessionId) {
+  claimedSessions.delete(sessionId);
   sessionStore.clear(sessionId);
 }
 
 /**
- * Remove a session and hand it to one caller: of two clicks that both found
- * it, only the first to take it gets it back.
- * @param {string} sessionId - the session to take
- * @returns {object|null} the session, or null when it was already taken or expired
+ * Synchronously claim an idle session for its owner before any await.
+ * A second press by the owner while another press owns the session gets
+ * `busy` so it can acknowledge quietly without overwriting the card;
+ * another user gets `not-owner` without disturbing the session.
+ * @param {string} sessionId - the session to claim
+ * @param {string} userId - Discord user id of the clicker
+ * @returns {{status: 'claimed', session: object}|{status: 'busy'}|{status: 'not-owner'}|{status: 'missing'}}
  */
-export function takeEnrichSession(sessionId) {
+export function claimEnrichSession(sessionId, userId) {
+  const claimed = claimedSessions.get(sessionId);
+  if (claimed) {
+    return claimed.callerId === userId ? { status: 'busy' } : { status: 'not-owner' };
+  }
   const session = sessionStore.get(sessionId);
-  if (session) sessionStore.clear(sessionId);
-  return session;
+  if (!session) return { status: 'missing' };
+  if (session.callerId !== userId) return { status: 'not-owner' };
+  sessionStore.clear(sessionId);
+  claimedSessions.set(sessionId, session);
+  return { status: 'claimed', session };
+}
+
+/**
+ * Return a still-claimed session to the idle store with a fresh TTL.
+ * No-op when the session was already refreshed or cleared.
+ * @param {object|null|undefined} session - session returned by `claimEnrichSession`
+ * @returns {object|null}
+ */
+export function releaseEnrichSession(session) {
+  if (!session?.sessionId || claimedSessions.get(session.sessionId) !== session) return null;
+  claimedSessions.delete(session.sessionId);
+  return sessionStore.refresh(session);
 }
