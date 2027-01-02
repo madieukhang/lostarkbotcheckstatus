@@ -323,3 +323,103 @@ test('enrich: Continue that ends in a scan error clears the claim instead of lea
   await handlers.handleListEnrichCancelButton(lateCancel);
   assert.equal(lateCancel.updates.length, 1, 'late Cancel sees expired rather than stuck busy');
 });
+
+for (const thirdAction of ['confirm', 'cancel']) {
+  test(`enrich: finished Continue finally never releases a newer Confirm claim (third=${thirdAction})`, async (t) => {
+    const entryName = thirdAction === 'confirm' ? 'AbaConfirm' : 'AbaCancel';
+    const written = [];
+    const broadcasts = [];
+    const entry = { _id: 'a'.repeat(24), name: entryName, scope: 'global', allCharacters: [entryName] };
+    clearUserLanguageCache();
+    t.mock.method(mongoose, 'connect', async () => mongoose);
+    t.mock.method(UserPreference, 'findOne', () => ({ lean: async () => ({ language: 'en' }) }));
+    t.mock.method(RosterSnapshot, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+    t.mock.method(TrustedUser, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+    t.mock.method(Blacklist, 'findById', () => ({ lean: async () => ({ ...entry }) }));
+    t.mock.method(Blacklist, 'find', () => ({ collation() { return this; }, lean: async () => [{ ...entry }] }));
+    t.mock.method(Whitelist, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+    t.mock.method(Watchlist, 'findOne', () => ({ collation() { return this; }, lean: async () => null }));
+
+    let writeEnteredResolve;
+    const writeEntered = new Promise((resolve) => { writeEnteredResolve = resolve; });
+    let finishWrite;
+    const writeGate = new Promise((resolve) => { finishWrite = resolve; });
+    t.after(() => finishWrite());
+
+    t.mock.method(Blacklist, 'updateOne', async (_filter, update) => {
+      written.push(update);
+      writeEnteredResolve();
+      await writeGate;
+      return { modifiedCount: 1 };
+    });
+    t.after(async () => {
+      clearUserLanguageCache();
+      await disconnectDB();
+    });
+
+    const session = makeEnrichSession({ entryName });
+    t.after(() => clearEnrichSession(session.sessionId));
+
+    let finalEditEnteredResolve;
+    const finalEditEntered = new Promise((resolve) => { finalEditEnteredResolve = resolve; });
+    let finishFinalEdit;
+    const finalEditGate = new Promise((resolve) => { finishFinalEdit = resolve; });
+    t.after(() => finishFinalEdit());
+
+    const handlers = createEnrichHandlers({
+      services: { broadcastListChange: async () => { broadcasts.push(true); } },
+      executeEnrichScanFn: async () => ({
+        result: {
+          alts: [{ name: 'Alt2', classId: 'artist', itemLevel: 1710 }],
+          scannedNames: ['Alt2'],
+          checkedCandidates: 1,
+          attemptedCandidates: 1,
+          failedCandidates: 0,
+          rateLimitRetries: 0,
+          stopReason: 'completed',
+        },
+        error: null,
+      }),
+    });
+
+    let editCalls = 0;
+    const continueClick = makeInteraction(`list-enrich:continue:${session.sessionId}`, 'officer-1', {
+      editReply: async () => {
+        editCalls += 1;
+        // 1st edit is initial progress; 2nd edit is the final result card after refreshEnrichSession.
+        if (editCalls === 2) {
+          finalEditEnteredResolve();
+          await finalEditGate;
+        }
+        return { id: 'msg-1' };
+      },
+    });
+
+    const continuePromise = handlers.handleListEnrichContinueButton(continueClick);
+    await finalEditEntered;
+
+    // Member clicks Confirm before Continue's final editReply returns.
+    const firstConfirm = makeInteraction(`list-enrich:confirm:${session.sessionId}`);
+    const firstConfirmPromise = handlers.handleListEnrichConfirmButton(firstConfirm);
+    await writeEntered;
+
+    // Now Continue's final editReply returns and its finally block runs while Confirm is still writing.
+    finishFinalEdit();
+    await continuePromise;
+
+    const thirdClick = makeInteraction(`list-enrich:${thirdAction}:${session.sessionId}`);
+    const thirdPromise = thirdAction === 'confirm'
+      ? handlers.handleListEnrichConfirmButton(thirdClick)
+      : handlers.handleListEnrichCancelButton(thirdClick);
+    await delay(10);
+
+    finishWrite();
+    await Promise.all([firstConfirmPromise, thirdPromise]);
+
+    assert.equal(written.length, 1, 'only the first Confirm may write');
+    assert.equal(broadcasts.length, 1, 'only the first Confirm may broadcast');
+    assert.equal(thirdClick.deferred, true, 'third press must only acknowledge while Confirm holds the claim');
+    assert.equal(thirdClick.updates.length, 0, 'Cancel must not overwrite the card while Confirm is writing');
+    assert.equal(thirdClick.edits.length, 0);
+  });
+}

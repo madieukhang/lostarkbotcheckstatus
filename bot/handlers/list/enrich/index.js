@@ -92,7 +92,7 @@ export {
 export function createEnrichHandlers({
   services,
   executeEnrichScanFn = executeEnrichScan,
-} = {}) {
+}) {
   // Guild-broadcast notifier shared with /la-list add/edit. Fired on Confirm
   // so the notify channels learn an entry just gained newly-discovered alts.
   const { broadcastListChange } = services || {};
@@ -271,14 +271,14 @@ export function createEnrichHandlers({
   // overtake each other. A second click by the owner while the first holds
   // the session acknowledges quietly without touching the card.
   async function claimOwnedEnrichSession(interaction, sessionId, actionLabel, { onMissing } = {}) {
-    const claim = claimEnrichSession(sessionId, interaction.user.id);
-    if (claim.status === 'claimed') return claim.session;
-    if (claim.status === 'busy') {
+    const result = claimEnrichSession(sessionId, interaction.user.id);
+    if (result.status === 'claimed') return result.claim;
+    if (result.status === 'busy') {
       await deferUpdate(interaction);
       return null;
     }
     const lang = await resolveInteractionLang(interaction);
-    if (claim.status === 'missing') {
+    if (result.status === 'missing') {
       if (onMissing) {
         await onMissing(lang);
       } else {
@@ -348,8 +348,9 @@ export function createEnrichHandlers({
    */
   async function handleListEnrichContinueButton(interaction) {
     const sessionId = interaction.customId.split(':')[2];
-    const session = await claimOwnedEnrichSession(interaction, sessionId, 'actionContinue');
-    if (!session) return;
+    const claim = await claimOwnedEnrichSession(interaction, sessionId, 'actionContinue');
+    if (!claim) return;
+    const { session } = claim;
 
     try {
       const lang = await resolveInteractionLang(interaction);
@@ -362,14 +363,15 @@ export function createEnrichHandlers({
         cooldownCopy: (wait) => t('dialogue.enrich.continueCooldown', lang, { seconds: wait, name: session.entryName }),
       });
     } finally {
-      releaseEnrichSession(session);
+      releaseEnrichSession(claim);
     }
   }
 
   async function handleListEnrichConfirmButton(interaction) {
     const sessionId = interaction.customId.split(':')[2];
-    const session = await claimOwnedEnrichSession(interaction, sessionId, 'actionConfirm');
-    if (!session) return;
+    const claim = await claimOwnedEnrichSession(interaction, sessionId, 'actionConfirm');
+    if (!claim) return;
+    const { session } = claim;
 
     const Model = MODELS_BY_TYPE[session.type];
     const altNames = session.newAlts.map((a) => a.name);
@@ -411,7 +413,7 @@ export function createEnrichHandlers({
       }
       clearEnrichSession(sessionId);
     } catch (err) {
-      releaseEnrichSession(session);
+      releaseEnrichSession(claim);
       throw err;
     }
 
@@ -474,7 +476,7 @@ export function createEnrichHandlers({
 
   async function handleListEnrichCancelButton(interaction) {
     const sessionId = interaction.customId.split(':')[2];
-    const session = await claimOwnedEnrichSession(interaction, sessionId, 'actionCancel', {
+    const claim = await claimOwnedEnrichSession(interaction, sessionId, 'actionCancel', {
       onMissing: async (lang) => {
         await updateAlert(interaction, {
           kind: NoticeKind.EXPIRED,
@@ -482,7 +484,7 @@ export function createEnrichHandlers({
         }, { content: '', components: [] });
       },
     });
-    if (!session) return;
+    if (!claim) return;
 
     try {
       const lang = await resolveInteractionLang(interaction);
@@ -492,7 +494,7 @@ export function createEnrichHandlers({
       }, { content: null, components: [] });
       clearEnrichSession(sessionId);
     } catch (err) {
-      releaseEnrichSession(session);
+      releaseEnrichSession(claim);
       throw err;
     }
   }

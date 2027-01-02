@@ -8,8 +8,9 @@ const SESSION_TTL_MS = 5 * 60 * 1000;
 const enrichCooldown = createCooldownStore(ENRICH_COOLDOWN_MS);
 const sessionStore = createExpiringSessionStore({ ttlMs: SESSION_TTL_MS });
 // Sessions currently owned by an in-flight Continue, Confirm, or Cancel press.
-// Kept outside the idle TTL store so a long scan cannot expire mid-run while
-// still letting a second press distinguish "busy" from "expired".
+// Each claim stores a fresh `{ session }` handle outside the idle TTL store so
+// a long scan cannot expire mid-run, a second press sees "busy" instead of
+// "expired", and a finished press's `finally` can never release a newer claim.
 const claimedSessions = new Map();
 
 /**
@@ -69,29 +70,31 @@ export function clearEnrichSession(sessionId) {
  * another user gets `not-owner` without disturbing the session.
  * @param {string} sessionId - the session to claim
  * @param {string} userId - Discord user id of the clicker
- * @returns {{status: 'claimed', session: object}|{status: 'busy'}|{status: 'not-owner'}|{status: 'missing'}}
+ * @returns {{status: 'claimed', session: object, claim: {session: object}}|{status: 'busy'}|{status: 'not-owner'}|{status: 'missing'}}
  */
 export function claimEnrichSession(sessionId, userId) {
   const claimed = claimedSessions.get(sessionId);
   if (claimed) {
-    return claimed.callerId === userId ? { status: 'busy' } : { status: 'not-owner' };
+    return claimed.session.callerId === userId ? { status: 'busy' } : { status: 'not-owner' };
   }
   const session = sessionStore.get(sessionId);
   if (!session) return { status: 'missing' };
   if (session.callerId !== userId) return { status: 'not-owner' };
   sessionStore.clear(sessionId);
-  claimedSessions.set(sessionId, session);
-  return { status: 'claimed', session };
+  const claim = { session };
+  claimedSessions.set(sessionId, claim);
+  return { status: 'claimed', session, claim };
 }
 
 /**
  * Return a still-claimed session to the idle store with a fresh TTL.
- * No-op when the session was already refreshed or cleared.
- * @param {object|null|undefined} session - session returned by `claimEnrichSession`
+ * No-op unless `claim` is still the active handle for its session.
+ * @param {{session: object}|null|undefined} claim - handle returned by `claimEnrichSession`
  * @returns {object|null}
  */
-export function releaseEnrichSession(session) {
-  if (!session?.sessionId || claimedSessions.get(session.sessionId) !== session) return null;
-  claimedSessions.delete(session.sessionId);
-  return sessionStore.refresh(session);
+export function releaseEnrichSession(claim) {
+  const sessionId = claim?.session?.sessionId;
+  if (!sessionId || claimedSessions.get(sessionId) !== claim) return null;
+  claimedSessions.delete(sessionId);
+  return sessionStore.refresh(claim.session);
 }
