@@ -381,7 +381,7 @@ const en = {
       footer: 'Refresh with /la-list view · navigate with the buttons below',
     },
     scope: {
-      local: 'Server',
+      local: 'Server only',
       localWithGuild: 'Server: {guildName}',
     },
     meta: {

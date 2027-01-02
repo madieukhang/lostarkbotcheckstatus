@@ -405,7 +405,7 @@ export default {
       lastUpdated: 'Last updated', updatedBy: 'Updated by', evidenceChannel: 'Evidence channel · bot-wide',
       channel: 'Channel', channelId: 'Channel ID', server: 'Server', status: 'Status',
     },
-    state: { enabled: 'Enabled', disabled: 'Disabled', local: 'Server · Local', global: 'Global', receiving: 'Receiving broadcasts', silent: 'Silent · no broadcasts' },
+    state: { enabled: 'Enabled', disabled: 'Disabled', local: 'Server only', global: 'Global', receiving: 'Receiving broadcasts', silent: 'Silent · no broadcasts' },
     configMissing: { title: 'Owner config is missing', description: '`OWNER_GUILD_ID` is not configured.', tip: 'Set it in the environment, restart LoaLogs, then try again' },
     channelRequired: { title: 'Choose an evidence channel', description: 'This action needs the `channel:` option.', tip: 'Pick the private text channel where evidence images should be stored' },
     channelWrongType: { title: 'That channel will not work', description: '<#{channel}> is not a text channel.' },
@@ -439,7 +439,7 @@ export default {
   },
   broadcast: {
     list: { black: 'Blacklist', white: 'Whitelist', watch: 'Watchlist' },
-    localTag: 'Local',
+    localTag: 'Server only',
     titles: {
       added: '{list} · Added · {name}',
       addedByArtist: '{list} · Auto-added · {name}',
@@ -468,7 +468,7 @@ export default {
     titleEdit: '{icon} Edit approval · {name}',
     heroAdd: 'A member of **{guild}** asked to add {name} to the {list}.',
     heroEdit: 'A member of **{guild}** asked to edit {name} on the {list}.',
-    scopeTag: { local: 'Local', global: 'Global' },
+    scopeTag: { local: 'Server only', global: 'Global' },
     fields: { list: 'List', raid: 'Raid', scope: 'Scope', reason: 'Reason', requestedBy: 'Requested by', requestId: 'Request ID', server: 'Server', trackedAlts: 'Tracked alts' },
     footer: 'Approve or reject below. The requester hears back in their channel.',
     decided: {
@@ -806,7 +806,7 @@ export default {
         '⏱️ A long {seconds}s, but nothing was guessed.',
       ] },
     },
-    format: { via: 'via **{name}**', correctedOcr: 'read as **{input}**, matched to **{name}**', correctedText: 'typed as **{input}**, matched to **{name}**', rosterVia: 'same roster as **{name}**', rosterEntry: 'same roster as **{name}**, listed under **{entry}**', alts: 'alts', more: '+{count} more', local: 'Local', trusted: 'trusted' },
+    format: { via: 'via **{name}**', correctedOcr: 'read as **{input}**, matched to **{name}**', correctedText: 'typed as **{input}**, matched to **{name}**', rosterVia: 'same roster as **{name}**', rosterEntry: 'same roster as **{name}**, listed under **{entry}**', alts: 'alts', more: '+{count} more', local: 'Server only', trusted: 'trusted' },
   },
   scan: {
     limit: { title: 'A scan is already running', description: 'You already have a Stronghold scan running.', tip: 'Wait for it, or press Stop scan on its active card', runningField: '🔄 Running' },

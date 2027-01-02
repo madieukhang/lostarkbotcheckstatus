@@ -37,7 +37,7 @@ test('formatCheckResults renders roster-match branch context', () => {
 
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^⛔/u);
-  assert.match(lines[0], /\(Server\)/);
+  assert.match(lines[0], /\(Server only\)/);
   // The report stays together, while the indirect match gets its own line
   // immediately after it so a long reason cannot bury the roster link.
   assert.match(
@@ -224,7 +224,7 @@ test('formatCheckResults keeps list-state precedence without empty detail branch
 
   const lineFor = (name) => lines.find((line) => line.includes(name));
 
-  assert.match(lineFor('Allstates'), /^⛔.*\(Server\).*🛡️/u);
+  assert.match(lineFor('Allstates'), /^⛔.*\(Server only\).*🛡️/u);
   assert.doesNotMatch(lineFor('Allstates'), /↳/u);
   assert.match(lineFor('Watchchar'), /^⚠️/u);
   assert.match(lineFor('Whitechar'), /^✅/u);
@@ -313,7 +313,7 @@ test('formatCheckResults labels multi-list branches and collapses a shared via l
   }], 'vi');
 
   const [headline, ...branches] = line.split('\n');
-  assert.match(headline, /^⛔ .*\*\*\[Hongcóbéo\]\(\S+\)\*\* \(Nội bộ\) · `1730\.00` · `≈4058\.04 CP` · 2 📝$/u);
+  assert.match(headline, /^⛔ .*\*\*\[Hongcóbéo\]\(\S+\)\*\* \(Nội bộ server\) · `1730\.00` · `≈4058\.04 CP` · 2 📝$/u);
   assert.equal(branches.length, 3);
   assert.equal(branches[0], '   ↳ ⛔ *lướt ít thôi* · `Kazeros Hard`');
   assert.equal(branches[1], '   ↳ ⚠️ *vua ngủ gật* · 3 📝');

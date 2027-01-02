@@ -169,3 +169,12 @@ test('Vietnamese texts name a character, a channel and the global scope in one w
     && membersOf(value).some((text) => banned.test(outside(text))));
   assert.deepEqual(offenders.map(([key]) => key), []);
 });
+
+test('a blacklist entry of one server carries the same tag on every card', () => {
+  const keys = ['listView.scope.local', 'dialogue.approval.scopeTag.local', 'dialogue.broadcast.localTag', 'dialogue.check.format.local', 'dialogue.remote.state.local'];
+  for (const lang of LANGS) {
+    const tags = new Set(keys.map((key) => t(key, lang)));
+    assert.equal(tags.size, 1, `${lang}: ${[...tags].join(', ')}`);
+    assert.ok(![...tags][0].includes('.'), lang);
+  }
+});

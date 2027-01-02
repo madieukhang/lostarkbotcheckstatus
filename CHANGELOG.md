@@ -5,7 +5,7 @@
 - `/la-remote action:syncimages` says "Incomplete" when an image failed, changed meanwhile or was left for the next run, and warns when an original is gone.
 - English texts say "1 entry" and "2 entries": a locale string can hold `{count|entry|entries}`.
 - Vietnamese texts use one word for each thing: `char`, `kênh`, `global`; the two channels are `kênh soi` and `kênh báo` everywhere, as on the help pages.
-- A blacklist entry of one server is tagged `Server` in English and Vietnamese, the name of the choice that makes it so; the tag used to say `Local`.
+- A blacklist entry of one server has one tag on every card, `Server only` in English and `Nội bộ server` in Vietnamese; some cards used to say `Local`.
 - The result of a deep scan that stopped gives the reason once, not in two sentences.
 - The message after a deep scan says the scan has ended, which is also true of one that was stopped.
 

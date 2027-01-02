@@ -346,7 +346,7 @@ export default {
       globalNotify: 'Thông báo global', defaultScope: 'Scope mặc định', autoCheck: 'Auto-check', autoCleanup: 'Auto-cleanup', notifyChannel: 'Kênh báo', notifyCleanup: 'Notify cleanup', lastUpdated: 'Cập nhật gần nhất',
       updatedBy: 'Cập nhật bởi', evidenceChannel: 'Kênh ảnh bằng chứng · toàn bot', channel: 'Kênh', channelId: 'Channel ID', server: 'Server', status: 'Trạng thái',
     },
-    state: { enabled: 'Đang bật', disabled: 'Đang tắt', local: 'Server · Local', global: 'Global', receiving: 'Đang nhận tin từ server khác', silent: 'Im lặng · không nhận tin' },
+    state: { enabled: 'Đang bật', disabled: 'Đang tắt', local: 'Nội bộ server', global: 'Global', receiving: 'Đang nhận tin từ server khác', silent: 'Im lặng · không nhận tin' },
     configMissing: { title: 'Thiếu cấu hình owner', description: 'Chưa cấu hình `OWNER_GUILD_ID`.', tip: 'Đặt biến môi trường, khởi động lại LoaLogs rồi thử lại nhé' },
     channelRequired: { title: 'Cần chọn kênh ảnh bằng chứng', description: 'Action này cần option `channel:`.', tip: 'Chọn kênh chat riêng để lưu ảnh bằng chứng' },
     channelWrongType: { title: 'Kênh này chưa phù hợp', description: '<#{channel}> không phải kênh chat.' },
@@ -680,7 +680,7 @@ export default {
         '⏱️ {seconds}s cơ. Tớ không dám đoán bừa nên soi kỹ từng cái tên.',
         '⏱️ Lâu thật, {seconds}s. Bù lại thì tớ chắc chắn không nhầm tên nào.',
       ] } },
-    format: { via: 'via **{name}**', correctedOcr: 'đọc được **{input}**, khớp với **{name}**', correctedText: 'gõ **{input}**, khớp với **{name}**', rosterVia: 'cùng roster với **{name}**', rosterEntry: 'cùng roster với **{name}**, nằm trong list dưới tên **{entry}**', alts: 'alts', more: '+{count} tên khác', local: 'Nội bộ', trusted: 'trusted' },
+    format: { via: 'via **{name}**', correctedOcr: 'đọc được **{input}**, khớp với **{name}**', correctedText: 'gõ **{input}**, khớp với **{name}**', rosterVia: 'cùng roster với **{name}**', rosterEntry: 'cùng roster với **{name}**, nằm trong list dưới tên **{entry}**', alts: 'alts', more: '+{count} tên khác', local: 'Nội bộ server', trusted: 'trusted' },
   },
   scan: {
     limit: { title: 'Đã có một lượt scan đang chạy', description: 'Cậu đã có một Stronghold scan đang chạy.', tip: 'Chờ nó xong hoặc bấm Dừng quét trên card hiện tại nhé', runningField: '🔄 Đang chạy' }, progress: 'Đang quét Stronghold · {name}', resuming: 'Đang tiếp tục quét Stronghold · {name}', guild: 'Guild **{guild}**', guildMembers: 'Guild **{guild}** ({count} thành viên)', continuePass: 'Lượt quét tiếp', visibleRoster: 'roster hiển thị', hiddenRoster: 'roster ẩn',

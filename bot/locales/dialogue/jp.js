@@ -322,7 +322,7 @@ export default {
       globalNotify: '全体通知', defaultScope: '既定範囲', autoCheck: '自動チェック', autoCleanup: '自動お掃除', notifyChannel: '通知チャンネル', notifyCleanup: '通知お掃除', lastUpdated: '最終更新', updatedBy: '更新者',
       evidenceChannel: '証拠保管チャンネル · Bot 全体', channel: 'チャンネル', channelId: 'チャンネル ID', server: 'サーバー', status: '状態',
     },
-    state: { enabled: '有効', disabled: '無効', local: 'サーバー内 · Local', global: 'Global', receiving: '通知受信中', silent: '停止中 · 通知なし' },
+    state: { enabled: '有効', disabled: '無効', local: 'サーバー内', global: 'Global', receiving: '通知受信中', silent: '停止中 · 通知なし' },
     configMissing: { title: 'オーナー設定がありませんの', description: '`OWNER_GUILD_ID` が設定されておりませんの。', tip: '環境変数を設定して LoaLogs を再起動後、もう一度お試しくださいませ' },
     channelRequired: { title: '証拠保管チャンネルを選んでくださいませ', description: 'この操作には `channel:` オプションが必要ですの。', tip: '証拠画像を保存する非公開テキストチャンネルを選んでくださいませ' },
     channelWrongType: { title: 'そのチャンネルは使えませんの', description: '<#{channel}> はテキストチャンネルではありませんの。' },
