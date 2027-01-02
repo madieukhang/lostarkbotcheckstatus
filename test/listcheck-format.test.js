@@ -37,7 +37,7 @@ test('formatCheckResults renders roster-match branch context', () => {
 
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^⛔/u);
-  assert.match(lines[0], /\(Local\)/);
+  assert.match(lines[0], /\(Server\)/);
   // The report stays together, while the indirect match gets its own line
   // immediately after it so a long reason cannot bury the roster link.
   assert.match(
@@ -224,7 +224,7 @@ test('formatCheckResults keeps list-state precedence without empty detail branch
 
   const lineFor = (name) => lines.find((line) => line.includes(name));
 
-  assert.match(lineFor('Allstates'), /^⛔.*\(Local\).*🛡️/u);
+  assert.match(lineFor('Allstates'), /^⛔.*\(Server\).*🛡️/u);
   assert.doesNotMatch(lineFor('Allstates'), /↳/u);
   assert.match(lineFor('Watchchar'), /^⚠️/u);
   assert.match(lineFor('Whitechar'), /^✅/u);

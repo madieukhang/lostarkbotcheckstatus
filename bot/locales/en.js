@@ -74,7 +74,7 @@ const en = {
             type: 'Move to a different list',
             raid: 'New raid tag',
             image: 'New evidence screenshot',
-            scope: 'Promote local->global or demote global->local, blacklist only',
+            scope: 'Move it to global (all servers) or server (this server only), blacklist only',
             additionalNames: 'Comma-separated alts to add manually (officer/owner only)',
           },
         },
@@ -381,8 +381,8 @@ const en = {
       footer: 'Refresh with /la-list view · navigate with the buttons below',
     },
     scope: {
-      local: 'Local',
-      localWithGuild: 'Local: {guildName}',
+      local: 'Server',
+      localWithGuild: 'Server: {guildName}',
     },
     meta: {
       alts: 'alts',

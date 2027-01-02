@@ -234,8 +234,8 @@ const vi = {
       footer: 'Refresh bằng /la-list view · dùng nút bên dưới để chuyển trang',
     },
     scope: {
-      local: 'Local',
-      localWithGuild: 'Local: {guildName}',
+      local: 'Server',
+      localWithGuild: 'Server: {guildName}',
     },
     meta: {
       alts: 'alt',
